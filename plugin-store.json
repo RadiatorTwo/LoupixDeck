@@ -901,17 +901,17 @@
         "VTubeStudio."
       ],
       "release": {
-        "version": "1.1.0",
-        "tag": "v1.1.0",
-        "publishedAt": "2026-10-04T16:07:30Z",
+        "version": "1.2.1",
+        "tag": "v1.2.1",
+        "publishedAt": "2026-11-28T22:18:28Z",
         "sdkVersion": "1.28.0",
-        "releaseNotesUrl": "https://github.com/vividflash/LoupixDeck.Plugin.VTubeStudio/releases/tag/v1.1.0",
+        "releaseNotesUrl": "https://github.com/vividflash/LoupixDeck.Plugin.VTubeStudio/releases/tag/v1.2.1",
         "packages": [
           {
             "platform": "any",
-            "fileName": "vtubestudio-1.1.0-any.zip",
-            "downloadUrl": "https://github.com/vividflash/LoupixDeck.Plugin.VTubeStudio/releases/download/v1.1.0/vtubestudio-1.1.0-any.zip",
-            "sha256": "59124b17610254f4bff35e4284fad89ab20df8293478be700e632663b7cbb5a5"
+            "fileName": "vtubestudio-1.2.1-any.zip",
+            "downloadUrl": "https://github.com/vividflash/LoupixDeck.Plugin.VTubeStudio/releases/download/v1.2.1/vtubestudio-1.2.1-any.zip",
+            "sha256": "bcfac30efea5b7eea4e4678786ef97a1a7f181027bdbdda12608f8f49963f809"
           }
         ]
       }
