@@ -58,6 +58,7 @@ public sealed class FolderEntry
     public int          SlotIndex  { get; init; }
     public string       Text       { get; init; } = string.Empty;
     public byte[]?      Image      { get; init; }
+    public Action<IRenderCanvas>? Render { get; init; }
     public PluginColor  BackColor  { get; init; } = PluginColor.Black;
     public PluginColor  TextColor  { get; init; } = PluginColor.White;
     public int          TextSize   { get; init; } = 16;
@@ -73,7 +74,14 @@ A single grid slot. Each entry either:
 - opens `OpensFolder` as a nested folder (the host pushes it onto the stack
   and renders a back button automatically).
 
-`Image` is optional PNG-encoded bytes; when `null` the slot is text-only.
+`Image` is optional PNG-encoded bytes. `Render` (SDK 1.28+) draws directly onto
+a canvas at the key's real size. Composition is background, image, custom
+render, then text. Without either image or callback the slot is text-only.
+The callback runs under the render lock: draw from captured state, return
+quickly, and do not block or access the UI. See [Recent SDK additions](Recent-SDK-Additions#pixel-exact-folder-slots).
+
+Host v1.67 also honours images and render callbacks for folder entries used by
+exclusive mode; these use the same entry contract, with no new SDK API.
 
 ## FolderGridInfo and FolderLayout
 

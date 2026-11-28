@@ -75,11 +75,12 @@ Always set `PluginMetadata.SdkVersion = SdkInfo.Version`. The host requires a
 matching SDK major version. Additive releases preserve existing plugins on newer
 hosts; plugins using newer APIs need a host that provides them.
 
-LoupixDeck v1.52.0 provides SDK 1.36.0. See [Recent SDK additions](Recent-SDK-Additions)
+LoupixDeck v1.68.0 provides SDK 1.38.0. See [Recent SDK additions](Recent-SDK-Additions)
 for translations, adjustment values and migrations, per-button identity, button
 layouts and live value layers, folder side strips, wheel rendering/input, and
 architecture-aware packages. SDK 1.34 to 1.36 also add per-button live states,
-split-wheel context, plugin availability, and menu refreshes. A plugin must
+split-wheel context, plugin availability, and menu refreshes. SDK 1.37 adds colour
+settings; SDK 1.38 adds exact command execution with separate parameter values. A plugin must
 declare the SDK it builds against so the Store can check host compatibility.
 
 SDK 1.23.0 added `DialPresetDescriptor` and `LoupixPlugin.GetDialPresets()` for

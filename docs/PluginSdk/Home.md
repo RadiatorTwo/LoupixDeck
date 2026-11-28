@@ -7,15 +7,16 @@ value types the host and the plugin share. A plugin is a single .NET class
 library that references this SDK, ships as a folder under the host's plugin
 directory, and is loaded dynamically at startup.
 
-- **SDK provided by LoupixDeck v1.52.0:** 1.36.0
+- **SDK provided by LoupixDeck v1.68.0:** 1.38.0
 - **Target frameworks:** `net9.0` and `net10.0`
 - **Package:** `LoupixDeck.PluginSdk` (NuGet)
+- **Package availability:** NuGet has SDK 1.37.0 as of 28 November 2026; [Getting Started](Getting-Started#2-reference-the-sdk) explains how to use the host's pinned 1.38.0 source until its package is published.
 - **License:** MIT
 
 ## Contents
 
 - [Getting Started](Getting-Started) — build your first plugin in ten minutes
-- [Recent SDK additions](Recent-SDK-Additions): translations, live states, wheel segments, availability and menu refreshes through SDK 1.36
+- [Recent SDK additions](Recent-SDK-Additions): translations, live states, wheel segments, availability, menu refreshes, colour settings, and exact command execution through SDK 1.38
 - [API Reference](API-Reference) — index of every public type
   - [LoupixPlugin](API-LoupixPlugin) — the plugin entry point
   - [Commands](API-Commands) — `IPluginCommand`, `IDisplayCommand`, descriptors, context

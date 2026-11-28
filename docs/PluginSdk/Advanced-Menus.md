@@ -49,8 +49,9 @@ A node is either:
 - A **folder** — has `Children`, no `CommandName`. Selecting it opens a nested
   submenu.
 
-`Parameters` are baked into the persisted command string in the order the
-descriptor's `CommandParameter` list declares them.
+`Parameters` are stored with the command id in the order the descriptor's
+`CommandParameter` list declares them. From host v1.68, these are separate values,
+so names containing commas, parentheses, or `&&` survive assignment unchanged.
 
 ## Pattern: hide the command from the flat list
 
@@ -116,4 +117,4 @@ public sealed class ObsPlugin : LoupixPlugin, IMenuContributor
 ```
 
 The user opens the menu on a touch button → sees **OBS scenes ▸** → expands it
-→ picks "Main" → the host persists `Obs.SwitchScene(Main)` to that button.
+→ picks "Main" → the host stores command id `Obs.SwitchScene` with parameter `Main` on that button.
