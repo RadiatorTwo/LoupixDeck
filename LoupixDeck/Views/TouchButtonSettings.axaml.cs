@@ -1234,7 +1234,8 @@ public partial class TouchButtonSettings : Window
             vm.EditorCanvasWidth,
             vm.EditorCanvasHeight,
             vm.DeviceWidth,
-            vm.DeviceHeight);
+            vm.DeviceHeight,
+            vm.FitWidth);
         if (bounds is not { } b)
         {
             baseLeft = baseTop = 0;
@@ -1260,6 +1261,12 @@ public partial class TouchButtonSettings : Window
         _startPosY = layer.PositionY;
         _startScaleX = layer.EffectiveScaleX;
         _startScaleY = layer.EffectiveScaleY;
+
+        // Beside a dial label a layer too wide for the free part is drawn shrunk (issue #708). The
+        // resize starts from the drawn size, so the first pixels of the drag already change it.
+        double shrink = BitmapHelper.LayerShrinkToSurface(layer, vm.DeviceWidth, vm.DeviceHeight, vm.FitWidth);
+        _startScaleX *= shrink;
+        _startScaleY *= shrink;
 
         // Compute the layer's current display rect in device-pixel space.
         // For image layers we also resolve the effective source rect so the
@@ -1290,7 +1297,7 @@ public partial class TouchButtonSettings : Window
 
             var srcW = _startSrcRight - _startSrcLeft;
             var srcH = _startSrcBottom - _startSrcTop;
-            var fit = Math.Min(deviceWidth / srcW, deviceHeight / srcH);
+            var fit = Math.Min(vm.FitWidth / srcW, deviceHeight / srcH);
             _startDstW = srcW * fit * _startScaleX;
             _startDstH = srcH * fit * _startScaleY;
             _startDrawX = ((deviceWidth - _startDstW) / 2.0) + _startPosX;
@@ -1449,10 +1456,11 @@ public partial class TouchButtonSettings : Window
 
         // 3) Recompute scale + position so the renderer reproduces the desired
         //    display rect after re-fitting the cropped source.
-        var (deviceWidth, deviceHeight) = CanvasDeviceSize();
+        var (_, deviceHeight) = CanvasDeviceSize();
+        int fitWidth = DataContext is TouchButtonSettingsViewModel vm ? vm.FitWidth : 90;
         var actualSrcW = newSrcRight - newSrcLeft;
         var actualSrcH = newSrcBottom - newSrcTop;
-        var newFit = Math.Min(deviceWidth / actualSrcW, deviceHeight / actualSrcH);
+        var newFit = Math.Min(fitWidth / actualSrcW, deviceHeight / actualSrcH);
 
         var newScaleX = newDstW / (actualSrcW * newFit);
         var newScaleY = newDstH / (actualSrcH * newFit);
@@ -1537,7 +1545,8 @@ public partial class TouchButtonSettings : Window
                 vm.EditorCanvasWidth,
                 vm.EditorCanvasHeight,
                 vm.DeviceWidth,
-                vm.DeviceHeight);
+                vm.DeviceHeight,
+                vm.FitWidth);
 
             if (rect == null) continue;
 
