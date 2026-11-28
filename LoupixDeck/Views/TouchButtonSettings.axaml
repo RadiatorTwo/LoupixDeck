@@ -380,6 +380,11 @@
                             <TextBlock Classes="label" Margin="0,8,0,0" TextWrapping="Wrap"
                                        IsVisible="{Binding AreStatesLocked}"
                                        Text="{loc:Tr TouchButton_StatesAreManagedByThe}" />
+                            <Button Classes="toolbar" Margin="0,6,0,0" HorizontalAlignment="Stretch"
+                                    IsVisible="{Binding AreStatesLocked}"
+                                    Command="{Binding DetachStatesCommand}"
+                                    Content="{loc:Tr TouchButton_ManageStatesYourself}"
+                                    ToolTip.Tip="{loc:Tr TouchButton_ManageStatesYourselfTip}" />
 
                             <StackPanel IsEnabled="{Binding CanEditStates}">
                                 <CheckBox Content="{loc:Tr TouchButton_ResetToDefaultOnPage}"

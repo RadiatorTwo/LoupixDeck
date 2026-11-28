@@ -49,6 +49,14 @@ public interface ICommandStateMaterializer
     void Release(StatefulButton button, bool keepStates);
 
     /// <summary>
+    /// Hands a command-owned button's states to the user for good while the command stays
+    /// assigned: the states and their layers stay, every state may get its own command, and a
+    /// press advances to the next state. The button is marked
+    /// <see cref="StatefulButton.UserManagedStates"/>, so <see cref="Reconcile"/> leaves it alone.
+    /// </summary>
+    void Detach(StatefulButton button);
+
+    /// <summary>
     /// The display name of the command that owns <paramref name="button"/>'s states, for the
     /// release prompt. Falls back to the persisted owner key when the command is no longer
     /// registered (its plugin was uninstalled).
@@ -71,7 +79,8 @@ public sealed class CommandStateMaterializer(
 
         if (!button.HasCommandOwnedStates)
         {
-            if (ownerKey == null)
+            // The user took the states over: no command creates its own on this button again.
+            if (ownerKey == null || button.UserManagedStates)
                 return StateSyncResult.Unchanged;
 
             Materialize(button, command, ownerKey);
@@ -114,6 +123,34 @@ public sealed class CommandStateMaterializer(
             }
 
             button.StateOwnerCommand = null;
+            button.Mode = ButtonStateMode.Local;
+        }
+        finally
+        {
+            button.IgnoreRefresh = false;
+        }
+
+        button.Refresh();
+    }
+
+    public void Detach(StatefulButton button)
+    {
+        if (button?.States == null || !button.HasCommandOwnedStates)
+            return;
+
+        button.IgnoreRefresh = true;
+        try
+        {
+            // Generated states never advance on a press; cycling through them is the point of
+            // taking them over.
+            foreach (ButtonState state in button.States)
+            {
+                if (state.Transition.Kind == StateTransitionKind.Stay)
+                    state.Transition.Kind = StateTransitionKind.Next;
+            }
+
+            button.StateOwnerCommand = null;
+            button.UserManagedStates = true;
             button.Mode = ButtonStateMode.Local;
         }
         finally
