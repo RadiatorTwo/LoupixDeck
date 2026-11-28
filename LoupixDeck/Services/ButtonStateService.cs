@@ -65,6 +65,8 @@ public sealed class ButtonStateService(LoupedeckConfig config, ICommandRegistry 
 
         foreach (var button in FindButtons(commandName))
         {
+            if (button.UserManagedStates) continue;
+
             var target = button.States?.FirstOrDefault(s =>
                 s.Id == parsedId ||
                 string.Equals(s.Name, stateNameOrId, StringComparison.OrdinalIgnoreCase));
@@ -109,6 +111,9 @@ public sealed class ButtonStateService(LoupedeckConfig config, ICommandRegistry 
     /// <summary>Asks <paramref name="command"/> which state <paramref name="button"/> should show and shows it.</summary>
     private static void Refresh(StatefulButton button, RegisteredCommand command)
     {
+        // The user took this button's states over; the command no longer picks the active one.
+        if (button.UserManagedStates) return;
+
         // The parameters come from the segment that binds the button to the command; every state
         // of a command-owned button carries the same command string.
         CommandCall segment = button.States

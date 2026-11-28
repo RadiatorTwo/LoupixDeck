@@ -75,6 +75,15 @@ public abstract class StatefulButton : LoupedeckButton
     [JsonIgnore]
     public bool HasCommandOwnedStates => !string.IsNullOrEmpty(StateOwnerCommand);
 
+    /// <summary>
+    /// True once the user took over the states a command had created: each state keeps its own
+    /// command, presses advance the state locally, and a command that declares states neither
+    /// re-creates them nor drives the active state. Cleared when the button is reset. Omitted from
+    /// the config when false, so buttons written before this existed load exactly as before.
+    /// </summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public bool UserManagedStates { get; set; }
+
     /// <summary>Reset to the default state when the owning page becomes active again.</summary>
     public bool ResetOnPageChange { get; set; }
 

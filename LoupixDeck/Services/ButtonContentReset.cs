@@ -71,6 +71,7 @@ public static class ButtonContentReset
     private static void ReleaseStateOwnership(StatefulButton button)
     {
         button.StateOwnerCommand = null;
+        button.UserManagedStates = false;
         button.Mode = ButtonStateMode.Local;
         button.ResetOnPageChange = false;
     }

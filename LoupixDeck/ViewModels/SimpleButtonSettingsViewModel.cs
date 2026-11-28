@@ -162,6 +162,16 @@ public class SimpleButtonSettingsViewModel : DialogViewModelBase<SimpleButton, D
     public IRelayCommand MoveStateUpCommand => field ??= Relay.Create(MoveStateUp);
     public IRelayCommand MoveStateDownCommand => field ??= Relay.Create(MoveStateDown);
     public IRelayCommand SetDefaultStateCommand => field ??= Relay.Create(SetDefaultStateSelected);
+    public IRelayCommand DetachStatesCommand => field ??= Relay.Create(DetachStates);
+
+    /// <summary>Takes the command-created states over, so each state can run its own command.</summary>
+    private void DetachStates()
+    {
+        if (ButtonData == null || !AreStatesLocked) return;
+
+        _stateMaterializer.Detach(ButtonData);
+        RefreshAfterStateSync();
+    }
 
     private string GetUniqueStateName(string baseName)
     {
