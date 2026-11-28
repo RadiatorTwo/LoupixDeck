@@ -606,6 +606,7 @@
   "MacroEditor_AllowNegative": "Negativ erlauben",
   "MacroEditor_AllowZero": "Null erlauben",
   "MacroEditor_Amount": "Menge",
+  "MacroEditor_Apps": "Apps",
   "MacroEditor_Ask": "Fragen",
   "MacroEditor_Button": "Taste",
   "MacroEditor_CancelsAllRunningMacrosFrom": "Bricht alle laufenden Makros von überall ab. Tastennamen mit „+“ verbunden.",

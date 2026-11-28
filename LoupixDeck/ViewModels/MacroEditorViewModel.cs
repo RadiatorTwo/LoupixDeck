@@ -5,11 +5,14 @@ using System.Windows.Input;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using LoupixDeck.Commands;
+using LoupixDeck.Localization;
 using LoupixDeck.Models;
 using LoupixDeck.Models.Converter;
 using LoupixDeck.Models.Macros;
 using LoupixDeck.PluginSdk;
 using LoupixDeck.Services;
+using LoupixDeck.Services.AppLauncher;
 using LoupixDeck.Services.Commands;
 using LoupixDeck.Services.Macros;
 using LoupixDeck.ViewModels.Base;
@@ -44,6 +47,12 @@ public partial class MacroEditorViewModel : DialogViewModelBase<DialogResult>, I
     private readonly IMenuTreeBuilder _menuTreeBuilder;
     private readonly MacroRunner _macroRunner;
     private readonly IInputRecorder _inputRecorder;
+    private readonly IAppDiscoveryService _appDiscovery;
+    private readonly ICustomAppStore _customApps;
+
+    // Launch command of each leaf in the Apps group, built the way the Apps panel builds it,
+    // so a target with commas or quotes survives the command parser.
+    private readonly Dictionary<MenuEntry, string> _appLaunchCommands = [];
 
     // Below this gap a recorded pause is dropped as noise rather than a Delay step.
     private const int MinRecordedDelayMs = 5;
@@ -189,13 +198,16 @@ public partial class MacroEditorViewModel : DialogViewModelBase<DialogResult>, I
     public bool CanRedo => _redoStack.Count > 0;
 
     public MacroEditorViewModel(IMacroManager macroManager, ICommandBuilder commandBuilder,
-        IMenuTreeBuilder menuTreeBuilder, MacroRunner macroRunner, IInputRecorder inputRecorder)
+        IMenuTreeBuilder menuTreeBuilder, MacroRunner macroRunner, IInputRecorder inputRecorder,
+        IAppDiscoveryService appDiscovery, ICustomAppStore customApps)
     {
         _macroManager = macroManager;
         _commandBuilder = commandBuilder;
         _menuTreeBuilder = menuTreeBuilder;
         _macroRunner = macroRunner;
         _inputRecorder = inputRecorder;
+        _appDiscovery = appDiscovery;
+        _customApps = customApps;
 
         foreach (var macro in macroManager.Macros)
         {
@@ -243,6 +255,50 @@ public partial class MacroEditorViewModel : DialogViewModelBase<DialogResult>, I
     {
         // TouchButton offers the richest command set for CommandStep editors.
         await _menuTreeBuilder.BuildInto(SystemCommandMenus, ButtonTargets.TouchButton);
+        AddAppsGroup();
+    }
+
+    /// <summary>
+    /// Adds the installed applications as an "Apps" group to the command tree (issue #707), so a
+    /// CommandStep can launch one without typing its target. The group shows at once and fills in
+    /// when the scan completes; a cold scan walks thousands of files.
+    /// </summary>
+    private void AddAppsGroup()
+    {
+        if (!_appDiscovery.IsSupported && _customApps.Apps.Count == 0)
+            return;
+
+        MenuEntry group = new(Loc.Tr("MacroEditor_Apps"), string.Empty) { IsLoading = true };
+        SystemCommandMenus.Add(group);
+        _ = FillAppsGroupAsync(group);
+    }
+
+    private async Task FillAppsGroupAsync(MenuEntry group)
+    {
+        IReadOnlyList<InstalledApp> scanned = [];
+        try
+        {
+            scanned = await _appDiscovery.GetAppsAsync();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[MacroEditor] Application scan failed: {ex.Message}");
+        }
+
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            // Apps added by hand come first, as in the Apps panel: the scan missed them.
+            foreach (InstalledApp app in _customApps.Apps.Concat(scanned))
+            {
+                MenuEntry leaf = new(app.Name, LaunchAppCommand.CommandName, group.Name);
+                _appLaunchCommands[leaf] = AppAssignment.BuildLaunchCommand(app);
+                group.Children.Add(leaf);
+            }
+
+            group.IsLoading = false;
+            if (group.Children.Count == 0)
+                SystemCommandMenus.Remove(group);
+        });
     }
 
     private void AddMacro()
@@ -309,7 +365,9 @@ public partial class MacroEditorViewModel : DialogViewModelBase<DialogResult>, I
         if (step == null || menuEntry == null)
             return;
 
-        var formattedCommand = _commandBuilder.CreateCommandFromMenuEntry(menuEntry);
+        string formattedCommand = _appLaunchCommands.TryGetValue(menuEntry, out string launchCommand)
+            ? launchCommand
+            : _commandBuilder.CreateCommandFromMenuEntry(menuEntry);
         if (string.IsNullOrEmpty(formattedCommand))
             return;
 
