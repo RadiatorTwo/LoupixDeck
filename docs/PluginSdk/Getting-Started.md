@@ -21,15 +21,24 @@ cd MyPlugin
 
 ## 2. Reference the SDK
 
-The SDK is published on nuget.org. For LoupixDeck v1.52.0, reference SDK 1.36.0:
+LoupixDeck v1.68.0 provides SDK 1.38.0. As of 28 November 2026, NuGet offers
+SDK 1.37.0, which works with this host and is sufficient for the example below:
 
 ```powershell
-dotnet add package LoupixDeck.PluginSdk --version 1.36.0
+dotnet add package LoupixDeck.PluginSdk --version 1.37.0
 ```
 
-No SDK source checkout or local feed is needed. If you are developing an
-unreleased SDK change, build the SDK repository and add its `nupkg/` directory
-as a local package source instead. See [Recent SDK additions](Recent-SDK-Additions)
+For SDK 1.38's exact command-execution overload, use its NuGet package once
+published. Until then, clone the SDK repository separately, check out commit
+`5e1cfd0b22c14ff0f8ce45eb782e1e5090ab794a` (the SDK pinned by host v1.68.0),
+and run `dotnet build -c Release` there. From your plugin directory, install
+the generated package, replacing the source path with your SDK checkout:
+
+```powershell
+dotnet add package LoupixDeck.PluginSdk --version 1.38.0 --source "<absolute-path-to-sdk>/nupkg"
+```
+
+Declare the version actually referenced in your manifest. See [Recent SDK additions](Recent-SDK-Additions)
 for the host releases required by newer APIs.
 
 Alternatively, with the .NET 10 SDK installed, scaffold the project using the

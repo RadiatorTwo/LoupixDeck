@@ -1,6 +1,6 @@
 # LoupixDeck User Manual
 
-This manual covers LoupixDeck v1.52.0 for regular users. Plugins release independently, so their command names and available features can differ by installed version.
+This manual covers LoupixDeck v1.68.0 for regular users. Plugins release independently, so their command names and available features can differ by installed version.
 
 ## Index
 
@@ -138,7 +138,7 @@ Add `--restart` to close a running LoupixDeck cleanly before replacing its files
 bash install-loupixdeck.sh --restart
 ```
 
-The in-app Linux updater uses this option automatically. If the update is cancelled or fails while the previous installation is still available, the script starts that version again so LoupixDeck is not left closed.
+The in-app Linux updater uses this option automatically. If the update is cancelled or fails while the previous installation is still available, the script starts that version again so LoupixDeck is not left closed. The installer supports `doas` as well as `sudo` for the steps that need administrator rights.
 
 ### macOS (experimental alpha)
 
@@ -175,6 +175,10 @@ When a new version exists, a short hint appears below the profile and workspace 
 Installations that cannot update themselves (the portable Windows zip, package-manager or source builds) and releases without a matching installer get **Open release page** instead. An update never touches your configuration, macros, dial presets or asset store.
 
 Turn the automatic check off under `Settings > General > Check for updates automatically`. **Check for updates** in the About dialog always works, even with the automatic check off, and also reports a version you skipped.
+
+If a release has been published before its installer finishes uploading, the update dialog reports that it is not ready. LoupixDeck checks again every five minutes for up to an hour.
+
+Before updating to v1.68.0 or later, keep a copy of your configuration folder. Editing commands can save them in a format older versions cannot read. See [Returning to a version before v1.68](#returning-to-a-version-before-v168) before downgrading.
 
 ### Runtime and performance
 
@@ -244,17 +248,21 @@ When a device is connected, the button at the left of the header opens a side pa
 | Apps | Applications discovered on the computer, plus applications added manually |
 | Dial presets | Built-in, plugin-provided, and user-created mappings for all three gestures of a rotary control, grouped by source |
 
-Single-click a panel row to select it. To assign it, first select a compatible touch key, physical LED button, or dial and then double-click the row, or drag the row directly onto the control. An invalid target is outlined in red and is not changed. If the target already has content, LoupixDeck asks before replacing it. Command-picker groups stay expanded when a plugin finishes loading its menu, and the tighter rows keep more entries visible.
+Single-click a panel row to select it. To assign it, first select a compatible touch key, physical LED button, or dial and then double-click the row, or drag the row directly onto the control. An invalid target is outlined in red and is not changed. On a filled target, choose **Overwrite** or **Add to sequence**; adding keeps the existing artwork. A folder key also offers **Add to folder**. Command-picker groups stay expanded when a plugin finishes loading its menu, and the tighter rows keep more entries visible.
 
 The Commands tab includes commands for every button type, including entries that only fit LED buttons or dials. A manual or plugin-requested refresh preserves the selected group, expanded submenus, and selected command, then scrolls them back into view. The panel lists and the folder panel scroll when their content exceeds the window height.
 
-An application assigned to a touch key receives its launch command and, when available, an extracted app icon sized to leave room for a caption. App icons are cached at full resolution and refreshed when their source changes. A catalogue command receives its glyph and name unless it declares its own button layout. Physical LED buttons receive the command, while a dial receives the command and a side-strip label. Side displays themselves are not drop targets. Some catalogue entries are dial-only because they configure all three rotary gestures together.
+An application assigned to a touch key receives its launch command and, when available, an extracted app icon as an editable symbol layer. New icons use the layer defaults, including tint, gradient, outline, and shadow. Multicolour icons keep their original colours; single-colour icons take the tint. Existing keys are unchanged. A catalogue command receives its glyph and name unless it declares its own button layout. Physical LED buttons receive the command, while a dial receives the command and a side-strip label. In **Tap zones** mode a side strip accepts drops into the highlighted zone, with confirmation before replacing its content; an icon is centred within that zone. Some catalogue entries are dial-only because they configure all three rotary gestures together.
 
 Assigning **Shell Command** or **Open Website** from the panel first asks for the command line or the web address; cancelling leaves the control unchanged. A touch key is labelled with the program name or the site, for example `notepad` or `youtube.com`. Open Website only opens `http://` and `https://` addresses; an address without a scheme is opened as `https://`.
 
 Right-click an application in the panel to open the active profile whenever that application is in front, or to stop doing so. This is the same link as **Link application…** in the profile menu. An application whose process cannot be detected, such as a Flatpak or a program started through `Update.exe`, shows a disabled entry instead.
 
-On Windows, the Apps tab scans Start Menu shortcuts, Steam libraries—including libraries on other drives—and Epic Games installations. Steam and Epic entries launch through their own launcher. On Linux, it scans XDG desktop entries, including Flatpak and Snap exports. Use the `+` button beside the app search field to add a portable program, script, or shortcut that discovery missed; hand-added entries remain after rescans and restarts. Use the refresh button to scan again.
+On Windows, the Apps tab scans Start Menu shortcuts, Microsoft Store apps, Steam libraries—including libraries on other drives—and Epic Games installations. Steam and Epic entries launch through their own launcher. On Linux, it scans XDG desktop entries, including Flatpak and Snap exports. Use the `+` button beside the app search field to add a portable program, script, or shortcut that discovery missed; hand-added entries remain after rescans and restarts. Use the refresh button to scan again.
+
+Under `Settings > Apps`, choose the preferred layout for newly assigned apps: **Icon only** (the default), text only, or icon with text above or below. The same page sets the default **Single Instance** and **Show Running Indicator** options; both are off initially. These defaults affect new assignments. The optional indicator is a dot at the bottom left of a key: green while the app runs and orange while focused.
+
+The Apps tab is also available inside touch, rotary, and physical-button editors and loads when first opened. Double-clicking or dragging an app adds its launch command to the selected sequence. In the touch editor this does not ask to replace the existing layers.
 
 Linux app icons are resolved through the selected icon theme, its inherited themes, hicolor and pixmaps, then other installed themes. This includes Flatpak icon names and SVG icons, which are converted for display in the picker and on keys.
 
@@ -264,7 +272,7 @@ After assigning an app from the picker or Apps panel, edit its `Launch Applicati
 
 `Process Name` identifies the application to find. The picker fills it with the program behind a Steam/Epic link, a desktop entry's executable, or a Flatpak id. It also resolves launcher scripts and symlinks where possible. You can correct it if the guessed name does not match the running app. Leaving it empty asks LoupixDeck to derive the name when the button runs; launcher URIs may need an explicit name. If no name can be derived, the target is launched without a single-instance check.
 
-Window activation works on Windows and macOS. On Linux it uses compositor support on Hyprland, sway, niri, COSMIC, and KDE Plasma Wayland, or X11/XWayland. When a running app is found but the session cannot focus its window, LoupixDeck leaves it running without launching another copy. If the process has no window, for example a tray-only app, the launcher can run again to ask that app to show itself. KDE's window-activation support here is separate from its Profile Rules focus-monitor support.
+Window activation works on Windows and macOS. On Linux it uses compositor support on Hyprland, sway, niri, COSMIC, and KDE Plasma Wayland, or X11/XWayland. GNOME Wayland uses the **Activate Window By Title** GNOME Shell extension; Device Doctor can offer to install or enable it, or re-enable user extensions. The most recently used matching window is raised. When a running app is found but the session cannot focus its window, LoupixDeck leaves it running without launching another copy. If the process has no window, for example a tray-only app, the launcher can run again to ask that app to show itself. GNOME and KDE window activation here is separate from their Profile Rules focus-monitor support, which still falls back to `xprop`.
 
 ## Profiles and Workspaces
 
@@ -282,7 +290,7 @@ For example, you might create:
 | Editing | Timeline, Color, Export |
 | General | Home, Audio, System |
 
-Open `Settings > Profiles` to manage this structure, or use the `⋮` menus in the header for the quick cases (new, rename, delete). From Settings you can:
+Open `Settings > Profiles & Workspaces` to manage this structure, or use the `⋮` menus in the header for the quick cases (new, rename, delete). From Settings you can:
 
 - Add, rename, and delete profiles.
 - Add, rename, and delete workspaces inside each profile.
@@ -291,13 +299,15 @@ Open `Settings > Profiles` to manage this structure, or use the `⋮` menus in t
 - Set a workspace as the profile's Home workspace.
 - Set the Default profile that opens when LoupixDeck starts.
 
+Drag the row handles to reorder profiles or workspaces. **Add profile** creates an empty profile; the **Import** menu offers templates, packages, Loupedeck profiles, and community profiles. Each profile/workspace row has a single action menu for its other operations.
+
 Old layouts are migrated automatically. If you had pages before profiles and workspaces existed, they are placed in a `Default` profile with a `Home` workspace, so the app should behave as it did before.
 
 Profiles and workspaces can also be changed from commands. The command picker has a `Profiles` group with commands such as `Activate Profile`, `Go to Workspace`, `Next Workspace`, `Previous Workspace`, and `Go to Home Workspace`. In the picker, profile and workspace choices are shown by their real names.
 
 ### Profile templates
 
-Connect the device you want to configure, then choose **New profile from template…** in the main window's profile menu, or **Add profile from template…** under `Settings > Profiles`. Select a template and press **Create**. It is built for that device's key grid, dials, and side displays, added as a new profile, saved, and activated. Existing profiles are kept; repeated creation gets a distinct profile name.
+Connect the device you want to configure, then choose **New profile from template…** in the main window's profile menu, or the template option in **Import** under `Settings > Profiles & Workspaces`. Select a template and press **Create**. It is built for that device's key grid, dials, and side displays, added as a new profile, saved, and activated. Existing profiles are kept; repeated creation gets a distinct profile name.
 
 | Template | What to try and configure |
 | --- | --- |
@@ -320,33 +330,37 @@ The first-start picker can remove the untouched empty default profile when the t
 
 A companion group lets several connected decks share context without forcing them to show the same layout. Open `Settings > Companions`, create a group, choose one master, and add one or more companions. A device can belong to only one group. The page also shows which members are connected; identical devices that cannot report a usable serial number cannot be placed in a group when LoupixDeck cannot tell them apart.
 
-The master owns the group's profiles, workspaces, and custom-folder tree. A companion follows the master's profile and workspace changes—whether they come from the header, commands, or Profile Rules—but keeps its own touch pages, rotary pages, folder layouts, and round LED-button assignments inside that shared structure. Its original profiles are put aside while it belongs to the group and return when it leaves.
+The master owns the group's profiles, workspaces, and custom folders. A companion follows the master's profile and workspace changes—whether they come from the header, commands, or Profile Rules—but keeps its own regular touch pages, rotary pages, and round LED-button assignments inside that shared structure. Its original profiles are put aside while following and return when it leaves or the group is stopped.
 
-On a companion, profile and workspace selectors are locked while it follows the master. Profiles, workspaces, Profile Rules, and the folder tree are read-only, while pages and the layouts inside folders remain editable. If the master is offline, the companion stays on its current context until the master returns.
+On a companion, profile and workspace selectors are locked while it follows the master. Profiles, workspaces, Profile Rules, and folders are read-only; regular pages remain editable. Folder pages and keys are mirrored from the master, fitted to the companion's key count, and stored only on the master. Copy/cut of folders, folder-opening keys, and touch pages containing those keys is disabled on a following companion; copy them on the master instead. If the master is offline, the companion stays on its current context until the master returns.
 
 Each group offers two optional navigation controls:
 
 - **Follow pages**: `Off` lets every companion page independently; `Touch pages` follows the master's touch-page number when that position exists; `Touch and rotary pages` follows both touch and rotary positions. A companion can still page on its own between master page changes.
-- **Follow into folders**: when the master opens or closes a custom folder, companions in the same workspace open or close the corresponding folder using their own layouts.
+- **Follow into folders**: when the master opens or closes a custom folder, companions in the same workspace open or close its mirrored folder.
+
+**Follow master page backgrounds** is a separate option, off by default. It follows the master's background, including video, side backgrounds, and an empty background. Turning it off, pausing the group, or losing the master restores the companion's own background.
 
 The `Companions` command group is available on a master. It can move a particular companion to its next, previous, or named touch/rotary page; show every companion's start pages; change page-follow mode; pause or resume the group; and resync it. A pause lets companions switch profile and workspace independently until the group is resumed or LoupixDeck restarts. Resync rebuilds their shared structure from the master and applies its current context again.
 
+Use the device picker's pause/resume control for a temporary pause; its hint identifies the master. **Stop group** persists across restarts and gives companions their own profiles again. **Start group** restores the existing mirrored structure. The master's `Companion.StopGroup`, `Companion.StartGroup`, and `Companion.ToggleStop` commands also work while the group is stopped.
+
 A master's Profile Rules can also select touch and rotary pages for individual companions inside the rule's target workspace. See [Profile Rules](#profile-rules).
 
-Deleting a profile, workspace, or folder on the master also removes the matching companion content below it. When that would discard configured companion pages, LED buttons, or folder layouts, the confirmation lists the affected companions and content before anything is removed.
+Deleting a profile, workspace, or folder on the master also removes the matching companion content below it. When that would discard configured companion pages or LED buttons, the confirmation lists the affected companions and content before anything is removed.
 
 ## Portable Profiles
 
-You can move layouts between machines or devices with a `.loupixprofile` package. Open `Settings > Profiles` and use the `Export` button beside a profile or workspace, or export an individual touch/rotary page from `Settings > Pages`. The profile and workspace menus in the main-window header provide export actions too.
+You can move layouts between machines or devices with a `.loupixprofile` package. Open `Settings > Profiles & Workspaces` and choose **Export** in a profile or workspace's action menu, or export an individual touch/rotary page from `Settings > Pages`. The profile and workspace menus in the main-window header provide export actions too.
 
 Every export opens a dialog where you can add a description and edit or browse for the output file. The dialog suggests a file name and remembers the folder used by the last successful export. The package includes the selected layout, its custom folders, images, and referenced macros, so the receiving machine does not need those assets prepared in advance. A whole-profile export also includes that profile's round LED-button commands and colours.
 
-To use a package on another machine, choose `Import Package…` in `Settings > Profiles` or in either main-window header menu, then select the `.loupixprofile` file. LoupixDeck shows the package description and a preview before changing anything. Review:
+To use a package on another machine, choose the package option in **Import** under `Settings > Profiles & Workspaces`, or use either main-window header menu, then select the `.loupixprofile` file. LoupixDeck shows the package description and a preview before changing anything. Review:
 
 - Whether the package came from a different device type or model.
 - Which plugins the layout needs and whether they are installed or enabled for this device.
 - Commands that cannot currently be resolved because their plugin is missing. These assignments are kept and can start working after the plugin is installed.
-- Macro name conflicts. For each conflict, keep the local macro (`Skip`), import the incoming macro under a new name (`Rename`), or replace the local macro (`Replace`).
+- Macro name conflicts. Keep the local macro (`Skip`), import under a suggested valid new name (`Rename`), or replace the local macro (`Replace`). **Skip all**, **Rename all**, and **Replace all** apply a choice to the remaining conflicts. References are updated to renamed macros.
 - Companion pages included by a master. When this device leads a group, choose which local companion receives each part; otherwise only the package's main-device content is imported.
 
 You can import as a copy, which adds a new profile or inserts a workspace/page into a chosen destination, or choose replace to overwrite an existing matching item. Replace creates an automatic backup first; that backup can be restored through the same import dialog. Replacing a profile keeps the target profile and matching workspace identities, so existing Profile Rules, macros, and companion pages remain linked wherever the imported profile still has the corresponding workspace. A warning appears if unmatched workspaces would remove companion content. An installed plugin is never enabled silently, but the preview can offer to enable an installed, disabled plugin for the current device.
@@ -355,13 +369,21 @@ The package is deliberately layout-focused. Enabled plugins, Profile Rules, app 
 
 Profiles exported by v1.25.0 and later carry their LED-button row. When an older package has no such row, LoupixDeck creates the device's normal default LED buttons during import.
 
-When a master exports a whole profile or workspace, the export dialog offers **Include the companions' own pages** if its companions have content there. This adds their touch/rotary pages, folder layouts, and—for a profile—their LED buttons. Folder structure is already part of the master's profile or workspace and is always included.
+When a master exports a whole profile or workspace, the export dialog offers **Include the companions' own pages** if its companions have content there. This adds their touch/rotary pages and—for a profile—their LED buttons. Shared folders are already included with the master's layout. Import remaps companion targets to the selected local devices. Packages also find macros and plugin dependencies used only by rotary commands or dynamic-text layers.
+
+### Community profiles
+
+Open **Community Profiles** from the header, a profile/workspace menu, `Settings > Profiles & Workspaces`, or the starter picker. The catalogue from [LoupixDeck.Profiles](https://github.com/RadiatorTwo/LoupixDeck.Profiles) contains profiles, workspaces, and individual pages. By default it filters for the active device and operating system; layout-equivalent Live and Razer Stream Controller models count as compatible. **Show all devices** includes other layouts with a warning.
+
+Use the screenshot arrows and counter to inspect multiple pictures. Downloading verifies the package against its catalogue checksum, then opens the normal import preview so you can review dependencies and the destination. A cached catalogue remains available offline; downloading a package still requires a connection.
 
 ### Importing a Loupedeck profile
 
-For a profile exported from the Logitech/Loupedeck software, use **Import Loupedeck profile…** in the header menu or `Settings > Profiles` and select its `.lp5` file. This is a separate importer from `.loupixprofile` packages. Review the preview, choose the profile name and optional application link, and then import it as a new profile.
+For a profile exported from the Logitech/Loupedeck software, use **Import Loupedeck profile…** in the header menu or the **Import** menu under `Settings > Profiles & Workspaces` and select its `.lp5` file. This is a separate importer from `.loupixprofile` packages. Review the preview, choose the profile name and optional application link, and then import it as a new profile.
 
 The importer brings over workspaces, touch pages, dial pages, round buttons, readable icons, and captions. On the Razer Stream Controller, dial pages are split into left/right columns with their icons on the side strips. Controls that do not fit on the target device move to additional pages at the end of their workspace.
+
+Final Cut Pro shortcuts and supported dial actions convert to commands from the macOS **Final Cut Pro** plugin. It resolves shortcuts from Final Cut Pro's active command set, so remapping there applies without restarting LoupixDeck. The import preview offers the Store if the plugin is missing; unsupported colour wheels, 360° controls, and inspector actions remain marked as not imported. Keyboard imports use the portable `CtrlOrCmd` modifier where appropriate.
 
 Supported conversions include keyboard shortcuts, typed text, multi-actions as command chains, page/workspace navigation, application launches, mouse clicks and scrolling, media/volume actions, audio-output switching, application-volume dials, OBS scenes, and supported Home Assistant, Spotify, and OBS plugin actions. A **Go back** action converts only when exactly one key opens that page; LoupixDeck does not keep page history.
 
@@ -382,9 +404,15 @@ From the main window you can quickly move between pages in the current workspace
 - Add touch pages.
 - Add rotary pages.
 - Remove pages, as long as at least one remains.
-- Move pages up or down.
+- Drag row handles to reorder pages.
 - Edit a touch page wallpaper.
 - Edit page-level commands.
+
+Page rows show the wallpaper and whether it is their own, inherited, or absent. Their `…` menus contain wallpaper editing, page commands, duplicate, export, and delete.
+
+The main pager has a **Duplicate** button beside add/delete. It copies the current touch or rotary page immediately after the original, activates it, and adds `(copy)` to the name. Commands and artwork are independent, image assets are shared, folder links are retained, and the startup-page reference stays on the original. A shared left/right rotary pager copies both visible columns. Right-clicking the pager also offers add/duplicate/delete; the name field has its own context menu.
+
+In the page-name context menu, **Copy page** copies the complete page. **Paste page** replaces the current page, asking before overwriting content, while retaining its name, number, and existing rule/companion links. **Paste as new page** inserts a copy instead.
 
 `Settings > General` also lets you choose the startup touch page used when the current workspace opens.
 
@@ -404,19 +432,21 @@ Custom folders belong to the active workspace and can be nested without a fixed 
 - Use the search box to filter the tree.
 - Drag a folder onto a touch key to assign a ready-made button that opens it.
 
-Every folder owns a touch layout that uses the current device's real key grid. Its bottom-left tile is an automatic Back button and cannot be edited. Breadcrumbs above the device show the open path and let you return to an earlier folder. The panel can also show the normal page again without deleting or unassigning the folder.
+Every folder owns one or more touch pages using the current device's real key grid. On a multipage folder the bottom-right key goes to the next page. The bottom-left key goes to the previous page, or back out of the folder on its first page. These navigation keys cannot be edited. Breadcrumbs show the open path; their pager lets you switch, name, add, duplicate, or delete folder pages. Adding a page moves any key displaced by the new navigation tile to a free slot. Opening a folder starts on its first page; returning from a child restores the parent's previous page. The panel can also return to the normal page without deleting or unassigning the folder.
 
-Deleting a folder warns about nested folders, buttons that link to it, and affected companion layouts before clearing those links. On a companion, the master owns the folder tree, so its structure is read-only; the companion's own layout inside each folder remains editable.
+Deleting a folder warns about nested folders, buttons that link to it, and affected companion content before clearing those links. On a following companion, both folder structure and folder pages are read-only mirrors of the master.
 
 Use the built-in commands `Folder Back` to move up one level and `Close All Folders` to return directly to the normal page. `Go to Home Workspace` closes open folders too.
 
 The folder panel header can hide the folder badge on keys for this workspace. Existing workspaces keep badges enabled. The panel's right-click menu offers the same folder operations without opening an editor.
 
-To copy a folder, right-click it and choose `Copy`. Use `Paste as subfolder` on a destination folder, or paste onto the workspace row to create a top-level copy. The copy includes its name, key layout, and all subfolders. Keys inside it are remapped to open the copied subfolders.
+To copy a folder, right-click it and choose `Copy`. Use `Paste as subfolder` on a destination folder, or paste onto the workspace row to create a top-level copy. The copy includes its name, all pages, and all subfolders. Keys inside it are remapped to open the copied subfolders.
 
 You can paste into another workspace or device. The visible layout adapts to the destination's key count, while keys that do not fit remain saved. Copying a key that opens a folder also carries that folder with it: if the destination workspace lacks the folder, LoupixDeck creates a copy; if it already has it, the key links to that folder without duplicating it.
 
 Pasting keys, dials, or folders can ask once to enable their installed plugins for the destination device. Accept to enable them immediately. Declining still completes the paste, leaving those plugins disabled; it does not install a missing plugin.
+
+The workspace menu's **Convert to folder** copies its touch pages and folders into a chosen destination workspace; rotary pages are not included. A folder's **Convert to workspace** creates a workspace in the active profile. Both operations make a copy first, then offer to delete the original.
 
 ### Plugin folders
 
@@ -459,6 +489,7 @@ In v1.14.0 and later, the main window supports faster editing for buttons and si
 - Select a button with one click.
 - Open it for editing with a double-click.
 - Use `Ctrl+C`, `Ctrl+X`, and `Ctrl+V` to copy, cut, and paste the selected button.
+- Press `Delete` to clear the selected button without changing the clipboard.
 - Right-click a button to open a context menu with `Copy`, `Cut`, `Paste`, and `Clear`.
 - Drag a configured button onto another button of the same kind. Dropping onto an empty slot moves it. Dropping onto a filled slot swaps the two buttons.
 - Hold `Ctrl` while dragging to copy instead of move or swap.
@@ -466,11 +497,19 @@ In v1.14.0 and later, the main window supports faster editing for buttons and si
 
 The drop-target ring previews the action before you release the mouse: green means move, amber means swap, blue means copy, and red means the drop is not valid. If a paste or `Ctrl`-drag copy would overwrite a configured target, LoupixDeck asks for confirmation first.
 
+Dropping a button onto a folder key offers **Move to folder**, **Copy to folder**, or **Swap**. A paste or `Ctrl`-drag offers copying into the folder or overwriting the folder-opening key. Inserting searches every folder page for the first free slot; a full folder is left unchanged. These edits can be undone.
+
+### Undo and redo
+
+The main header has **Undo** and **Redo**. Use `Ctrl+Z` to undo and `Ctrl+Shift+Z` or `Ctrl+Y` to redo. Main-window history covers page, folder, and LED-button edits and returns to the affected context. Touch and rotary editors have their own histories; dragging a slider records one step. Undo history keeps the assets needed to restore an edit.
+
 ### Key layout templates
 
 Use **Layout template** in the touch editor or a key's right-click menu to choose **Icon only**, **Icon + text at the top**, **Icon + text at the bottom**, or **Text only**. These templates arrange a key's layers; they are separate from the whole-profile templates.
 
 If a template needs an icon and there is none, the symbol picker opens. The app asks before removing other layers and reports how many will be removed. A full-key background picture, dial indicators, and plugin-rendered layers are kept. Leftover layers from commands no longer assigned to the key can be removed.
+
+Applying a template keeps existing text colours and icon tint/gradient choices. Geometry, outline, and shadow use the chosen layout and layer defaults.
 
 **Apply to all keys on this page** applies the layout to every state of eligible keys on the visible page or open folder, with one confirmation showing the totals. Keys the template cannot handle are left as they are. Both package import and Loupedeck import offer a layout template and preview the affected-key and removed-layer counts. For `.lp5` imports, supported key labels become editable text; unmapped keys are left alone. Choose **None** to keep the imported layout.
 
@@ -490,9 +529,21 @@ The editor has a live preview. Layers are useful because you can build a button 
 
 The layer list shows the topmost layer first. **Move up** brings a layer towards the front; **Move down** sends it back.
 
+### Layer selection and clipboard
+
+Right-click the layer list or preview to copy, cut, paste, reorder, or delete layers. `Ctrl+C`, `Ctrl+X`, `Ctrl+V`, and `Delete` act on layers while no text field has focus. Copies work between buttons, states, dials, strips, and devices and receive independent names. Indicator and live layers can only be pasted into destinations that support them.
+
+Use `Ctrl`/`Shift` in the layer list, or `Ctrl`-click in the preview, to select multiple layers. Copy/cut/paste/delete, reorder, arrow-key movement, and dragging apply to the selection. Properties and resizing apply to the clicked layer. With the preview or layer list focused, arrow keys move by one pixel, or ten with `Shift`, respecting an enabled snap grid. Editor zoom supports `Ctrl++`, `Ctrl+-`, `Ctrl+0`, and `Ctrl`+mouse wheel.
+
+Double-click a text layer to focus and select its text field. A new text layer takes the assigned app's name when available. Its layer name follows text edits until manually renamed; runtime text updates do not rename it.
+
+### Layer defaults
+
+Open `Settings > Appearance > Layer defaults` to set defaults for new layers. Text defaults cover size, position, style, and font. Image/symbol defaults cover size and position; symbols also support tint/gradient, outline, and shadow. Each group is opt-in and initially off. Scaling adapts defaults to the destination key. A layer's **Use as default for new layers** context action saves its settings here. Existing layers keep their appearance. Default positioning applies to standalone layers; captions stay with their icon layout.
+
 ### Text fonts and live values
 
-Each text layer has a font picker with **Default** followed by installed fonts. **Default** keeps the earlier Liberation Sans appearance. Set `Settings > General > Text layers > Default font` to choose the initial font of newly created text layers. That choice is copied into each new layer; changing it later does not restyle existing layers. Fonts are selected from this machine's installed families, so make the required fonts available when moving a profile to another computer.
+Each text layer has a font picker with **Default** followed by installed fonts. **Default** keeps the earlier Liberation Sans appearance. Choose the initial font for new layers under `Settings > Appearance > Layer defaults`. That choice is copied into each new layer; changing it later does not restyle existing layers. Fonts are selected from this machine's installed families, so make the required fonts available when moving a profile to another computer. Missing glyphs can fall back to system fonts, including emoji; text wraps within its layer.
 
 Touch keys can show values reported by plugin commands through an **Indicator** arc and text layers. Use **+ Indicator**, then style its track, fill, thickness, angles, and rounded ends. For text, **Text source** offers **Own text**, **Value**, or **Value detail**. The editor uses a sample when no live value is available so you can style the result. Plugin commands may create these ordinary layers and a background colour on assignment, and declared button states can each have their own initial layers. Existing artwork is kept.
 
@@ -505,6 +556,8 @@ To add your own icons, use the picker's add-folder button and select a folder co
 Selecting a pack icon copies it into LoupixDeck's asset store. Moving the source folder or removing the pack from the picker therefore does not break buttons already using it. Removing a pack only removes its registration; it leaves the source folder intact. Single-colour icons take the symbol tint and gradient, while multicolour icons keep their own colours. Change **Keep original colors** in the properties panel to override that choice.
 
 If a folder is missing, empty, or contains only icon fonts, the picker explains the problem. Use individual SVG or bitmap files rather than font-only packs. Large packs load thumbnails in the background while the picker is open.
+
+**Recently used** keeps the last 24 symbols across devices. This list is local UI history and is not exported in profiles or saved in device layouts. Raster icons show their pixel dimensions in the picker. Images larger than 256 pixels are downscaled when copied from an icon pack into the asset store; the source files stay unchanged. Older oversized assets are scaled in memory without rewriting them.
 
 ### Plugin-provided button layouts
 
@@ -556,6 +609,10 @@ A dropped stateful command keeps the artwork created by that drop instead of reu
 
 While the command manages the states, the state list, names, order, default, transitions, and reset rules are locked and the editor shows `States are managed by the assigned command`. You can still select each state and edit, move, hide, or arrange its layers. Removing or replacing the owning command asks whether to keep the generated states as normal editable states or discard them and return to a single state. Closing that prompt keeps the states. Editing only the command's parameters does not repeatedly ask to keep or discard states.
 
+For LED buttons, **Reset to default on workspace change** is off by default and separate from resetting on restart. Switching workspaces can therefore either keep a selected state or return to its default. If an older version already overwrote a default state's command during restart, updating cannot recover that lost assignment; assign the command again.
+
+The **Button States** command group sets or resets touch and LED states, including targets on other buttons. Choose a state by name or number; a matching name takes precedence. Reset commands can target one button or all buttons. Live S dial labels have corresponding set/reset commands; see [Live S dial labels](#live-s-dial-labels).
+
 ## Commands and Command Sequences
 
 Most controls use command sequences. A sequence is a row of one or more commands that run in order.
@@ -582,6 +639,8 @@ Built-in command groups include:
 | --- | --- |
 | Pages | Next/previous touch page, next/previous rotary page, go to page number, left/right rotary page commands on devices with side displays |
 | Profiles | Activate profile, go to workspace, next/previous workspace, go to Home workspace |
+| Other Devices | Switch profiles, workspaces, or pages on another device |
+| Button States | Set/reset touch, LED, and Live S dial-label states |
 | Macros | Type text, key combination or sequence, mouse click or scroll, keyboard-plus-mouse, Windows virtual desktops, run a named macro, stop macros |
 | Shell | Run a shell command; open an HTTP or HTTPS website in the default browser |
 | Button Control | Update a touch button at runtime, remove a named layer |
@@ -595,6 +654,18 @@ Some commands have parameters, such as a page number, key combination, date/time
 For touch buttons, the [Parameters tab](#button-editor-windows) offers the same fields for the whole sequence. Empty text parameters stay empty and do not shift later values into the wrong parameter.
 
 For the `Shell Command` chip, the chip label follows the command text while you edit it. If the field is empty, it returns to the `Shell Command` placeholder.
+
+### Copying commands and preserving parameter values
+
+Right-click a command chip to copy, cut, duplicate, remove, or paste after it. Right-click empty sequence space to paste at the end or copy the whole sequence. Click, `Ctrl`-click, and `Shift`-click select commands; copying a selection keeps its order and settings across devices and gestures. Tooltips show parameter values, shortened when needed, including on LED buttons and dial gestures.
+
+In v1.68 and later, commands assigned or edited through the command editors, dial quick menu, presets, panel, and clipboard retain each parameter separately. Commas, parentheses, `&&`, leading/trailing spaces, and trailing empty lines remain part of the value. Enter text in the command's parameter fields rather than building a command string yourself. Macro variable substitution happens separately within each parameter, so a value containing a comma does not become extra arguments.
+
+Older string assignments still load and remain unchanged until edited. Fields that explicitly accept raw command text—page wrappers, a macro's Command step, and a text layer's dynamic command—still use the legacy syntax and its separators. Those fields do not gain exact parameter handling merely by running a newer version. For backup and downgrade implications, see [Files and Backup](#files-and-backup).
+
+### Commands for other devices
+
+The **Other Devices** group is available for every button type and can target another device's profile, workspace, or page, including saved devices currently offline. An inactive target does nothing. Selecting a workspace in a different profile activates that profile as well. A following companion's locked profiles and workspaces are omitted. The **Profiles** group also has **Last Profile** to return to the previous profile.
 
 `Open Website` accepts only `http://` and `https://` addresses and uses the system's default browser. If you omit the scheme, LoupixDeck adds `https://`. Other schemes are refused so the command cannot act as a general application launcher.
 
@@ -615,6 +686,7 @@ The `Macros` group contains input commands that can run directly from any compat
 | Keyboard + Mouse | Hold one or more keys while clicking a mouse button or scrolling |
 | Key Combination | Press one chord, such as `Ctrl+Shift+S` |
 | Key Sequence | Play several chords in order, such as `X, Alt, Ctrl+C` |
+| Paste Text | Paste multiline text through the clipboard, then restore its previous contents |
 | Previous Desktop / Next Desktop | Switch Windows virtual desktops; these two commands are Windows-only |
 
 Use the record button beside the relevant parameter to capture a key combination, a sequence of combinations, or the modifier keys for `Keyboard + Mouse`. In sequence recording, press the chords one after another; `Undo Last` removes the most recent chord before you save. Key sequences insert a short gap between steps, and ordinary combinations are held briefly so applications can recognise them reliably. Mouse buttons X1 and X2 work with the normal Windows and Linux input backends and with the optional Windows Interception backend.
@@ -661,17 +733,27 @@ On the Loupedeck CT, the centre wheel's own screen can also be restyled: right-c
 
 For devices with side strips, each knob can also have a strip label. On the Razer Stream Controller, open a side strip and choose its mode for the current rotary page:
 
-- `Segmented` shows the adjacent knobs as separate labelled sections.
-- `FreeDraw` uses the normal layer canvas for static or animated image content.
-- `PluginOverride` lets you choose an installed plugin provider to draw the whole strip.
+- `Dial labels` shows the adjacent knobs as separate labelled sections.
+- `Tap zones` uses the layer canvas for static or animated content and independently assigned touch zones.
+- `Plugin override` lets you choose an installed plugin provider to draw the whole strip.
 
-A plugin override may be static or animated. Animated providers are paced by LoupixDeck's display scheduler per side, so the left and right strips update steadily without changing how FreeDraw animations work. If a selected provider is unavailable, choose an installed provider again or switch the strip back to `Segmented` or `FreeDraw`.
+A plugin override may be static or animated. Animated providers are paced by LoupixDeck's display scheduler per side. If a selected provider is unavailable, choose an installed provider again or switch back to `Dial labels` or `Tap zones`. Older versions called those modes `Segmented` and `FreeDraw`.
+
+In **Tap zones**, value/indicator layers follow the neighbouring top, middle, or bottom dial. **Text source > Dial label** shows that dial's label and is also the name of the label source on the CT wheel. The preview identifies the linked dial and warns when it has no rotation command. Controls that do not apply to the chosen strip mode are hidden.
+
+**Zone dividers** creates ordinary editable boundary layers: you can restyle, move, or delete them. Turning it off removes the generated dividers. Tap zones also receive configured vibration feedback.
 
 Devices with separate side displays also offer left and right variants of the rotary page commands. Use the normal `Next Rotary Page`, `Previous Rotary Page`, or `Go to Rotary Page` commands when you want both rotary columns to move together. Use the left/right variants when you want to page only one side.
 
 Use rotary controls for repeated actions such as volume up/down, scene switching, light brightness, timeline navigation, zooming, or page changes.
 
 For device brightness, use `Brightness Up` and `Brightness Down` from the `Device Control` group. A common setup is to put `Brightness Down` on rotate left and `Brightness Up` on rotate right. Each command has a `Step` setting, pre-filled with `5`, which controls how much brightness changes per rotary click. Brightness is clamped to the 0 to 100 range.
+
+### Live S dial labels
+
+For a Live S rotary page, enable **Enable dial labels (Live S only)** in `Settings > Pages`. It is off by default. Labels overlay the touch keys next to the dials. On first enablement, choose whether to keep those keys' content clear of the labels; this reflows the display without rewriting the keys and can be reversed.
+
+Double-click a label to edit its vertical text and states in the label editor. Its context menu offers edit/copy/cut/paste/clear for labels only. **Set Dial Label State** and **Reset Dial Label States** control the active state from commands.
 
 ### Loupedeck CT centre wheel
 
@@ -681,7 +763,7 @@ Each page can have multiple wheel modes. Use the wheel pager below the device to
 
 Choose **Edit appearance…** from the wheel's right-click menu or use the brush button in the wheel-modes bar. Each mode can have its own canvas with indicator, text, symbol, image, and animated-image layers. The round 240 x 240 display hides the square canvas's corners. The appearance editor has no button states, haptics, or command sequence; turn/press actions remain in the rotary editor.
 
-Style the indicator's track/fill, thickness, angles, and rounded ends. Text sources include **Own text**, **Wheel label**, **Value**, **Value detail**, and **Dynamic text command**. Dynamic text follows the selected command's update interval and plugin refreshes. An image-command layer can show a rendered command such as **Analog Clock**. GIF, WebP, and video layers play on the wheel; wheel video imports retain up to 30 fps and need `ffmpeg`. Animation pauses while the mode menu, screensaver, or device-off state is active.
+Style the indicator's track/fill, thickness, angles, and rounded ends. Text sources include **Own text**, **Dial label**, **Value**, **Value detail**, and **Dynamic text command**. Dynamic text follows the selected command's update interval and plugin refreshes. An image-command layer can show a rendered command such as **Analog Clock**. GIF, WebP, and video layers play on the wheel; wheel video imports retain up to 30 fps and need `ffmpeg`. Animation pauses while the mode menu, screensaver, or device-off state is active.
 
 On an unsplit wheel, **Reset** restores the default appearance layers, and **Use automatic layout** removes this mode's custom canvas to return to the automatic label/value display. On a split wheel, Reset affects the selected surface instead. Copy/paste and exported profile packages carry the canvas. See [Wheel Screen Appearance](CT_WHEEL_APPEARANCE.md) for detailed layer behavior.
 
@@ -748,6 +830,7 @@ Available step types include:
 | Step | What it does |
 | --- | --- |
 | Type Text | Types text |
+| Paste Text | Pastes text through the clipboard with an optional paste-key combination |
 | Key Combination | Sends combinations such as `Ctrl+Shift+Esc` |
 | Key Down / Key Up | Holds or releases a key |
 | Delay | Waits for a number of milliseconds |
@@ -760,6 +843,10 @@ Available step types include:
 | Repeat Start / Repeat End | Repeats a block of steps |
 
 Prompts and variables allow more flexible macros. For example, a macro can ask for a name, store it, and then type text that includes that value.
+
+Use **Operating system is** in a condition to branch for Windows, Linux, or macOS. `CtrlOrCmd` sends Ctrl on Windows/Linux and Command on macOS; `CmdOrCtrl` and `ControlOrCommand` are aliases. The portable modifier works in key combinations, sequences, keyboard/mouse commands, and macro steps.
+
+**Paste Text** is useful for long or multiline text. It temporarily places the text on the clipboard, pastes it, then restores the previous clipboard contents. Windows preserves all formats and excludes the temporary text from clipboard history; Linux and macOS preserve text, files, and images. The macro step defaults to `Ctrl+V`/`Cmd+V`; choose another paste chord, such as `Ctrl+Shift+V` for a terminal. The standalone command also has a multiline text editor.
 
 ### Holding a key while the button is held
 
@@ -817,6 +904,10 @@ Plugins can add more dynamic text providers, for example now-playing information
 
 Touch pages can have wallpapers. Go to `Settings > Pages`, then use the wallpaper edit button for the page.
 
+With no image or video selected, **Edit Wallpaper** offers a generated background: solid colour, linear gradient with an angle, or radial gradient with centre/radius controls. Add an optional middle colour or vignette. Generated backgrounds work on the main panel and the Razer's left/right panels and follow normal inheritance. An image or video takes precedence; removing it reveals the generated fill again.
+
+**Copy page background** and **Paste page background** are available in Settings page menus and a touch page's name menu. They copy the resolved background, including an inherited image, video, generated fill, and placement, without changing keys. Pasting asks before replacing a page's own background.
+
 **Inherit wallpaper from previous pages** is on by default. A page without its own wallpaper uses the nearest earlier page that has one. A folder starts looking from the page it was opened from. Turn inheritance off to make each page show only its own wallpaper. New pages and folders do not receive a copied wallpaper; the Settings thumbnails show the resolved inherited image. Wallpaper edits update the device immediately.
 
 Wallpapers are separate from button layers. They are best for page-wide context, such as a color theme, app logo, or background image. Button layers still sit on top.
@@ -840,6 +931,7 @@ Open `Settings > Feedback` to configure touch feedback and haptics. Touch button
 The Feedback page has:
 
 - Touch flash: optional visual flash on touch-button press, with color and opacity controls.
+- Press shrink: an optional press animation, off by default.
 - Haptic: an enable toggle and one global effect picker.
 
 In current releases, haptics use LoupixDeck's software vibration pulse. Older config files still load, but the old delay, duration, second-step, and firmware haptic controls are no longer part of the settings page.
@@ -971,7 +1063,7 @@ From this page you can:
 - Select a plugin and edit its settings if it provides a settings UI.
 - Enable or disable a plugin for the selected device. The choice is saved immediately and refreshes its commands and dial presets live.
 
-The v1.52.0 Plugin Store catalogue includes these integrations. Platform availability is package-specific; check the entry for the operating system you use.
+The v1.68.0 Plugin Store catalogue includes these integrations. Platform availability is package-specific; check the entry for the operating system you use.
 
 | Plugin | Platform |
 | --- | --- |
@@ -983,6 +1075,8 @@ The v1.52.0 Plugin Store catalogue includes these integrations. Platform availab
 | CoolerControl | Windows, Linux |
 | Discord | Windows, Linux, macOS |
 | Elgato Key Lights | Windows, Linux, macOS |
+| Final Cut Pro | macOS |
+| Gear | Windows, Linux |
 | Govee Lights | Windows, Linux, macOS |
 | Home Assistant | Windows, Linux, macOS |
 | HWiNFO | Windows |
@@ -992,6 +1086,7 @@ The v1.52.0 Plugin Store catalogue includes these integrations. Platform availab
 | LibreHardwareMonitor | Windows |
 | LinuxHwInfo | Linux |
 | MPRIS Media | Linux |
+| Microsoft Teams | Windows |
 | Network | Linux |
 | OBS Studio | Windows, Linux, macOS |
 | PowerToys | Windows |
@@ -1011,9 +1106,11 @@ The v1.52.0 Plugin Store catalogue includes these integrations. Platform availab
 
 For example, **Stopwatch** puts a timer on a touch key: tap to start/pause and hold to reset, with precision from minutes to milliseconds. **IME Control** switches the active window's input method on or off on Windows. Configure external applications and permissions in each plugin's settings before using its commands.
 
+**Gear** controls supported mice on Windows/Linux, including DPI and polling rate, and can show battery information. **Microsoft Teams** supplies Windows meeting controls. **Final Cut Pro** on macOS reads the application's active command set; see [Importing a Loupedeck profile](#importing-a-loupedeck-profile).
+
 Plugins can add commands, dynamic text, settings pages, folders, side-strip providers, or special integration behavior. The exact command names depend on the installed plugin version and what external app or service is configured.
 
-LoupixDeck v1.52.0 provides Plugin SDK 1.36.0. Recent additions cover per-button live states, runtime requirement refreshes, split-wheel context, disconnected-button marks, and dynamic menu refreshes. Existing plugins continue to work without rebuilding; a plugin using newer APIs needs a host that provides them, which the Store's compatibility checks take into account.
+LoupixDeck v1.68.0 provides Plugin SDK 1.38.0. Recent additions include colour settings and exact parameter values when a plugin executes another command. Existing plugins continue to work without rebuilding; a plugin using newer APIs needs a host that provides them, which the Store's compatibility checks take into account.
 
 The Plugins page only shows plugins that can run on the current operating system. For example, Windows-only plugins are hidden on Linux instead of appearing as disabled rows with controls that cannot work.
 
@@ -1087,7 +1184,7 @@ In current releases, sensor commands render as monitoring tiles instead of plain
 - Current value.
 - Gauge bar.
 
-You can put several sensor readings on one touch button by chaining sensor commands with `&&`. LoupixDeck draws one row per sensor, up to four rows. If the button has only one sensor command, it uses a larger single-value tile layout.
+You can put several sensor readings on one touch button by adding sensor commands to its sequence (`&&` separates them in legacy command text). LoupixDeck draws one row per sensor, up to four rows. If the button has only one sensor command, it uses a larger single-value tile layout.
 
 Some monitoring plugins also offer a transparent background option. When enabled, the tile panel is removed so the page wallpaper shows through; text is outlined to stay readable.
 
@@ -1124,6 +1221,8 @@ Under `Settings > General > Display`, enable **Follow the monitors** and choose 
 Monitor following works on Windows, macOS, and supported Linux sessions (GNOME, KDE/wlroots Wayland, and X11 with monitor-state reporting). If the desktop does not expose the required state, the option is disabled with an explanation. This is separate from the foreground-window detection used by Profile Rules.
 
 On Windows, a running desktop screensaver also counts as monitors off. The separate **Start with the desktop screen saver** option under `Settings > Screensaver` runs the device screensaver with the Windows one, even when its normal idle trigger is disabled. While that screensaver is playing, the device stays on instead of following the monitor-off action.
+
+On macOS, sleep blanks the device completely, including controls marked **Run while device is off**. After waking to a lock screen it stays off until unlock when **Turn off while locked** is enabled (the default). The lock option is shown only when session-lock monitoring is supported. With ordinary device-off mode, eligible controls can remain visible at reduced brightness; LED buttons are dimmer too.
 
 ### Display test patterns
 
@@ -1228,13 +1327,14 @@ Settings are still saved when the settings window closes. Use the **Save** butto
 - Reconnect.
 - Brightness.
 - Follow the monitors: turn off or dim the device with the desktop's monitor state; see [Following the monitors](#following-the-monitors).
-- Text layers: default font for newly created text layers.
+- Turn off while locked, when supported by the session (on by default).
 - Dithering.
 - Key alignment: adjust key size, horizontal and vertical spacing, and the first key's X/Y centre. Changes update the device live; use **Show test pattern on device** to line up the crosshair and border, or **Reset to device default** to discard an adjustment.
 - Startup touch page.
 - Start with Windows (Windows only).
 - Close button behavior: minimize to tray or quit.
 - Start minimized to tray.
+- Start maximized with both side panels open; this cannot be combined with starting minimized.
 - Page switching: show the page name overlay, animate rotary page transitions, animate touch page transitions, and choose whether next/previous navigation cycles at the ends.
 
 English is the source language. If a translated string is unavailable, LoupixDeck falls back to its English text instead of showing a blank label. Built-in command names, group headings, category cards, and command chips are translated at display time, and command search matches the translated wording. Assignments, macros, and dial presets continue to store stable internal command ids, so changing the language does not rewrite them.
@@ -1243,11 +1343,21 @@ Plugins can ship their own translations. Their names, descriptions, command/grou
 
 On Windows, `Start with Windows` controls whether LoupixDeck launches at login. The installer can set the same behavior during setup with `Start on system startup`, but v1.12.1 and later let you turn it on or off from this settings page. Use it together with `Start minimized to tray` if you want LoupixDeck to launch quietly after login.
 
+Start-minimized and close-button behavior are shared across devices, like theme and language. Older per-device preferences migrate automatically.
+
 `Dithering` is next to the brightness control. It is off by default. Turning it on smooths gradients and can reduce colour banding on the device displays, especially on the Razer Stream Controller. The setting repaints the current display immediately when changed.
 
 Key alignment normally needs no changes: LoupixDeck uses the measured layout for the selected model, and existing configurations retain their previous layout. It is available for panels whose image is visibly offset or the wrong size. The test preview ends when the settings window closes or you press a device key.
 
-### Profiles
+### Apps
+
+Defaults for new app assignments: preferred icon/text layout, Single Instance, and Show Running Indicator. Existing keys keep their settings. See [Apps and commands panel](#apps-and-commands-panel).
+
+### Appearance
+
+Layer defaults for new text, symbols, and images, with individually enabled groups. See [Layer defaults](#layer-defaults). Theme remains a shared app preference.
+
+### Profiles & Workspaces
 
 - Add, rename, and delete profiles.
 - Add a profile from a ready-made template, or import a Loupedeck `.lp5` profile.
@@ -1256,20 +1366,25 @@ Key alignment normally needs no changes: LoupixDeck uses the measured layout for
 - Set a profile's Home workspace.
 - Set the Default profile used at startup.
 
+Use drag handles to reorder rows, the **Import** menu for templates/packages/community content, and each row's action menu for export and other operations.
+
 ### Companions
 
 - Create, rename, and delete companion groups.
 - Choose one master and one or more companions from connected devices.
 - Choose whether companions follow touch pages, touch and rotary pages, or neither.
 - Choose whether companions follow the master into custom folders.
+- Optionally follow master page backgrounds.
 - See whether each group member is currently connected.
 - Pause, resume, or resync a group from the master's commands while LoupixDeck is running.
+- Stop/start a group persistently across app restarts.
 
 ### Pages
 
 - Choose whether pages inherit a wallpaper from the nearest earlier page that has one.
 - Manage touch pages for the active workspace.
 - Manage rotary pages for the active workspace.
+- Enable optional Live S dial labels and choose whether adjacent key content stays clear of them.
 - Reorder pages.
 - Edit wallpapers.
 - Edit page commands.
@@ -1349,21 +1464,30 @@ You can close the About window from its title-bar close button as well as from i
 
 ## Files and Backup
 
-LoupixDeck stores configuration as JSON in the user config directory. Typical files include:
+LoupixDeck stores configuration as JSON under `.config/LoupixDeck` in your home directory on all three platforms (normally `%USERPROFILE%\.config\LoupixDeck` on Windows and `~/.config/LoupixDeck` on Linux/macOS). If `HOME` is set, that value supplies the home directory; debug builds use its `debug` subdirectory. Back up the entire directory, including assets and plugin settings. Typical files include:
 
 | File | Purpose |
 | --- | --- |
-| `config.json` | Global settings |
+| `config.json` | Legacy/default device configuration where used |
 | `config_<device>.json` | Per-device layout and device settings |
 | `macros.json` | Shared macro definitions |
 | `custom-apps.json` | Applications added manually to the Apps panel |
 | `dial-presets.json` | User-created dial presets shared across devices and profiles |
 | `icon-packs.json` | Shared registrations of external icon-pack folders; placed icons are stored separately as assets |
-| `ui-settings.json` | Interface language and update-check preferences shared by all devices |
+| `ui-settings.json` | Shared language, theme, default font, startup/window preferences, recent symbols, and update preferences |
+| `layer-defaults.json` | Shared layer appearance and defaults for newly assigned apps |
 | `companions.json` | Global master and companion group definitions |
 | Plugin config files | Integration-specific settings |
 
 Per-device layout is scoped by serial number when possible. Existing file names stay stable: adding a second identical device creates a separate serial-scoped file rather than renaming the first device's file. The per-device layout contains that device's profiles, workspaces, stable page ids, custom folders, and device-specific settings. If a config file is corrupted, LoupixDeck creates a backup before writing a fresh file.
+
+### Returning to a version before v1.68
+
+Starting with v1.68, editing or assigning commands can write structured command arrays into device configurations, `macros.json`, and `dial-presets.json`. Unedited legacy command strings remain readable by older versions. An older app cannot read an array-form file: it may move the file to `<file>.corrupted.<date>.bak` and start with an empty configuration.
+
+Before the first save that introduces this format into an existing file, LoupixDeck attempts a one-time backup beside it as `<file>.prestructured.YYYYMMDD_HHMMSS.bak`. It does not create another if such a backup already exists or the file already contains structured commands. A backup failure is logged but does not prevent saving, so verify that the backup exists and keep your own copy.
+
+To downgrade, close LoupixDeck first, preserve the current config directory separately, and restore each needed prestructured backup to its original file name before starting the older app. Changes made after those backups are not included. A newly created file has no previous version to back up. Do not rely on reopening the current files in an older version as a conversion method.
 
 ## Troubleshooting
 

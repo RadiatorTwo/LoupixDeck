@@ -23,6 +23,7 @@ public interface IPluginHost
     void SetAvailable(bool available);
     void RequestMenuRefresh();
     void ExecuteCommand(string command);
+    void ExecuteCommand(string name, IReadOnlyList<string> parameters);
     void OpenFolder(IFolderProvider provider);
 
     IFullDisplayRenderSession? RequestFullDisplayRenderer(IFullDisplayRenderer renderer);
@@ -44,6 +45,7 @@ public interface IPluginHost
 | `SetAvailable(available)` | Reports connection availability for the plugin. Unavailable plugins have dimmed touch keys with a disconnected mark; assignments and command execution remain intact. Added in SDK 1.36. |
 | `RequestMenuRefresh()` | Asks the host to rebuild this plugin's dynamic menus while preserving command-list selection. Bursts are coalesced and rebuilding runs off the caller's thread. Added in SDK 1.36. |
 | `ExecuteCommand(command)` | Runs a command string through the host's command pipeline (`Plugin.Command(arg1,arg2)` syntax). Enables chaining across plugin boundaries — e.g. an action that triggers another plugin's command. |
+| `ExecuteCommand(name, parameters)` | Executes a command with exact positional values, without parsing a command string. Preserves commas, parentheses, `&&`, spaces, and line breaks; a null value becomes an empty string. Added in SDK 1.38; older hosts throw `MissingMethodException`. Prefer this overload for user/external text. See [Exact command execution](Recent-SDK-Additions#exact-command-execution). |
 | `OpenFolder(provider)` | Pushes a [folder navigation view](Advanced-Folders) onto the touch screen. The host calls `provider.OnEnter()` and starts rendering from `provider.BuildEntries()`. |
 | `RequestFullDisplayRenderer(renderer)` | Takes the **whole display** over and streams raw BGRA frames from your [`IFullDisplayRenderer`](Advanced-Full-Display-Renderer) on the host's animation scheduler. Returns the ownership session, or `null` when the display is already taken. Release it in `Shutdown()`. |
 

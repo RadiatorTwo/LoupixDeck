@@ -143,7 +143,7 @@ macOS builds are sponsored by [**Web Engineer**](https://www.web-engineer.co.uk/
 
 LoupixDeck can also start with no device connected. It opens the main window without asking for a model and waits for a supported deck to be plugged in.
 
-On a fresh installation, a template picker opens when the first device connects. Later, use **New profile from template…** in the profile menu or **Add profile from template…** under Settings → Profiles. Templates add a new profile, enable their required plugins for the device, and offer the Plugin Store for missing ones. See [Profile templates](docs/USER_MANUAL.md#profile-templates) for setup details.
+On a fresh installation, a template picker opens when the first device connects. Later, use **New profile from template…** in the profile menu or the **Import** menu under **Settings → Profiles & Workspaces**. Templates add a new profile, enable their required plugins for the device, and offer the Plugin Store for missing ones. See [Profile templates](docs/USER_MANUAL.md#profile-templates) for setup details.
 
 For a complete walkthrough, see the [User Manual](docs/USER_MANUAL.md).
 
@@ -155,20 +155,23 @@ The header provides direct buttons for Settings, Macros, Plugins and About. The 
 
 - Combine image, animated image, text and symbol layers
 - Move and edit layers with a live preview
+- Select multiple layers, copy/paste them across controls, and undo/redo edits
 - Add outlines, colors, transparency and symbols from a curated list or the full Material Design Icons and Material Design Light sets
 - Add custom SVG/image icon folders to the symbol picker; placed icons are copied into the app and can keep their own colors or take a tint
 - Edit a touch button's command parameters together in the **Parameters** tab
 - Apply icon/text layout templates to a key, a visible page or an import, with a preview before removing layers
 - Choose installed fonts per text layer and a default for new layers; add live value indicators and text
-- Use per-page wallpapers and optional touch feedback
+- Set opt-in text, symbol, and image defaults under **Settings → Appearance → Layer defaults**; choose new app-key layouts and launch defaults under **Settings → Apps**
+- Use image/video wallpapers, generated gradients, and optional touch flash or press shrink
 - Give a button several named states with separate visuals and actions
 
 ### Pages and folders
 
 - Organize layouts as **Profile → Workspace → Page**
-- Create nested custom folders in the **Folders** panel and drag them onto touch keys
+- Create nested, multipage custom folders in the **Folders** panel and drag them onto touch keys
 - Copy folders with their subfolders across workspaces or devices; pasted folder keys carry missing folders with them
 - Navigate with breadcrumbs in the application and an automatic Back button on the device
+- Duplicate or copy/paste touch and rotary pages; convert a workspace's touch pages into a folder or a folder into a workspace
 - Use plugin-provided dynamic folders for live content such as audio sessions or OBS scenes
 
 ### Rotary controls
@@ -179,12 +182,13 @@ The header provides direct buttons for Settings, Macros, Plugins and About. The 
 - Assign related plugin actions as a group
 - Use plugin adjustment commands for a whole dial, with tick-aware turning, a press action and live value indicators on side strips
 - Use independent rotary pages where supported
+- Choose **Dial labels**, **Tap zones**, or **Plugin override** for side strips; optionally enable Live S dial-label overlays per rotary page
 - Configure the CT centre wheel per touch page, switch wheel modes with gestures, and edit its round display with live text, images and animation ([wheel guide](docs/USER_MANUAL.md#loupedeck-ct-centre-wheel))
 - Split the CT wheel into two or four separately pressable segments, each with its own commands and artwork
 
 ### Macros and direct input
 
-The visual macro editor supports keyboard and mouse input, delays, commands, variables, conditions, loops, wait conditions and prompts.
+The visual macro editor supports keyboard and mouse input, delays, commands, variables, conditions, loops, wait conditions and prompts. **Paste Text** pastes multiline content and restores the clipboard. Use `CtrlOrCmd` for portable shortcuts and **Operating system is** conditions for platform-specific steps.
 
 For simpler actions, buttons and dials can directly send mouse clicks, scrolling, keyboard/mouse chords, key combinations and multi-step key sequences.
 
@@ -230,7 +234,7 @@ Built-in commands and plugins cover:
 ### More features
 
 - **Multi-device support:** hot-plug devices and target them individually
-- **Companion devices:** let companions mirror a master's profiles, workspaces and folders while keeping their own pages
+- **Companion devices:** let companions follow a master's profiles/workspaces, mirror its read-only folders, and keep their own regular pages; optionally follow backgrounds, pause temporarily, or stop the group across restarts
 - **Portable profiles:** export and import profiles, workspaces or pages
 - **Screensavers:** use a video, GIF or plugin-provided renderer
 - **Follow the monitors:** turn off or dim the deck when desktop monitors sleep, preserving a manual off state
@@ -275,15 +279,21 @@ Want to create a plugin?
 
 ## Portable profiles
 
-Export a complete profile, a workspace or a single page from **Settings → Profiles** or **Settings → Pages**; profile and workspace exports plus **Import Package…** are also available from the main-window header menus. Profile and workspace packages include their custom folders and, optionally, the pages of a master's companions.
+Export a complete profile, a workspace or a single page from the row menus under **Settings → Profiles & Workspaces** or **Settings → Pages**; profile and workspace exports plus **Import Package…** are also available from the main-window header menus. Profile and workspace packages include their custom folders and, optionally, the pages of a master's companions.
 
 Before importing, LoupixDeck shows missing plugins and commands, device compatibility warnings and macro-name conflicts. You can add the package as a copy or replace an existing item; replacement can automatically create a backup first.
 
 The `.loupixprofile` format is a regular ZIP archive containing only the required configuration, macros and assets.
 
+Browse **Community Profiles** from the header or profile/workspace menus for shared profiles, workspaces, and pages. Downloads are checksum-verified and open the regular import preview. See [Community profiles](docs/USER_MANUAL.md#community-profiles).
+
+### Command values and downgrades
+
+From v1.68, newly assigned or edited commands retain parameter values separately, including commas, parentheses, spaces, and line breaks. Raw command text fields keep their legacy syntax. Older app versions cannot read files containing the new bindings. Keep a config backup and follow [the downgrade instructions](docs/USER_MANUAL.md#returning-to-a-version-before-v168) before returning to a version before v1.68.
+
 ### Importing from the Loupedeck software
 
-**Import Loupedeck profile…** (header menu and **Settings → Profiles**) converts a `.lp5` profile exported from the Logitech/Loupedeck software: workspaces, touch pages, dial pages (split into left and right columns on the Razer Stream Controller, with the dial icons drawn on the side strips), round buttons, key icons and captions. Keyboard shortcuts, multi-actions, page and workspace switches, application launches, mouse clicks and wheel, media and volume actions are translated, as are supported Audio, Home Assistant, Spotify and OBS actions. The preview names missing plugins and unsupported actions; unsupported keys retain their readable icon with a red **Not imported** placeholder. Controls that do not fit move to extra pages. An optional application link opens the imported profile automatically. See the [import walkthrough](docs/USER_MANUAL.md#importing-a-loupedeck-profile) for limits and setup.
+**Import Loupedeck profile…** (header menu and the **Import** menu under **Settings → Profiles & Workspaces**) converts a `.lp5` profile exported from the Logitech/Loupedeck software: workspaces, touch pages, dial pages (split into left and right columns on the Razer Stream Controller, with the dial icons drawn on the side strips), round buttons, key icons and captions. Keyboard shortcuts, multi-actions, page and workspace switches, application launches, mouse clicks and wheel, media and volume actions are translated, as are supported Audio, Home Assistant, Spotify, OBS, and Final Cut Pro actions. The preview names missing plugins and unsupported actions; unsupported keys retain their readable icon with a red **Not imported** placeholder. Controls that do not fit move to extra pages. An optional application link opens the imported profile automatically. See the [import walkthrough](docs/USER_MANUAL.md#importing-a-loupedeck-profile) for limits and setup.
 
 ## CLI and automation
 

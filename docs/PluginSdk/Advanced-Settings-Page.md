@@ -56,7 +56,8 @@ public enum PluginSettingKind
     Text,      // string
     Password,  // string (masked editor)
     Number,    // JSON integer — read with Get<long>
-    Toggle     // bool
+    Toggle,    // bool
+    Color      // string: #RRGGBB, or empty for unset (SDK 1.37)
 }
 ```
 
@@ -66,6 +67,11 @@ public enum PluginSettingKind
 | `Password` | Masked text box | `string` | `Get<string>(key)` |
 | `Number` | Numeric editor (integer) | JSON integer | `Get<long>(key)` |
 | `Toggle` | On/off switch | `bool` | `Get<bool>(key)` |
+| `Color` | Colour picker with clear action | `string`: `#RRGGBB`, empty means unset | `Get<string>(key)` |
+
+`Color` was added in SDK 1.37 (host v1.56). An unset colour shows **Not set**;
+clearing it stores an empty string. Older hosts display this kind as a text
+field. Use an empty default when the plugin should keep its own automatic colour.
 
 ## PluginSettingAction
 

@@ -223,7 +223,7 @@ Everything a command needs at execution time.
 
 | Member | Notes |
 |---|---|
-| `Parameters` | Positional parameter values exactly as parsed from the persisted command string's parentheses. Never `null`; empty when the command takes none. Strings — parse to typed values yourself based on the declared `CommandParameter` types. |
+| `Parameters` | Positional parameter values. Structured bindings and SDK 1.38's exact execution overload preserve each value; legacy command strings are parsed using the old syntax. Never `null`; empty when the command takes none. Parse strings to typed values based on the declared `CommandParameter` types. |
 | `Target` | Which button type triggered the command. Useful when a single command should behave differently on a rotary encoder vs. a touch button. |
 | `Device` | The active device, or `null` if none. Mirrors `IPluginHost.ActiveDevice`. |
 | `Host` | The plugin's `IPluginHost`. Convenient when a command instance is shared across plugins or when you do not want to capture the host in a closure. |

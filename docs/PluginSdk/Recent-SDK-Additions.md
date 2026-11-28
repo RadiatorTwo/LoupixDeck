@@ -1,8 +1,10 @@
 # Recent SDK additions
 
-LoupixDeck v1.52.0 provides SDK 1.36.0. The following contracts supplement the
-existing API pages. The SDK targets `net9.0` and `net10.0` and is published on
-nuget.org. All additions preserve existing plugins, but a plugin using a newer
+LoupixDeck v1.68.0 provides SDK 1.38.0. The following contracts supplement the
+existing API pages. The SDK targets `net9.0` and `net10.0`. NuGet has SDK 1.37.0
+as of 28 November 2026; for 1.38.0, use the pinned source until its package is
+published (see [Getting Started](Getting-Started#2-reference-the-sdk)).
+All additions preserve existing plugins, but a plugin using a newer
 member needs a host that supplies it. Declare the SDK version you build against
 in `plugin.json`; the Plugin Store checks that version before offering a release.
 
@@ -21,6 +23,40 @@ in `plugin.json`; the Plugin Store checks that version before offering a release
 | 1.34.0 | v1.48.0 | `IButtonStateCommand`, `RefreshButtonStates`, state-layout caption parameters, and runtime requirement refresh |
 | 1.35.0 | v1.50.0 | `CommandContext.WheelSegment`, `WheelSegmentInfo`, and `WheelSplitMode` |
 | 1.36.0 | v1.51.0 | `IPluginHost.SetAvailable` and `RequestMenuRefresh` |
+| 1.37.0 | v1.56.0 | `PluginSettingKind.Color`, stored as `#RRGGBB` or empty for unset |
+| 1.38.0 | v1.68.0 | `IPluginHost.ExecuteCommand(string name, IReadOnlyList<string> parameters)` for exact values |
+
+## Exact command execution
+
+SDK 1.38 adds an overload that passes parameter values separately:
+
+```csharp
+host.ExecuteCommand("System.PasteText", new[] { "Hello, world (again) && goodbye\n\n" });
+```
+
+Nothing is parsed within a value: commas, parentheses, `&&`, leading/trailing
+spaces, and line breaks reach `CommandContext.Parameters` unchanged. A null
+value becomes an empty string. Use this overload for text supplied by a user
+or an external application. The existing `ExecuteCommand(string command)`
+overload still accepts legacy command syntax with its parsing limitations.
+Calling the new overload on an older host throws `MissingMethodException`;
+declare SDK 1.38.0 in the manifest.
+
+Host v1.68 also stores newly edited command bindings as structured values across
+editors, menus, presets, clipboard operations, imports, and command migrations.
+The binding types and JSON format belong to the host, not to the public SDK.
+Continue supplying descriptor/menu/preset parameter values through their SDK
+properties rather than constructing command strings. Existing legacy strings
+remain unchanged until edited; raw text command fields retain legacy parsing.
+See the user manual's [downgrade instructions](../USER_MANUAL.md#returning-to-a-version-before-v168)
+before opening a converted configuration with an older host.
+
+## Colour settings
+
+SDK 1.37 adds `PluginSettingKind.Color`. The host renders a colour picker and
+clear action; values are strings in `#RRGGBB` form, with an empty string for
+unset. Read them with `Settings.Get<string>(key)`. Older hosts fall back to a
+text field. See [Settings Page](Advanced-Settings-Page#pluginsettingkind).
 
 ## Plugin translations
 

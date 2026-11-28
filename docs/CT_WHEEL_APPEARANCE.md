@@ -70,7 +70,7 @@ delete it.
 | Source      | Draws                                                           |
 |-------------|-----------------------------------------------------------------|
 | Own text    | Whatever you type in the Text box (the normal behaviour).       |
-| Wheel label | The wheel mode's label from the wheel-modes bar.                |
+| Dial label | The wheel mode's label from the wheel-modes bar.                |
 | Value       | The value text the adjustment command reports, e.g. `-32.5 dB`.  |
 | Value detail | The value's secondary text, when the command reports one.     |
 | Dynamic text command | The text of a dynamic-text command, refreshed on its own interval. |
