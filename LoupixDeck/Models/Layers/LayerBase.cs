@@ -156,12 +156,30 @@ public abstract partial class LayerBase
     } = 90;
 
     /// <summary>
-    /// Reference edge for layers that scale uniformly (symbol glyphs, fitted images):
-    /// the short side of the surface, which is what the renderer's Math.Min(width, height)
-    /// resolves to.
+    /// Width icons and pictures are sized against when it is wider than
+    /// <see cref="DeviceBaseWidth"/>: the whole key for a key beside a Live S dial label (issue
+    /// #708). 0, the default, sizes them against <see cref="DeviceBaseWidth"/>. Runtime-only, like it.
     /// </summary>
     [JsonIgnore]
-    protected double DeviceBaseSize => Math.Min(DeviceBaseWidth, DeviceBaseHeight);
+    public int DeviceFitWidth
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            OnDisplaySizeChanged();
+        }
+    }
+
+    /// <summary>
+    /// Reference edge for layers that scale uniformly (symbol glyphs, fitted images):
+    /// the short side of the surface they are sized against, which is what the renderer's
+    /// Math.Min(width, height) resolves to. The size fields report a layer at that size, before
+    /// the renderer shrinks one wider than the part beside a dial label.
+    /// </summary>
+    [JsonIgnore]
+    protected double DeviceBaseSize => Math.Min(Math.Max(DeviceBaseWidth, DeviceFitWidth), DeviceBaseHeight);
 
     /// <summary>
     /// Displayed width of the layer in device-pixel space. Bridges the

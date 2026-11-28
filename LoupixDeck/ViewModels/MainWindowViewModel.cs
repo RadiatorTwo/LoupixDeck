@@ -894,12 +894,13 @@ public partial class MainWindowViewModel : ViewModelBase
     {
         if (button == null || button.IsFolderNavTile || IsMirroredFolderKey(button)) return;
 
-        // A key under a Live S dial label is edited on the part beside the label, as it is drawn.
+        // A key under a Live S dial label is edited on the part beside the label, as it is drawn,
+        // with its icons and pictures sized against the whole key (issue #708).
         int surfaceWidth = LayerSurfaceWidth(button);
         await _dialogService.ShowDialogAsync<TouchButtonSettingsViewModel, DialogResult>(vm =>
         {
             if (surfaceWidth != _geometry.KeySize)
-                vm.SetCanvasSize(surfaceWidth, _geometry.KeySize);
+                vm.SetCanvasSize(surfaceWidth, _geometry.KeySize, fitWidth: _geometry.KeySize);
             vm.Initialize(button);
         });
 

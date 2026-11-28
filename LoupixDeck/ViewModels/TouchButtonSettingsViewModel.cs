@@ -163,6 +163,13 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
     public int DeviceWidth { get; private set; } = DeviceGeometry.Default.KeySize;
     public int DeviceHeight { get; private set; } = DeviceGeometry.Default.KeySize;
 
+    /// <summary>
+    /// Width icons and pictures are sized against: the whole key for a key beside a Live S dial
+    /// label, which is edited on the part the label leaves free (issue #708), otherwise
+    /// <see cref="DeviceWidth"/>.
+    /// </summary>
+    public int FitWidth { get; private set; } = DeviceGeometry.Default.KeySize;
+
     /// <summary>Editor → device coordinate factor (canvas pixels per device pixel).</summary>
     public double EditorToDeviceScale => BitmapHelper.ComputeEditorFrame(DeviceWidth, DeviceHeight).Scale;
 
@@ -205,12 +212,14 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
     /// <summary>
     /// Sets the edited surface's device-pixel dimensions (e.g. the side-strip size for a
     /// free-draw canvas). Call before <see cref="Initialize"/>. Defaults to the attached
-    /// device's key size.
+    /// device's key size. A <paramref name="fitWidth"/> wider than the surface is the width icons
+    /// and pictures are sized against (see <see cref="FitWidth"/>).
     /// </summary>
-    public void SetCanvasSize(int deviceWidth, int deviceHeight)
+    public void SetCanvasSize(int deviceWidth, int deviceHeight, int fitWidth = 0)
     {
         DeviceWidth = Math.Max(1, deviceWidth);
         DeviceHeight = Math.Max(1, deviceHeight);
+        FitWidth = Math.Max(DeviceWidth, fitWidth);
         ApplyDeviceBaseToLayers();
         OnPropertyChanged(nameof(DeviceWidth));
         OnPropertyChanged(nameof(DeviceHeight));
@@ -239,6 +248,7 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
             if (layer == null) continue;
             layer.DeviceBaseWidth = DeviceWidth;
             layer.DeviceBaseHeight = DeviceHeight;
+            layer.DeviceFitWidth = FitWidth;
         }
     }
 
@@ -247,6 +257,7 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
     {
         layer.DeviceBaseWidth = DeviceWidth;
         layer.DeviceBaseHeight = DeviceHeight;
+        layer.DeviceFitWidth = FitWidth;
         PlaceInEditedSegment(layer);
 
         // On the all-segments surface a new layer goes behind the segments, on top of the layers
@@ -2147,9 +2158,10 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
 
         if (string.IsNullOrEmpty(relative)) return;
 
-        // The surface the icon is fitted to: a grid key, or one tap zone of the strip.
+        // The surface the icon is fitted to: a grid key (the whole key beside a dial label), or one
+        // tap zone of the strip.
         int zoneHeight = segment >= 0 ? DeviceHeight / RotaryButtonPage.StripSegmentCount : DeviceHeight;
-        int keySize = Math.Min(DeviceWidth, zoneHeight);
+        int keySize = Math.Min(FitWidth, zoneHeight);
 
         SKBitmap icon = _assetService.Load(relative);
         SymbolLayer layer = Services.AppLauncher.AppAssignment.AddIconLayer(
@@ -2160,6 +2172,7 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
         // instead of the 90px key default.
         layer.DeviceBaseWidth = DeviceWidth;
         layer.DeviceBaseHeight = DeviceHeight;
+        layer.DeviceFitWidth = FitWidth;
 
         // In a tap zone the icon gets the strip size, fitted against the canvas's short edge the way
         // the renderer resolves it. Layer positions are offsets from the canvas centre; this one is
@@ -2783,7 +2796,8 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
                 wheelHover: _hoverSegment,
                 wheelDividers: _wheel?.ShowSplitDividers ?? true,
                 stripZoneDial: IsSegmentCommandMode ? StripZonePreviewDial : null,
-                underlay: IsDialLabelCanvas ? () => _dialLabelKey?.RenderedImage : null);
+                underlay: IsDialLabelCanvas ? () => _dialLabelKey?.RenderedImage : null,
+                fitWidth: FitWidth);
         }
 
         EditorPreview = target;
@@ -2820,7 +2834,8 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
     {
         ExtraSelectionBounds = SelectedRealLayers
             .Where(l => !ReferenceEquals(l, _selectedLayer))
-            .Select(l => BitmapHelper.GetLayerEditorBounds(l, EditorCanvasWidth, EditorCanvasHeight, DeviceWidth, DeviceHeight))
+            .Select(l => BitmapHelper.GetLayerEditorBounds(l, EditorCanvasWidth, EditorCanvasHeight, DeviceWidth, DeviceHeight,
+                FitWidth))
             .Where(r => r is { Width: > 0, Height: > 0 })
             .Select(r => new Avalonia.Rect(r.Value.Left, r.Value.Top, r.Value.Width, r.Value.Height))
             .ToList();
@@ -2832,7 +2847,7 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
         }
 
         var rect = BitmapHelper.GetLayerEditorBounds(
-            _selectedLayer, EditorCanvasWidth, EditorCanvasHeight, DeviceWidth, DeviceHeight);
+            _selectedLayer, EditorCanvasWidth, EditorCanvasHeight, DeviceWidth, DeviceHeight, FitWidth);
 
         if (rect == null)
         {

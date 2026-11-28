@@ -2065,6 +2065,8 @@ public static class BitmapHelper
     /// <paramref name="wheelSegment"/>, outlined, with the rest of the wheel shaded, or with -1 the
     /// all-segments surface. The composition itself is the device's, so what covers what is the
     /// same.</para>
+    /// <para><paramref name="fitWidth"/> is the width icons and pictures are sized against, for a
+    /// key beside a dial label (see <see cref="ShrinkToSurface"/>); 0 sizes them against the surface.</para>
     /// </summary>
     public static void DrawEditorCanvas(
         SKCanvas canvas,
@@ -2085,7 +2087,8 @@ public static class BitmapHelper
         int wheelHover = -1,
         bool wheelDividers = true,
         Func<int, DialRenderContext> stripZoneDial = null,
-        Func<SKBitmap> underlay = null)
+        Func<SKBitmap> underlay = null,
+        int fitWidth = 0)
     {
         ArgumentNullException.ThrowIfNull(canvas);
         ArgumentNullException.ThrowIfNull(touchButton);
@@ -2101,7 +2104,8 @@ public static class BitmapHelper
         var frameRect = new SKRect(frameOffsetX, frameOffsetY,
             frameOffsetX + frameW, frameOffsetY + frameH);
 
-        var frame = new EditorFrame(frameOffsetX, frameOffsetY, scale, frameRect, deviceWidth, deviceHeight);
+        var frame = new EditorFrame(frameOffsetX, frameOffsetY, scale, frameRect, deviceWidth, deviceHeight,
+            fitWidth);
         bool split = wheelSplit != WheelSplitMode.None && wheelSegments != null;
 
         if (split)
@@ -2259,11 +2263,12 @@ public static class BitmapHelper
         int canvasWidth = 450,
         int canvasHeight = 450,
         int deviceWidth = 90,
-        int deviceHeight = 90)
+        int deviceHeight = 90,
+        int fitWidth = 0)
     {
         if (layer == null || !layer.Visible) return null;
 
-        var deviceRect = GetLayerDeviceRect(layer, deviceWidth, deviceHeight);
+        var deviceRect = GetLayerDeviceRect(layer, deviceWidth, deviceHeight, fitWidth);
         if (deviceRect == null) return null;
 
         var (scale, frameW, frameH) = ComputeEditorFrame(deviceWidth, deviceHeight);
@@ -2283,7 +2288,7 @@ public static class BitmapHelper
     /// <see cref="DrawSymbolLayer"/> so the selection overlay always matches
     /// the rendered output.
     /// </summary>
-    internal static SKRect? GetLayerDeviceRect(LayerBase layer, int deviceW, int deviceH)
+    internal static SKRect? GetLayerDeviceRect(LayerBase layer, int deviceW, int deviceH, int fitWidth = 0)
     {
         switch (layer)
         {
@@ -2297,27 +2302,20 @@ public static class BitmapHelper
                 }
                 if (bmp == null) return null;
 
-                return ImageLayerDeviceRect(image, bmp.Width, bmp.Height, deviceW, deviceH);
+                return ImageLayerDeviceRect(image, bmp.Width, bmp.Height, deviceW, deviceH, fitWidth);
             }
             case SymbolLayer symbol:
-                return CenteredSquareRect(symbol, deviceW, deviceH);
+                return CenteredSquareRect(symbol, deviceW, deviceH, fitWidth);
             case TextLayer text:
                 return MeasureTextDeviceRect(text, deviceW, deviceH);
             case DialIndicatorLayer indicator:
-                return CenteredSquareRect(indicator, deviceW, deviceH);
+                return CenteredSquareRect(indicator, deviceW, deviceH, fitWidth);
             case PluginLayer plugin:
             {
                 var bmp = plugin.RenderedBitmap;
                 if (bmp is not { Width: > 0, Height: > 0 }) return null;
 
-                var fit = Math.Min(deviceW / (float)bmp.Width, deviceH / (float)bmp.Height);
-                var scaleX = (float)Math.Max(0.01, plugin.EffectiveScaleX);
-                var scaleY = (float)Math.Max(0.01, plugin.EffectiveScaleY);
-                var dstW = bmp.Width * fit * scaleX;
-                var dstH = bmp.Height * fit * scaleY;
-                var drawX = ((deviceW - dstW) / 2f) + plugin.PositionX;
-                var drawY = ((deviceH - dstH) / 2f) + plugin.PositionY;
-                return new SKRect(drawX, drawY, drawX + dstW, drawY + dstH);
+                return FittedLayerRect(plugin, bmp.Width, bmp.Height, deviceW, deviceH, fitWidth);
             }
             default:
                 return null;
@@ -2346,7 +2344,7 @@ public static class BitmapHelper
     /// the device rect, then scaled and moved by the layer.
     /// </summary>
     private static SKRect ImageLayerDeviceRect(ImageLayer image, int pictureWidth, int pictureHeight,
-        int deviceW, int deviceH)
+        int deviceW, int deviceH, int fitWidth = 0)
     {
         float srcW, srcH;
         if (!image.SourceRect.IsEmpty &&
@@ -2361,14 +2359,7 @@ public static class BitmapHelper
             srcH = pictureHeight;
         }
 
-        var fit = Math.Min(deviceW / srcW, deviceH / srcH);
-        var scaleX = (float)Math.Max(0.01, image.EffectiveScaleX);
-        var scaleY = (float)Math.Max(0.01, image.EffectiveScaleY);
-        var dstW = srcW * fit * scaleX;
-        var dstH = srcH * fit * scaleY;
-        var drawX = ((deviceW - dstW) / 2f) + image.PositionX;
-        var drawY = ((deviceH - dstH) / 2f) + image.PositionY;
-        return new SKRect(drawX, drawY, drawX + dstW, drawY + dstH);
+        return FittedLayerRect(image, srcW, srcH, deviceW, deviceH, fitWidth);
     }
 
     /// <summary>
@@ -2394,7 +2385,8 @@ public static class BitmapHelper
     /// a clipped 90×90 surface — it lets the image overflow the device area so the user
     /// can see what they're dragging past the frame.
     /// </summary>
-    private static void DrawImageLayerExtended(SKCanvas canvas, ImageLayer layer, int deviceW, int deviceH)
+    private static void DrawImageLayerExtended(SKCanvas canvas, ImageLayer layer, int deviceW, int deviceH,
+        int fitWidth = 0)
     {
         var bmp = layer.CachedImage;
         if (bmp == null && !string.IsNullOrEmpty(layer.AssetRelativePath) && AssetResolver != null)
@@ -2416,17 +2408,10 @@ public static class BitmapHelper
             srcRect = new SKRect(0, 0, source.Width, source.Height);
         }
 
-        var fit = Math.Min(deviceW / srcRect.Width, deviceH / srcRect.Height);
-        var scaleX = (float)Math.Max(0.01, layer.EffectiveScaleX);
-        var scaleY = (float)Math.Max(0.01, layer.EffectiveScaleY);
-        var dstW = srcRect.Width * fit * scaleX;
-        var dstH = srcRect.Height * fit * scaleY;
-        var drawX = ((deviceW - dstW) / 2f) + layer.PositionX;
-        var drawY = ((deviceH - dstH) / 2f) + layer.PositionY;
-
+        SKRect dst = FittedLayerRect(layer, srcRect.Width, srcRect.Height, deviceW, deviceH, fitWidth);
         SKRect pixelRect = ToBitmapPixels(bmp, srcRect);
-        canvas.DrawBitmap(bmp, pixelRect, new SKRect(drawX, drawY, drawX + dstW, drawY + dstH),
-            SamplingFor(pixelRect.Width, pixelRect.Height, dstW, dstH), paint: null);
+        canvas.DrawBitmap(bmp, pixelRect, dst,
+            SamplingFor(pixelRect.Width, pixelRect.Height, dst.Width, dst.Height), paint: null);
     }
 
     /// <summary>
@@ -2440,10 +2425,13 @@ public static class BitmapHelper
         if (layers == null) return;
 
         // A key under a dial label lays its layers out beside the label, as on a narrower key.
+        // Icons and pictures keep the size they have on the whole key (issue #708).
         int saved = canvas.Save();
         int maxTextWidth = 0;
+        int fitWidth = 0;
         if (inset.Left > 0)
         {
+            fitWidth = width;
             canvas.Translate(inset.Left, 0);
             width = Math.Max(1, width - inset.Left);
             canvas.ClipRect(new SKRect(0, 0, width, height));
@@ -2457,19 +2445,19 @@ public static class BitmapHelper
             switch (layer)
             {
                 case ImageLayer image:
-                    DrawImageLayer(canvas, image, width, height);
+                    DrawImageLayer(canvas, image, width, height, fitWidth);
                     break;
                 case TextLayer text:
                     DrawTextLayer(canvas, text, width, height, dial, maxTextWidth);
                     break;
                 case SymbolLayer symbol:
-                    DrawSymbolLayer(canvas, symbol, width, height);
+                    DrawSymbolLayer(canvas, symbol, width, height, fitWidth);
                     break;
                 case PluginLayer plugin:
-                    DrawPluginLayer(canvas, plugin, width, height);
+                    DrawPluginLayer(canvas, plugin, width, height, fitWidth);
                     break;
                 case DialIndicatorLayer indicator:
-                    DrawDialIndicatorLayer(canvas, indicator, width, height, dial?.Normalized);
+                    DrawDialIndicatorLayer(canvas, indicator, width, height, dial?.Normalized, fitWidth);
                     break;
             }
         }
@@ -2477,7 +2465,7 @@ public static class BitmapHelper
         canvas.RestoreToCount(saved);
     }
 
-    private static void DrawImageLayer(SKCanvas canvas, ImageLayer layer, int width, int height)
+    private static void DrawImageLayer(SKCanvas canvas, ImageLayer layer, int width, int height, int fitWidth = 0)
     {
         var bmp = layer.CachedImage;
         if (bmp == null && !string.IsNullOrEmpty(layer.AssetRelativePath) && AssetResolver != null)
@@ -2497,20 +2485,61 @@ public static class BitmapHelper
             ? layer.SourceRect.ToSKRect()
             : new SKRect(0, 0, source.Width, source.Height);
 
-        var fit = Math.Min(width / srcRect.Width, height / srcRect.Height);
-        var scaleX = (float)Math.Max(0.01, layer.EffectiveScaleX);
-        var scaleY = (float)Math.Max(0.01, layer.EffectiveScaleY);
-        var dstW = srcRect.Width * fit * scaleX;
-        var dstH = srcRect.Height * fit * scaleY;
-        var drawX = ((width - dstW) / 2f) + layer.PositionX;
-        var drawY = ((height - dstH) / 2f) + layer.PositionY;
+        SKRect dst = FittedLayerRect(layer, srcRect.Width, srcRect.Height, width, height, fitWidth);
 
         canvas.Save();
         canvas.ClipRect(new SKRect(0, 0, width, height));
         SKRect pixelRect = ToBitmapPixels(bmp, srcRect);
-        canvas.DrawBitmap(bmp, pixelRect, new SKRect(drawX, drawY, drawX + dstW, drawY + dstH),
-            SamplingFor(pixelRect.Width, pixelRect.Height, dstW, dstH), paint: null);
+        canvas.DrawBitmap(bmp, pixelRect, dst,
+            SamplingFor(pixelRect.Width, pixelRect.Height, dst.Width, dst.Height), paint: null);
         canvas.Restore();
+    }
+
+    /// <summary>
+    /// Where a layer that is fitted into the surface (a picture, a plugin bitmap) of
+    /// <paramref name="sourceWidth"/> × <paramref name="sourceHeight"/> is drawn on a surface of
+    /// <paramref name="width"/> × <paramref name="height"/>: fitted, then scaled and moved by the layer.
+    /// A <paramref name="fitWidth"/> wider than the surface sizes the layer as on that width instead
+    /// (see <see cref="ShrinkToSurface"/>).
+    /// </summary>
+    private static SKRect FittedLayerRect(LayerBase layer, float sourceWidth, float sourceHeight,
+        int width, int height, int fitWidth)
+    {
+        var fit = Math.Min(Math.Max(width, fitWidth) / sourceWidth, height / sourceHeight);
+        var dstW = sourceWidth * fit * (float)Math.Max(0.01, layer.EffectiveScaleX);
+        var dstH = sourceHeight * fit * (float)Math.Max(0.01, layer.EffectiveScaleY);
+        var shrink = ShrinkToSurface(dstW, width, fitWidth);
+        dstW *= shrink;
+        dstH *= shrink;
+        var drawX = ((width - dstW) / 2f) + layer.PositionX;
+        var drawY = ((height - dstH) / 2f) + layer.PositionY;
+        return new SKRect(drawX, drawY, drawX + dstW, drawY + dstH);
+    }
+
+    /// <summary>
+    /// Beside a Live S dial label a key draws its layers on the part of the key the label leaves
+    /// free, but sizes icons and pictures against the whole key, <paramref name="fitWidth"/> wide,
+    /// so a layer keeps its size when the key is moved there or away (issue #708). Only a layer
+    /// wider than the free part, <paramref name="width"/>, is shrunk, keeping its aspect, until it
+    /// fits. Returns that factor: 1 for a layer that fits, and always on a surface sized against
+    /// its own width.
+    /// </summary>
+    internal static float ShrinkToSurface(float layerWidth, int width, int fitWidth) =>
+        fitWidth > width && layerWidth > width ? width / layerWidth : 1f;
+
+    /// <summary>
+    /// The factor <see cref="ShrinkToSurface"/> applies to <paramref name="layer"/> on a surface of
+    /// <paramref name="width"/> × <paramref name="height"/> sized against <paramref name="fitWidth"/>.
+    /// Text keeps its own box and is never shrunk.
+    /// </summary>
+    public static double LayerShrinkToSurface(LayerBase layer, int width, int height, int fitWidth)
+    {
+        if (fitWidth <= width || layer is TextLayer) return 1.0;
+
+        // Laid out on the whole width, the layer has the size it has before it is shrunk.
+        return GetLayerDeviceRect(layer, fitWidth, height) is { Width: > 0 } whole
+            ? ShrinkToSurface(whole.Width, width, fitWidth)
+            : 1.0;
     }
 
     /// <summary>
@@ -2537,18 +2566,13 @@ public static class BitmapHelper
     /// math as <see cref="DrawImageLayer"/> (clipped to the button). Draws nothing until the
     /// plugin pushes its first bitmap.
     /// </summary>
-    private static void DrawPluginLayer(SKCanvas canvas, PluginLayer layer, int width, int height)
+    private static void DrawPluginLayer(SKCanvas canvas, PluginLayer layer, int width, int height, int fitWidth = 0)
     {
         var bmp = layer.RenderedBitmap;
         if (bmp is { Width: > 0, Height: > 0 })
         {
-            var fit = Math.Min(width / (float)bmp.Width, height / (float)bmp.Height);
-            var scaleX = (float)Math.Max(0.01, layer.EffectiveScaleX);
-            var scaleY = (float)Math.Max(0.01, layer.EffectiveScaleY);
-            var dstW = bmp.Width * fit * scaleX;
-            var dstH = bmp.Height * fit * scaleY;
-            var drawX = ((width - dstW) / 2f) + layer.PositionX;
-            var drawY = ((height - dstH) / 2f) + layer.PositionY;
+            SKRect dst = FittedLayerRect(layer, bmp.Width, bmp.Height, width, height, fitWidth);
+            float drawX = dst.Left, drawY = dst.Top, dstW = dst.Width, dstH = dst.Height;
 
             canvas.Save();
             canvas.ClipRect(new SKRect(0, 0, width, height));
@@ -2601,18 +2625,14 @@ public static class BitmapHelper
     /// device area (so the user sees content dragged past the frame), mirroring
     /// <see cref="DrawImageLayerExtended"/>.
     /// </summary>
-    private static void DrawPluginLayerExtended(SKCanvas canvas, PluginLayer layer, int deviceW, int deviceH)
+    private static void DrawPluginLayerExtended(SKCanvas canvas, PluginLayer layer, int deviceW, int deviceH,
+        int fitWidth = 0)
     {
         var bmp = layer.RenderedBitmap;
         if (bmp is { Width: > 0, Height: > 0 })
         {
-            var fit = Math.Min(deviceW / (float)bmp.Width, deviceH / (float)bmp.Height);
-            var scaleX = (float)Math.Max(0.01, layer.EffectiveScaleX);
-            var scaleY = (float)Math.Max(0.01, layer.EffectiveScaleY);
-            var dstW = bmp.Width * fit * scaleX;
-            var dstH = bmp.Height * fit * scaleY;
-            var drawX = ((deviceW - dstW) / 2f) + layer.PositionX;
-            var drawY = ((deviceH - dstH) / 2f) + layer.PositionY;
+            SKRect dst = FittedLayerRect(layer, bmp.Width, bmp.Height, deviceW, deviceH, fitWidth);
+            float drawX = dst.Left, drawY = dst.Top, dstW = dst.Width, dstH = dst.Height;
 
             canvas.Save();
             ApplyRotation(canvas, layer.Rotation, drawX + (dstW / 2f), drawY + (dstH / 2f));
@@ -2679,12 +2699,17 @@ public static class BitmapHelper
     /// Box of a layer that scales uniformly from the surface's short side (symbols, dial
     /// indicators): <c>Min(width,height) · Scale</c> centred at the layer position. The renderer
     /// and the editor's hit-test both use it so the selection frame always matches the drawing.
+    /// A <paramref name="fitWidth"/> wider than the surface sizes the box as on that width (see
+    /// <see cref="ShrinkToSurface"/>).
     /// </summary>
-    private static SKRect CenteredSquareRect(LayerBase layer, int deviceW, int deviceH)
+    private static SKRect CenteredSquareRect(LayerBase layer, int deviceW, int deviceH, int fitWidth = 0)
     {
-        var baseSize = Math.Min(deviceW, deviceH);
+        var baseSize = Math.Min(Math.Max(deviceW, fitWidth), deviceH);
         var dstW = baseSize * (float)Math.Max(0.01, layer.EffectiveScaleX);
         var dstH = baseSize * (float)Math.Max(0.01, layer.EffectiveScaleY);
+        var shrink = ShrinkToSurface(dstW, deviceW, fitWidth);
+        dstW *= shrink;
+        dstH *= shrink;
         var cx = (deviceW / 2f) + layer.PositionX;
         var cy = (deviceH / 2f) + layer.PositionY;
         return new SKRect(cx - (dstW / 2f), cy - (dstH / 2f), cx + (dstW / 2f), cy + (dstH / 2f));
@@ -2697,11 +2722,11 @@ public static class BitmapHelper
     /// proportional to the box's short side so the arc keeps its weight when resized.
     /// </summary>
     private static void DrawDialIndicatorLayer(SKCanvas canvas, DialIndicatorLayer layer,
-        int width, int height, double? normalized)
+        int width, int height, double? normalized, int fitWidth = 0)
     {
         if (normalized is not { } position || double.IsNaN(position)) return;
 
-        var box = CenteredSquareRect(layer, width, height);
+        var box = CenteredSquareRect(layer, width, height, fitWidth);
         var side = Math.Min(box.Width, box.Height);
         if (side <= 0) return;
 
@@ -2770,9 +2795,9 @@ public static class BitmapHelper
     /// geometry matches <see cref="GetLayerDeviceRect"/>. Falls back to the dashed
     /// placeholder when the symbol id is unknown or the font/glyph is missing.
     /// </summary>
-    private static void DrawSymbolLayer(SKCanvas canvas, SymbolLayer layer, int width, int height)
+    private static void DrawSymbolLayer(SKCanvas canvas, SymbolLayer layer, int width, int height, int fitWidth = 0)
     {
-        var rect = CenteredSquareRect(layer, width, height);
+        var rect = CenteredSquareRect(layer, width, height, fitWidth);
 
         if (layer.IsImageIcon)
         {
@@ -3548,8 +3573,10 @@ public static class BitmapHelper
     }
 
     /// <summary>Where the device frame sits on the editor canvas and how it is scaled.</summary>
+    /// <remarks><c>FitWidth</c> is the width icons and pictures are sized against; see
+    /// <see cref="ShrinkToSurface"/>.</remarks>
     private readonly record struct EditorFrame(float OffsetX, float OffsetY, float Scale, SKRect Rect,
-        int DeviceWidth, int DeviceHeight)
+        int DeviceWidth, int DeviceHeight, int FitWidth)
     {
         /// <summary>Maps a path in device pixels onto the editor canvas. The caller disposes it.</summary>
         public SKPath ToEditor(SKPath devicePath)
@@ -3616,19 +3643,20 @@ public static class BitmapHelper
             switch (layer)
             {
                 case ImageLayer image:
-                    DrawImageLayerExtended(canvas, image, frame.DeviceWidth, frame.DeviceHeight);
+                    DrawImageLayerExtended(canvas, image, frame.DeviceWidth, frame.DeviceHeight, frame.FitWidth);
                     break;
                 case TextLayer text:
                     DrawTextLayer(canvas, text, frame.DeviceWidth, frame.DeviceHeight, layerDial);
                     break;
                 case SymbolLayer symbol:
-                    DrawSymbolLayer(canvas, symbol, frame.DeviceWidth, frame.DeviceHeight);
+                    DrawSymbolLayer(canvas, symbol, frame.DeviceWidth, frame.DeviceHeight, frame.FitWidth);
                     break;
                 case PluginLayer plugin:
-                    DrawPluginLayerExtended(canvas, plugin, frame.DeviceWidth, frame.DeviceHeight);
+                    DrawPluginLayerExtended(canvas, plugin, frame.DeviceWidth, frame.DeviceHeight, frame.FitWidth);
                     break;
                 case DialIndicatorLayer indicator:
-                    DrawDialIndicatorLayer(canvas, indicator, frame.DeviceWidth, frame.DeviceHeight, layerDial?.Normalized);
+                    DrawDialIndicatorLayer(canvas, indicator, frame.DeviceWidth, frame.DeviceHeight,
+                        layerDial?.Normalized, frame.FitWidth);
                     break;
             }
         }
