@@ -606,6 +606,7 @@
   "MacroEditor_AllowNegative": "Allow negative",
   "MacroEditor_AllowZero": "Allow zero",
   "MacroEditor_Amount": "Amount",
+  "MacroEditor_Apps": "Apps",
   "MacroEditor_Ask": "Ask",
   "MacroEditor_Button": "Button",
   "MacroEditor_CancelsAllRunningMacrosFrom": "Cancels all running macros from anywhere. Key names joined with '+'.",
