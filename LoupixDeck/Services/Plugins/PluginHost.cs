@@ -30,6 +30,7 @@ public sealed class PluginHost : IPluginHost
     private readonly Action<bool> _setAvailable;
     private readonly Action _requestMenuRefresh;
     private readonly Action<string, IReadOnlyList<string>> _executeCall;
+    private readonly Func<HapticPattern, bool> _vibrate;
 
     public PluginHost(
         string pluginId,
@@ -53,7 +54,8 @@ public sealed class PluginHost : IPluginHost
         Action<string> refreshButtonStates = null,
         Action<bool> setAvailable = null,
         Action requestMenuRefresh = null,
-        Action<string, IReadOnlyList<string>> executeCall = null)
+        Action<string, IReadOnlyList<string>> executeCall = null,
+        Func<HapticPattern, bool> vibrate = null)
     {
         _pluginId = pluginId;
         Logger = logger;
@@ -77,6 +79,7 @@ public sealed class PluginHost : IPluginHost
         _setAvailable = setAvailable;
         _requestMenuRefresh = requestMenuRefresh;
         _executeCall = executeCall;
+        _vibrate = vibrate;
     }
 
     public IPluginLogger Logger { get; }
@@ -143,6 +146,8 @@ public sealed class PluginHost : IPluginHost
     public void SetAvailable(bool available) => _setAvailable?.Invoke(available);
 
     public void RequestMenuRefresh() => _requestMenuRefresh?.Invoke();
+
+    public bool Vibrate(HapticPattern pattern) => _vibrate?.Invoke(pattern) ?? false;
 
     public bool OpenBrowser(string url)
     {

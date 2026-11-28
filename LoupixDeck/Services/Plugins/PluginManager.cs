@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using LoupixDeck.Localization;
+using LoupixDeck.LoupedeckDevice;
 using LoupixDeck.Models;
 using LoupixDeck.PluginSdk;
 using LoupixDeck.Registry;
@@ -948,7 +949,29 @@ public class PluginManager : IPluginManager
             RefreshButtonStates,
             SetAvailable,
             RequestMenuRefresh,
-            ExecuteCall);
+            ExecuteCall,
+            Vibrate);
+
+        // Same device choice as exclusive mode: the pressed button's device during a command,
+        // the enabling device for a call from the plugin's own thread.
+        bool Vibrate(HapticPattern pattern)
+        {
+            try
+            {
+                LoupedeckDevice.Device.LoupedeckDevice device = ResolveEnablingDevice(manifest.Id)
+                    .GetRequiredService<IDeviceService>().Device;
+                if (device == null || !device.Geometry.HasVibration)
+                    return false;
+
+                device.Vibrate(ToVibrationEffect(pattern));
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"PluginHost[{manifest.Id}]: Vibrate failed: {ex.Message}");
+                return false;
+            }
+        }
 
         void RequestMenuRefresh()
         {
@@ -1102,6 +1125,24 @@ public class PluginManager : IPluginManager
 
         return current;
     }
+
+    /// <summary>
+    /// Maps an SDK haptic pattern to the DRV2605 effect id the device plays. A value from a newer
+    /// SDK that this host does not know plays the default click.
+    /// </summary>
+    private static byte ToVibrationEffect(HapticPattern pattern) => pattern switch
+    {
+        HapticPattern.SoftClick => Constants.VibrationPattern.StrongClickSoft,
+        HapticPattern.SharpClick => Constants.VibrationPattern.SharpClick,
+        HapticPattern.DoubleClick => Constants.VibrationPattern.Medium,
+        HapticPattern.TripleClick => Constants.VibrationPattern.TripleClick,
+        HapticPattern.Buzz => Constants.VibrationPattern.StrongBuzz,
+        HapticPattern.Alert => Constants.VibrationPattern.Long,
+        HapticPattern.LongAlert => Constants.VibrationPattern.LongAlert,
+        HapticPattern.RampUp => Constants.VibrationPattern.AscendFast,
+        HapticPattern.RampDown => Constants.VibrationPattern.DescendFast,
+        _ => Constants.VibrationPattern.Short,
+    };
 
     private static bool DeviceEnables(IServiceProvider provider, string pluginId)
     {
