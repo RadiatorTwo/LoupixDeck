@@ -56,6 +56,10 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
                 SelectedStripIndicator = StripIndicatorOptions.FirstOrDefault(o => o.Style == ButtonData.StripIndicator)
                                          ?? StripIndicatorOptions[0];
                 break;
+            case nameof(RotaryButton.StripLook):
+                SelectedStripLook = StripLookOptions.FirstOrDefault(o => o.Look == ButtonData.StripLook)
+                                    ?? StripLookOptions[0];
+                break;
         }
 
         History?.NotifyChanged();
@@ -101,6 +105,8 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
 
         SelectedStripIndicator = StripIndicatorOptions.FirstOrDefault(o => o.Style == ButtonData.StripIndicator)
                                  ?? StripIndicatorOptions[0];
+        SelectedStripLook = StripLookOptions.FirstOrDefault(o => o.Look == ButtonData.StripLook)
+                            ?? StripLookOptions[0];
 
         OnPropertyChanged(nameof(IsWheel));
         OnPropertyChanged(nameof(ShowStripStyle));
@@ -153,6 +159,20 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
         if (ButtonData == null || value == null || ButtonData.StripIndicator == value.Style) return;
 
         ButtonData.StripIndicator = value.Style;
+    }
+
+    /// <summary>The segment looks offered for the strip, labelled in the UI language.</summary>
+    public IReadOnlyList<StripLookOption> StripLookOptions { get; } = StripLookOption.All();
+
+    /// <summary>The chosen segment look; writes through to the button.</summary>
+    [ObservableProperty]
+    public partial StripLookOption SelectedStripLook { get; set; }
+
+    partial void OnSelectedStripLookChanged(StripLookOption value)
+    {
+        if (ButtonData == null || value == null || ButtonData.StripLook == value.Look) return;
+
+        ButtonData.StripLook = value.Look;
     }
 
     /// <summary>True when the dial has a strip icon set.</summary>
@@ -463,5 +483,18 @@ public sealed record StripIndicatorOption(StripIndicatorStyle Style, string Labe
     [
         new(StripIndicatorStyle.Bar, Loc.Tr("RotaryButton_StripIndicatorBar")),
         new(StripIndicatorStyle.Arc, Loc.Tr("RotaryButton_StripIndicatorArc"))
+    ];
+}
+
+/// <summary>One entry of the strip segment look choice in the rotary editor.</summary>
+public sealed record StripLookOption(StripSegmentLook Look, string Label)
+{
+    public override string ToString() => Label;
+
+    /// <summary>Every segment look, labelled in the UI language.</summary>
+    public static IReadOnlyList<StripLookOption> All() =>
+    [
+        new(StripSegmentLook.Dial, Loc.Tr("RotaryButton_StripLookDial")),
+        new(StripSegmentLook.TapCommand, Loc.Tr("RotaryButton_StripLookTap"))
     ];
 }

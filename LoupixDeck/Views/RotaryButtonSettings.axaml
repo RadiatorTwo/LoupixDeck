@@ -309,6 +309,13 @@
             <WrapPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,8"
                        IsVisible="{Binding ShowStripStyle}"
                        ToolTip.Tip="{loc:Tr RotaryButton_StripStyleHint}">
+                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,20,4"
+                            ToolTip.Tip="{loc:Tr RotaryButton_StripLookHint}">
+                    <TextBlock Text="{loc:Tr RotaryButton_StripLook}" VerticalAlignment="Center" />
+                    <ComboBox MinWidth="120"
+                              ItemsSource="{Binding StripLookOptions}"
+                              SelectedItem="{Binding SelectedStripLook, Mode=TwoWay}" />
+                </StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,20,4">
                     <TextBlock Text="{loc:Tr RotaryButton_StripIcon}" VerticalAlignment="Center" />
                     <Panel MinWidth="24" VerticalAlignment="Center">
