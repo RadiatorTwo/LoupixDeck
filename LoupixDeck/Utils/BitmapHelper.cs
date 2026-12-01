@@ -3413,10 +3413,14 @@ public static class BitmapHelper
             {
                 var top = i * segmentHeight;
 
+                var style = styleFor?.Invoke(i) ?? StripSegmentStyle.Default;
+
                 // A segment provider (segmented mode) may own this segment — e.g. an audio
                 // dial's volume bar. It draws onto a canvas clipped to the segment; if it
                 // returns true we skip the label, otherwise fall through to the dial label.
-                if (drawSegment != null)
+                // A dial the user styled (icon, indicator, accent, value) draws its own look
+                // instead, so the styling shows on dials whose plugin also draws segments.
+                if (drawSegment != null && style.IsDefault)
                 {
                     var rc = new SkiaRenderCanvas(canvas, width, (int)Math.Round(segmentHeight), 0, top);
                     bool drawn;
@@ -3443,7 +3447,6 @@ public static class BitmapHelper
                     }
                 }
 
-                var style = styleFor?.Invoke(i) ?? StripSegmentStyle.Default;
                 if (!style.IsDefault)
                 {
                     // Clipped to its own segment, so a long caption cannot spill into a neighbour.
