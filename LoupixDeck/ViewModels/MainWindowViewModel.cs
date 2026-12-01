@@ -874,7 +874,11 @@ public partial class MainWindowViewModel : ViewModelBase
 
     private async Task RotaryButton_Click(RotaryButton button)
     {
-        await _dialogService.ShowDialogAsync<RotaryButtonSettingsViewModel, DialogResult>(vm => vm.Initialize(button));
+        await _dialogService.ShowDialogAsync<RotaryButtonSettingsViewModel, DialogResult>(vm =>
+        {
+            vm.HasSideStrips = LoupedeckController.HasSideStrips;
+            vm.Initialize(button);
+        });
 
         LoupedeckController.SaveConfig();
 

@@ -6,6 +6,7 @@
         xmlns:local="clr-namespace:LoupixDeck"
         xmlns:vm="using:LoupixDeck.ViewModels"
         xmlns:views="using:LoupixDeck.Views"
+        xmlns:ccp="clr-namespace:Avalonia.Controls;assembly=Avalonia.Controls.ColorPicker"
         x:Class="LoupixDeck.Views.RotaryButtonSettings"
         x:DataType="vm:RotaryButtonSettingsViewModel"
         mc:Ignorable="d"
@@ -238,7 +239,7 @@
 
     <!-- Single-cell root so the drag-ghost canvas can float over the whole window. -->
     <Grid>
-        <Grid RowDefinitions="Auto,Auto,*" Margin="12">
+        <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="12">
 
             <!-- Title, with undo / redo of the edits made in this editor (issue #622). -->
             <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
@@ -303,11 +304,47 @@
                 </StackPanel>
             </Grid>
 
+            <!-- Strip style: icon, indicator and accent color of this dial's segment on the
+                 side strip (Dial labels mode); ignored on devices without side strips. -->
+            <WrapPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,8"
+                       IsVisible="{Binding ShowStripStyle}"
+                       ToolTip.Tip="{loc:Tr RotaryButton_StripStyleHint}">
+                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,20,4">
+                    <TextBlock Text="{loc:Tr RotaryButton_StripIcon}" VerticalAlignment="Center" />
+                    <Panel MinWidth="24" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding StripIconGlyph}"
+                                   FontFamily="{Binding StripIconFontFamily}"
+                                   FontSize="22" TextAlignment="Center" />
+                        <Image Source="{Binding StripIconImage, Converter={StaticResource SkiaToBitmapConverter}}"
+                               Width="22" Height="22"
+                               IsVisible="{Binding StripIconImage, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    </Panel>
+                    <Button Content="{loc:Tr RotaryButton_StripIconChoose}"
+                            Command="{Binding ChooseStripIconCommand}" />
+                    <Button Content="{loc:Tr RotaryButton_StripIconRemove}"
+                            Command="{Binding ClearStripIconCommand}"
+                            IsEnabled="{Binding HasStripIcon}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,20,4">
+                    <TextBlock Text="{loc:Tr RotaryButton_StripIndicator}" VerticalAlignment="Center" />
+                    <ComboBox MinWidth="100"
+                              ItemsSource="{Binding StripIndicatorOptions}"
+                              SelectedItem="{Binding SelectedStripIndicator, Mode=TwoWay}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,4">
+                    <TextBlock Text="{loc:Tr RotaryButton_StripAccent}" VerticalAlignment="Center" />
+                    <ccp:ColorPicker Width="120" IsAlphaEnabled="False"
+                                     Color="{Binding ButtonData.StripAccentColor, Mode=TwoWay}" />
+                    <Button Content="{loc:Tr RotaryButton_StripAccentReset}"
+                            Command="{Binding ResetStripAccentCommand}" />
+                </StackPanel>
+            </WrapPanel>
+
             <!-- Two columns: left = the command sequences, right = the command
                  library to pick from. The left column (474 + 12 gap to the picker)
                  holds the sequences two side by side, so each strip fits one
                  200 px chip per row (22 gutter + 200 + 6 margin). -->
-            <Grid Grid.Row="2" ColumnDefinitions="486,*">
+            <Grid Grid.Row="3" ColumnDefinitions="486,*">
 
                 <!-- Left: the sequence strips as a grid, all visible at once. Row 0:
                      rotate left and right. Row 1 (twice the height): the press, or a
