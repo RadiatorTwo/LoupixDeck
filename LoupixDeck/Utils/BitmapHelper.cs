@@ -3449,7 +3449,9 @@ public static class BitmapHelper
                     // Clipped to its own segment, so a long caption cannot spill into a neighbour.
                     canvas.Save();
                     canvas.ClipRect(new SKRect(0, top, width, top + segmentHeight));
-                    DrawStyledSegment(canvas, style, value, text, width, top, segmentHeight);
+                    // A hidden value keeps its position for the indicator; only its text goes.
+                    var shown = style.ShowValue || value is null ? value : value.Value with { Text = null };
+                    DrawStyledSegment(canvas, style, shown, text, width, top, segmentHeight);
                     canvas.Restore();
                     continue;
                 }
@@ -3570,20 +3572,24 @@ public static class BitmapHelper
 
     /// <summary>
     /// How a dial's segment on a segmented side strip is styled: an optional icon, the bar or arc
-    /// indicator and its accent color. The default is today's plain label and grey bar.
+    /// indicator, its accent color and whether the value text shows. The default is today's plain
+    /// label and grey bar with the value.
     /// </summary>
-    public readonly record struct StripSegmentStyle(string Icon, StripIndicatorStyle Indicator, SKColor Accent)
+    public readonly record struct StripSegmentStyle(
+        string Icon, StripIndicatorStyle Indicator, SKColor Accent, bool ShowValue = true)
     {
         public static StripSegmentStyle Default { get; } = new(null, StripIndicatorStyle.Bar, IndicatorFill);
 
         public bool IsDefault => string.IsNullOrEmpty(Icon)
                                  && Indicator == StripIndicatorStyle.Bar
-                                 && Accent == IndicatorFill;
+                                 && Accent == IndicatorFill
+                                 && ShowValue;
 
         public static StripSegmentStyle From(RotaryButton button) =>
             button == null
                 ? Default
-                : new StripSegmentStyle(button.StripIcon, button.StripIndicator, button.StripAccentColor.ToSKColor());
+                : new StripSegmentStyle(button.StripIcon, button.StripIndicator, button.StripAccentColor.ToSKColor(),
+                    button.StripShowValue);
     }
 
     /// <summary>

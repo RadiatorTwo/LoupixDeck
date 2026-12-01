@@ -63,6 +63,7 @@ public static class ButtonContentReset
         button.StripIcon = null;
         button.StripIndicator = StripIndicatorStyle.Bar;
         button.StripAccentColor = RotaryButton.DefaultStripAccent;
+        button.StripShowValue = true;
         button.Refresh();
     }
 

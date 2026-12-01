@@ -144,6 +144,15 @@ public partial class RotaryButton(int index, CommandBinding rotaryLeftCommand, C
 
     public bool ShouldSerializeStripAccentColor() => StripAccentColor != DefaultStripAccent;
 
+    /// <summary>
+    /// Whether this knob's value text is drawn on a segmented side strip. Off leaves the indicator
+    /// and the label. Written only when off; missing in older JSON means shown.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool StripShowValue { get; set; } = true;
+
+    public bool ShouldSerializeStripShowValue() => !StripShowValue;
+
     // ───────── Split wheel screen (PluginSdk #30) ─────────
 
     /// <summary>

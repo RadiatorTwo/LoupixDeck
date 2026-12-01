@@ -110,6 +110,8 @@ public static class ButtonSnapshot
                         rotary.StripIndicator = StripIndicatorStyle.Bar;
                     if (!snapshot.ContainsKey("StripAccentColor"))
                         rotary.StripAccentColor = RotaryButton.DefaultStripAccent;
+                    if (!snapshot.ContainsKey("StripShowValue"))
+                        rotary.StripShowValue = true;
                     rotary.RewireAfterLoad();
                     break;
             }
@@ -157,7 +159,8 @@ public static class ButtonSnapshot
                        && rotary.DialLabel == null
                        && string.IsNullOrEmpty(rotary.StripIcon)
                        && rotary.StripIndicator == StripIndicatorStyle.Bar
-                       && rotary.StripAccentColor == RotaryButton.DefaultStripAccent;
+                       && rotary.StripAccentColor == RotaryButton.DefaultStripAccent
+                       && rotary.StripShowValue;
 
             default:
                 return button == null;
