@@ -169,10 +169,7 @@ public sealed class StarterProfileService(
             (workspace.TouchButtonPages ?? []).All(page => page.TouchButtons.All(ButtonSnapshot.IsEmpty)) &&
             (workspace.RotaryButtonPages ?? []).Concat(workspace.LeftRotaryButtonPages ?? [])
                 .Concat(workspace.RightRotaryButtonPages ?? [])
-                .All(page => page.RotaryButtons.All(dial =>
-                    CommandBinding.IsNullOrEmpty(dial.Command) &&
-                    CommandBinding.IsNullOrEmpty(dial.RotaryLeftCommand) &&
-                    CommandBinding.IsNullOrEmpty(dial.RotaryRightCommand))));
+                .All(page => page.RotaryButtons.All(ButtonSnapshot.IsEmpty)));
 
     /// <summary>The template's name, numbered when a profile of that name already exists.</summary>
     private string UniqueName(string name)
