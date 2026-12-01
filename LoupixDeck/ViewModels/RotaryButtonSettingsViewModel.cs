@@ -155,7 +155,7 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
 
     /// <summary>Glyph of the strip icon for the preview next to the picker button; empty when none or unknown.</summary>
     public string StripIconGlyph =>
-        SymbolLibrary.TryGet(ButtonData?.StripIcon ?? string.Empty, out var def) ? def.Glyph : string.Empty;
+        SymbolLibrary.TryGet(ButtonData?.StripIcon ?? string.Empty, out SymbolDefinition def) ? def.Glyph : string.Empty;
 
     /// <summary>The strip icon's picture when it is an imported pack icon (<c>assets/…</c>); null otherwise.</summary>
     public SkiaSharp.SKBitmap StripIconImage =>
@@ -163,7 +163,7 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
 
     /// <summary>Font the preview glyph is drawn in; the symbol's own library, or the default one.</summary>
     public FontFamily StripIconFontFamily =>
-        SymbolLibrary.TryGet(ButtonData?.StripIcon ?? string.Empty, out var def)
+        SymbolLibrary.TryGet(ButtonData?.StripIcon ?? string.Empty, out SymbolDefinition def)
             ? def.FontFamily
             : SymbolLibrary.GetFontFamily(SymbolFontLibrary.Mdi);
 
@@ -173,8 +173,8 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
     {
         if (ButtonData == null) return;
 
-        var request = new SymbolPickerRequest { CurrentSymbolId = ButtonData.StripIcon };
-        var result = await _dialogService.ShowDialogAsync<SymbolPickerViewModel, DialogResult>(
+        SymbolPickerRequest request = new SymbolPickerRequest { CurrentSymbolId = ButtonData.StripIcon };
+        DialogResult result = await _dialogService.ShowDialogAsync<SymbolPickerViewModel, DialogResult>(
             vm => vm.Initialize(request));
 
         if (result is not { IsConfirmed: true }) return;

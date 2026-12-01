@@ -3413,7 +3413,7 @@ public static class BitmapHelper
             {
                 var top = i * segmentHeight;
 
-                var style = styleFor?.Invoke(i) ?? StripSegmentStyle.Default;
+                StripSegmentStyle style = styleFor?.Invoke(i) ?? StripSegmentStyle.Default;
 
                 // A segment provider (segmented mode) may own this segment — e.g. an audio
                 // dial's volume bar. It draws onto a canvas clipped to the segment; if it
@@ -3453,7 +3453,7 @@ public static class BitmapHelper
                     canvas.Save();
                     canvas.ClipRect(new SKRect(0, top, width, top + segmentHeight));
                     // A hidden value keeps its position for the indicator; only its text goes.
-                    var shown = style.ShowValue || value is null ? value : value.Value with { Text = null };
+                    LoupixDeck.PluginSdk.AdjustmentValue? shown = (style.ShowValue || value is null) ? value : value.Value with { Text = null };
                     DrawStyledSegment(canvas, style, shown, text, width, top, segmentHeight);
                     canvas.Restore();
                     continue;
@@ -3547,7 +3547,7 @@ public static class BitmapHelper
         float filledWidth = (float)(value.Normalized * (barRight - barLeft));
         if (filledWidth > 0f)
         {
-            using var paint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill, Color = fill ?? IndicatorFill };
+            using SKPaint paint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill, Color = fill ?? IndicatorFill };
             canvas.DrawRoundRect(new SKRect(barLeft, barTop, barLeft + filledWidth, barBottom), 3f, 3f, paint);
         }
 
@@ -3609,32 +3609,32 @@ public static class BitmapHelper
         float top,
         float segmentHeight)
     {
-        var hasSymbol = SymbolLibrary.TryGet(style.Icon ?? string.Empty, out var symbol);
-        var icon = hasSymbol ? new StripIcon(symbol, null) : new StripIcon(null, StripIconImage(style.Icon));
-        var hasIcon = icon.Symbol != null || icon.Image != null;
-        var hasLabel = !string.IsNullOrWhiteSpace(label);
-        var hasPosition = value.HasValue && !double.IsNaN(value.Value.Normalized);
-        var hasText = value.HasValue && !string.IsNullOrWhiteSpace(value.Value.Text);
+        bool hasSymbol = SymbolLibrary.TryGet(style.Icon ?? string.Empty, out SymbolDefinition symbol);
+        StripIcon icon = hasSymbol ? new StripIcon(symbol, null) : new StripIcon(null, StripIconImage(style.Icon));
+        bool hasIcon = icon.Symbol != null || icon.Image != null;
+        bool hasLabel = !string.IsNullOrWhiteSpace(label);
+        bool hasPosition = value.HasValue && !double.IsNaN(value.Value.Normalized);
+        bool hasText = value.HasValue && !string.IsNullOrWhiteSpace(value.Value.Text);
 
         if (!hasPosition)
         {
             // No scale position: icon plus one caption (the value text wins over the label), no
             // arc or bar, as a plain segment shows a caption alone.
-            var caption = hasText ? value.Value.Text : label;
-            var hasCaption = !string.IsNullOrWhiteSpace(caption);
+            string caption = hasText ? value.Value.Text : label;
+            bool hasCaption = !string.IsNullOrWhiteSpace(caption);
 
             if (hasIcon)
             {
-                var iconSize = hasCaption ? 28f : 34f;
-                var iconCenterY = hasCaption ? top + 32f : top + (segmentHeight / 2f);
+                float iconSize = hasCaption ? 28f : 34f;
+                float iconCenterY = hasCaption ? top + 32f : top + (segmentHeight / 2f);
                 DrawStripIcon(canvas, icon, style.Accent, width / 2f, iconCenterY, iconSize, iconSize);
             }
 
             if (hasCaption)
             {
                 // Without an icon the caption takes the whole segment, as an unstyled one does.
-                var textTop = hasIcon ? top + 50f : top;
-                var textHeight = hasIcon ? ((top + segmentHeight) - textTop - 2f) : segmentHeight;
+                float textTop = hasIcon ? top + 50f : top;
+                float textHeight = hasIcon ? ((top + segmentHeight) - textTop - 2f) : segmentHeight;
                 DrawTextAt(canvas, caption, SKColors.White, StripLabelTextSize, centered: true,
                     posX: 0, posY: textTop, imageWidth: width, imageHeight: textHeight, bold: hasText);
             }
@@ -3642,7 +3642,7 @@ public static class BitmapHelper
             return;
         }
 
-        var current = value.Value;
+        LoupixDeck.PluginSdk.AdjustmentValue current = value.Value;
 
         if (style.Indicator == StripIndicatorStyle.Bar)
         {
@@ -3661,34 +3661,34 @@ public static class BitmapHelper
         // in it (or a value too wide for it), under the arc.
         const float ArcStroke = 4f;
         const float ArcInset = 2f;
-        var text = hasText ? current.Text : null;
-        var textInside = text != null && !hasIcon && MeasureStripText(text, bold: true) <= 34f;
-        var arcSize = (text != null && !textInside && !hasIcon) ? 40f : 44f;
-        var labelHeight = hasLabel ? 15f : 0f;
-        var labelGap = hasLabel ? 17f : 0f;
+        string text = hasText ? current.Text : null;
+        bool textInside = text != null && !hasIcon && MeasureStripText(text, bold: true) <= 34f;
+        float arcSize = (text != null && !textInside && !hasIcon) ? 40f : 44f;
+        float labelHeight = hasLabel ? 15f : 0f;
+        float labelGap = hasLabel ? 17f : 0f;
 
         // With no text under the arc (none reported, or hidden), the label and arc are centred
         // as one block instead of leaving the bottom of the segment empty.
-        var blockTop = text == null
+        float blockTop = text == null
             ? top + ((segmentHeight - (labelGap + arcSize)) / 2f)
             : top + (hasLabel ? 0f : 10f);
-        var arcTop = blockTop + labelGap;
-        var arcLeft = (width - arcSize) / 2f;
+        float arcTop = blockTop + labelGap;
+        float arcLeft = (width - arcSize) / 2f;
 
         if (hasLabel)
         {
             // One line only: shrunk, then ellipsized, to fit the width instead of wrapping.
-            var fitted = FitStripLine(label.Trim(), width - 4f, out var labelSize);
+            string fitted = FitStripLine(label.Trim(), width - 4f, out float labelSize);
             DrawTextAt(canvas, fitted, SKColors.White, labelSize, centered: true,
                 posX: 0, posY: blockTop + 1f, imageWidth: width, imageHeight: labelHeight, bold: false);
         }
 
-        var edge = (ArcStroke / 2f) + ArcInset;
-        var arcRect = new SKRect(arcLeft + edge, arcTop + edge, (arcLeft + arcSize) - edge, (arcTop + arcSize) - edge);
+        float edge = (ArcStroke / 2f) + ArcInset;
+        SKRect arcRect = new SKRect(arcLeft + edge, arcTop + edge, (arcLeft + arcSize) - edge, (arcTop + arcSize) - edge);
         DrawIndicatorArc(canvas, arcRect, 135f, 270f, current.Normalized, ArcStroke, SKStrokeCap.Round,
             IndicatorTrack, style.Accent);
 
-        var arcCenterY = arcTop + (arcSize / 2f);
+        float arcCenterY = arcTop + (arcSize / 2f);
         if (hasIcon)
             DrawStripIcon(canvas, icon, style.Accent, width / 2f, arcCenterY, 18f, 18f);
 
@@ -3702,7 +3702,7 @@ public static class BitmapHelper
             return;
         }
 
-        var textTopBelow = (arcTop + arcSize) + 1f;
+        float textTopBelow = (arcTop + arcSize) + 1f;
         DrawTextAt(canvas, text, SKColors.White, StripLabelTextSize, centered: true,
             posX: 0, posY: textTopBelow, imageWidth: width,
             imageHeight: Math.Max(12f, ((top + segmentHeight) - textTopBelow) - 2f), bold: true);
@@ -3736,21 +3736,21 @@ public static class BitmapHelper
     {
         if (icon.Image is { } image)
         {
-            var info = StripIconImageInfos.GetValue(image, static bmp =>
+            StripIconImageInfo info = StripIconImageInfos.GetValue(image, static bmp =>
                 new StripIconImageInfo(IconColorAnalysis.GetContentBounds(bmp), IconColorAnalysis.IsMonochrome(bmp)));
             if (info.Bounds.Width <= 0 || info.Bounds.Height <= 0) return;
 
-            var imageAspect = info.Bounds.Width / (float)info.Bounds.Height;
-            var iw = boxWidth;
-            var ih = boxWidth / imageAspect;
+            float imageAspect = info.Bounds.Width / (float)info.Bounds.Height;
+            float iw = boxWidth;
+            float ih = boxWidth / imageAspect;
             if (ih > boxHeight)
             {
                 ih = boxHeight;
                 iw = boxHeight * imageAspect;
             }
 
-            using var tintFilter = info.Monochrome ? SKColorFilter.CreateBlendMode(tint, SKBlendMode.SrcIn) : null;
-            using var paint = new SKPaint { IsAntialias = true, ColorFilter = tintFilter };
+            using SKColorFilter tintFilter = info.Monochrome ? SKColorFilter.CreateBlendMode(tint, SKBlendMode.SrcIn) : null;
+            using SKPaint paint = new SKPaint { IsAntialias = true, ColorFilter = tintFilter };
             canvas.DrawBitmap(image, info.Bounds,
                 new SKRect(cx - (iw / 2f), cy - (ih / 2f), cx + (iw / 2f), cy + (ih / 2f)),
                 new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear), paint);
@@ -3759,9 +3759,9 @@ public static class BitmapHelper
 
         if (icon.Symbol == null) return;
 
-        var aspect = (float)SymbolLibrary.GlyphAspectRatio(icon.Symbol);
-        var w = boxWidth;
-        var h = boxWidth / aspect;
+        float aspect = (float)SymbolLibrary.GlyphAspectRatio(icon.Symbol);
+        float w = boxWidth;
+        float h = boxWidth / aspect;
         if (h > boxHeight)
         {
             h = boxHeight;
@@ -3774,7 +3774,7 @@ public static class BitmapHelper
     /// <summary>Width in pixels of <paramref name="text"/> at the strip text size, for fit checks.</summary>
     private static float MeasureStripText(string text, bool bold, float size = StripLabelTextSize)
     {
-        using var font = new SKFont(GetTextTypeface(bold, false, null), size);
+        using SKFont font = new SKFont(GetTextTypeface(bold, false, null), size);
         return font.MeasureText(text);
     }
 
@@ -3792,7 +3792,7 @@ public static class BitmapHelper
         if (MeasureStripText(text, false, size) <= maxWidth)
             return text;
 
-        var cut = text;
+        string cut = text;
         while (cut.Length > 1 && MeasureStripText(cut + "…", false, size) > maxWidth)
             cut = cut[..^1];
 
