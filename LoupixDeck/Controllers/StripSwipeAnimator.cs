@@ -744,25 +744,32 @@ public partial class LoupedeckLiveSController
         var page = pageManager.GetCurrentRotaryPage(side);
         if (page is not { StripMode: StripMode.FreeDraw }) return false;
 
-        var segment = Math.Clamp(tapY * RotaryButtonPage.StripSegmentCount / StripHeight,
-            0, RotaryButtonPage.StripSegmentCount - 1);
-
+        int segment = StripSegmentAt(tapY);
         var command = page.GetStripSegmentCommand(segment);
         if (!CommandBinding.IsNullOrEmpty(command))
-        {
-            // The strip has no per-button vibration setting, so a tap zone that runs a command
-            // plays the global pattern (Settings -> Feedback), like a touch button without an
-            // override (#628).
-            if (config.HapticEnabled && config.HapticSteps.Count > 0)
-                deviceService.Device?.Vibrate(config.HapticSteps[0].Effect);
-
-            // Global knob index space (Left 0–2, Right 3–5) so command context / dynamic-text
-            // resolution matches a dial press for this segment's position.
-            var globalIndex = (side == RotarySide.Right ? RotaryButtonPage.StripSegmentCount : 0) + segment;
-            FireAndForget(command, ButtonTargets.RotaryEncoder, globalIndex);
-        }
+            FireStripSegmentCommand(side, segment, command);
 
         return true;
+    }
+
+    /// <summary>Maps a strip-local Y to its segment: three equal vertical zones, top = 0.</summary>
+    private int StripSegmentAt(int tapY) =>
+        Math.Clamp((tapY * RotaryButtonPage.StripSegmentCount) / StripHeight,
+            0, RotaryButtonPage.StripSegmentCount - 1);
+
+    /// <summary>Runs a strip segment's tap command with the global haptic pattern.</summary>
+    private void FireStripSegmentCommand(RotarySide side, int segment, CommandBinding command)
+    {
+        // The strip has no per-button vibration setting, so a tap zone that runs a command
+        // plays the global pattern (Settings -> Feedback), like a touch button without an
+        // override (#628).
+        if (config.HapticEnabled && config.HapticSteps.Count > 0)
+            deviceService.Device?.Vibrate(config.HapticSteps[0].Effect);
+
+        // Global knob index space (Left 0–2, Right 3–5) so command context / dynamic-text
+        // resolution matches a dial press for this segment's position.
+        int globalIndex = (side == RotarySide.Right ? RotaryButtonPage.StripSegmentCount : 0) + segment;
+        FireAndForget(command, ButtonTargets.RotaryEncoder, globalIndex);
     }
 
     private static double NowMs() => Stopwatch.GetTimestamp() * 1000.0 / Stopwatch.Frequency;
