@@ -851,6 +851,7 @@ public partial class LoupedeckLiveSController(
 
         // Stop plugin strips so their timers don't keep churning against a dead device.
         try { DetachAllSideStripProviders(); } catch { /* best effort */ }
+        try { StopTapLookPoll(); } catch { /* best effort */ }
 
         // Stop the screensaver (and its idle timer) before halting the animation loop.
         try
@@ -1262,6 +1263,7 @@ public partial class LoupedeckLiveSController(
 
         InitButtonEvents();
         InitDialLabels();
+        StartTapLookPoll();
 
         // Save the initial configuration.
         SaveConfig();
@@ -1579,6 +1581,12 @@ public partial class LoupedeckLiveSController(
         var idx = SideIndex(side);
         if (page.StripMode != StripMode.FreeDraw || ReadsDial(page.StripCanvas))
             _frameAdjustmentValues[idx] = SnapshotAdjustmentValues(page, side);
+
+        // A tap look shown for the first time (page change, startup) is drawn here, outside the
+        // gate like the values above; afterwards the poll keeps it current.
+        if (useSessions && !WorkspaceApplying && ReferenceEquals(page, pageManager.GetCurrentRotaryPage(side)) &&
+            TapLookFramesMissing(page, side))
+            UpdateTapLookFrames(side);
         try
         {
             // A swipe draws the current and neighbour strips into every one of its frames.
@@ -1641,9 +1649,9 @@ public partial class LoupedeckLiveSController(
             _ => useSessions
                 ? BitmapHelper.RenderRotaryStrip(page, config, StripWidth, StripHeight, side,
                     (i, rc) => (_segmentSession[SideIndex(side)] as ISegmentStripSession)?.RenderSegment(i, rc) ?? false,
-                    valueFor, drawBackground)
+                    valueFor, drawBackground, TapImageFor(page, side))
                 : BitmapHelper.RenderRotaryStrip(page, config, StripWidth, StripHeight, side,
-                    valueFor: valueFor, drawBackground: drawBackground)
+                    valueFor: valueFor, drawBackground: drawBackground, tapImageFor: TapImageFor(page, side))
         };
     }
 

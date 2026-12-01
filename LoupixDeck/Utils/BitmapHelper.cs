@@ -3364,13 +3364,14 @@ public static class BitmapHelper
         RotarySide side,
         Func<int, LoupixDeck.PluginSdk.IRenderCanvas, bool> drawSegment = null,
         Func<int, LoupixDeck.PluginSdk.AdjustmentValue?> valueFor = null,
-        bool drawBackground = true)
+        bool drawBackground = true,
+        Func<int, SKBitmap> tapImageFor = null)
     {
         ArgumentNullException.ThrowIfNull(page);
 
         var buttons = page.RotaryButtons;
         return RenderRotaryStrip(buttons?.Count ?? 0, i => buttons[i]?.DisplayText, config, width, height, side,
-            drawSegment, valueFor, drawBackground, i => StripSegmentStyle.From(buttons[i]));
+            drawSegment, valueFor, drawBackground, i => StripSegmentStyle.From(buttons[i]), tapImageFor);
     }
 
     /// <summary>
@@ -3378,7 +3379,9 @@ public static class BitmapHelper
     /// rotary page behind them: <paramref name="labelFor"/> supplies each segment's label. Same
     /// look as the page overload above, which delegates here. <paramref name="styleFor"/>
     /// supplies each segment's icon, indicator style and accent color; null, or a default
-    /// style, draws the plain label and bar.
+    /// style, draws the plain label and bar. <paramref name="tapImageFor"/> supplies, for a
+    /// segment set to its strip tap command's look, the key image that command last drew (rendered
+    /// beforehand, so no plugin runs inside the strip render); null for none.
     /// </summary>
     public static SKBitmap RenderRotaryStrip(
         int count,
@@ -3390,7 +3393,8 @@ public static class BitmapHelper
         Func<int, LoupixDeck.PluginSdk.IRenderCanvas, bool> drawSegment = null,
         Func<int, LoupixDeck.PluginSdk.AdjustmentValue?> valueFor = null,
         bool drawBackground = true,
-        Func<int, StripSegmentStyle> styleFor = null)
+        Func<int, StripSegmentStyle> styleFor = null,
+        Func<int, SKBitmap> tapImageFor = null)
     {
         ArgumentNullException.ThrowIfNull(labelFor);
 
@@ -3412,6 +3416,17 @@ public static class BitmapHelper
             for (var i = 0; i < count; i++)
             {
                 var top = i * segmentHeight;
+
+                // A dial set to show its strip tap command's look: the image that command last drew,
+                // scaled onto the whole segment as on a touch key. Without one (none drawn yet, or the
+                // command declined) the segment falls back to the dial look below.
+                if (tapImageFor?.Invoke(i) is { } tapImage)
+                {
+                    using SKPaint imagePaint = new() { IsAntialias = true };
+                    canvas.DrawBitmap(tapImage, new SKRect(0, top, width, top + segmentHeight),
+                        new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear), imagePaint);
+                    continue;
+                }
 
                 StripSegmentStyle style = styleFor?.Invoke(i) ?? StripSegmentStyle.Default;
 

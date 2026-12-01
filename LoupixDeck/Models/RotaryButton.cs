@@ -154,6 +154,16 @@ public partial class RotaryButton(int index, CommandBinding rotaryLeftCommand, C
     public bool ShouldSerializeStripShowValue() => !StripShowValue;
 
     /// <summary>
+    /// Whether this knob's segment on a segmented side strip shows the dial (label, icon, value)
+    /// or the key image of its <see cref="StripTapCommand"/>. Written only when not
+    /// <see cref="StripSegmentLook.Dial"/>; missing in older JSON means the dial.
+    /// </summary>
+    [ObservableProperty]
+    public partial StripSegmentLook StripLook { get; set; }
+
+    public bool ShouldSerializeStripLook() => StripLook != StripSegmentLook.Dial;
+
+    /// <summary>
     /// Command sequence run when this knob's segment of a segmented side strip is tapped. Null or
     /// empty keeps the default tap behaviour (the segment's plugin session, if any). Written only
     /// when set, so configs without one load and save unchanged.

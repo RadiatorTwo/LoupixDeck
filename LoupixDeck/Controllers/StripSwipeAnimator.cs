@@ -779,6 +779,7 @@ public partial class LoupedeckLiveSController
         if (_isDeviceOff && !dial.EnableWhenOff) return true;
 
         FireStripSegmentCommand(side, segment, command);
+        RefreshTapLookAfterTap(side, dial);
         return true;
     }
 
