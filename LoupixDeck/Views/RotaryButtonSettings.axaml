@@ -330,6 +330,8 @@
                     <ComboBox MinWidth="100"
                               ItemsSource="{Binding StripIndicatorOptions}"
                               SelectedItem="{Binding SelectedStripIndicator, Mode=TwoWay}" />
+                    <CheckBox Content="{loc:Tr RotaryButton_StripShowValue}"
+                              IsChecked="{Binding ButtonData.StripShowValue, Mode=TwoWay}" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,4">
                     <TextBlock Text="{loc:Tr RotaryButton_StripAccent}" VerticalAlignment="Center" />
