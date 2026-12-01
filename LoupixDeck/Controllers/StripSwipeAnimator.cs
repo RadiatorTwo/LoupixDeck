@@ -358,7 +358,8 @@ public partial class LoupedeckLiveSController
             var endDy = Math.Clamp(changedTouch.Y - st.StartY, -StripHeight, StripHeight);
 
             // A barely-moved release is a tap, not a swipe: route it like the legacy
-            // tap path (segment sessions consume it; free-draw is a no-op).
+            // tap path (a free-draw zone command, a dial's strip tap command, or the
+            // segment session).
             if (!st.Moved && Math.Abs(endDy) < StripTapMaxMove)
             {
                 RouteStripTap(side, idx, changedTouch);
@@ -691,7 +692,8 @@ public partial class LoupedeckLiveSController
     }
 
     /// <summary>Routes a tap on a non-animated strip to its owning session: the plugin-override
-    /// provider when active, otherwise the per-segment session (segmented mode). Mirrors the
+    /// provider when active, otherwise a free-draw zone command, the tapped dial's strip tap
+    /// command, or the per-segment session (segmented mode). Mirrors the
     /// hit-test math of the legacy immediate-tap path in <c>OnTouchButtonPress</c>.</summary>
     private void RouteNonAnimatedStripTap(RotarySide side, int idx, TouchInfo touch)
     {
@@ -713,6 +715,10 @@ public partial class LoupedeckLiveSController
         {
             // Free-draw tap consumed by a per-segment command.
         }
+        else if (RouteDialStripTap(side, tapY))
+        {
+            // Segmented tap consumed by the dial's own strip tap command.
+        }
         else if (_segmentSession[idx] is { } segmentSession)
         {
             try { segmentSession.OnStripTapped(tapX, tapY); }
@@ -721,12 +727,14 @@ public partial class LoupedeckLiveSController
     }
 
     /// <summary>Routes a strip tap to its owning consumer: a free-draw per-segment command
-    /// when the page is in <see cref="StripMode.FreeDraw"/>, otherwise the segment session
-    /// (segmented mode). Mirrors the legacy tap routing in <c>OnTouchButtonPress</c>.</summary>
+    /// when the page is in <see cref="StripMode.FreeDraw"/>, otherwise the tapped dial's strip
+    /// tap command, or the segment session when it has none (segmented mode). Mirrors the
+    /// legacy tap routing in <c>OnTouchButtonPress</c>.</summary>
     private void RouteStripTap(RotarySide side, int idx, TouchInfo touch)
     {
         var tapY = Math.Clamp(touch.Y, 0, StripHeight);
         if (RouteFreeDrawSegmentTap(side, tapY)) return;
+        if (RouteDialStripTap(side, tapY)) return;
 
         if (_segmentSession[idx] is not { } segmentSession) return;
         var localX = side == RotarySide.Right ? touch.X - 420 : touch.X;
@@ -749,6 +757,28 @@ public partial class LoupedeckLiveSController
         if (!CommandBinding.IsNullOrEmpty(command))
             FireStripSegmentCommand(side, segment, command);
 
+        return true;
+    }
+
+    /// <summary>When the side's current page is in <see cref="StripMode.Segmented"/> and the
+    /// knob under the tapped segment has a <see cref="RotaryButton.StripTapCommand"/>, fires it.
+    /// Returns true only when a command ran, so a knob without one leaves the tap to the
+    /// segment session as before.</summary>
+    private bool RouteDialStripTap(RotarySide side, int tapY)
+    {
+        RotaryButtonPage page = pageManager.GetCurrentRotaryPage(side);
+        if (page is not { StripMode: StripMode.Segmented }) return false;
+
+        int segment = StripSegmentAt(tapY);
+        RotaryButton dial = page.RotaryButtons?.ElementAtOrDefault(segment);
+        CommandBinding command = dial?.StripTapCommand;
+        if (CommandBinding.IsNullOrEmpty(command)) return false;
+
+        // Like a dial press: while the device is off only a dial marked EnableWhenOff acts. The tap
+        // is still consumed, so it does not fall through to the segment session.
+        if (_isDeviceOff && !dial.EnableWhenOff) return true;
+
+        FireStripSegmentCommand(side, segment, command);
         return true;
     }
 

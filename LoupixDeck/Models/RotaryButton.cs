@@ -153,6 +153,15 @@ public partial class RotaryButton(int index, CommandBinding rotaryLeftCommand, C
 
     public bool ShouldSerializeStripShowValue() => !StripShowValue;
 
+    /// <summary>
+    /// Command sequence run when this knob's segment of a segmented side strip is tapped. Null or
+    /// empty keeps the default tap behaviour (the segment's plugin session, if any). Written only
+    /// when set, so configs without one load and save unchanged.
+    /// </summary>
+    [ObservableProperty]
+    [JsonProperty("StripTapCommand", NullValueHandling = NullValueHandling.Ignore)]
+    public partial CommandBinding StripTapCommand { get; set; }
+
     // ───────── Split wheel screen (PluginSdk #30) ─────────
 
     /// <summary>

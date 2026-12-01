@@ -2604,11 +2604,12 @@ public partial class LoupedeckLiveSController(
                 continue;
             }
 
-            // Side strips are label + swipe areas, not command buttons. A tap does nothing
-            // in free-draw mode; in plugin-override mode it goes to the owning provider; in
-            // segmented mode it goes to the per-segment session (e.g. tap an audio segment to
-            // toggle mute — a non-audio segment's session call is a no-op). Either way it must
-            // not arm the sliding-prevention slot, which guards the centre grid.
+            // Side strips are label + swipe areas, not command buttons. A tap runs the zone's
+            // command in free-draw mode; in plugin-override mode it goes to the owning provider;
+            // in segmented mode it runs the dial's strip tap command when it has one, otherwise
+            // it goes to the per-segment session (e.g. tap an audio segment to toggle mute — a
+            // non-audio segment's session call is a no-op). Either way it must not arm the
+            // sliding-prevention slot, which guards the centre grid.
             if (IsSideStripSlot(slot))
             {
                 // The finger-follow tracks the live finger only (the stale-touch check above),

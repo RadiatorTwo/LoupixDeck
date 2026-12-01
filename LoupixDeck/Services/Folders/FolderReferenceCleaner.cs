@@ -82,6 +82,7 @@ public static class FolderReferenceCleaner
                 Collect(button?.Command);
                 Collect(button?.RotaryLeftCommand);
                 Collect(button?.RotaryRightCommand);
+                Collect(button?.StripTapCommand);
             }
 
             foreach (CommandBinding command in page?.StripSegmentCommands ?? [])
@@ -163,11 +164,13 @@ public static class FolderReferenceCleaner
             CommandBinding command = Strip(button.Command, folderIds, ref touched);
             CommandBinding left = Strip(button.RotaryLeftCommand, folderIds, ref touched);
             CommandBinding right = Strip(button.RotaryRightCommand, folderIds, ref touched);
+            CommandBinding stripTap = Strip(button.StripTapCommand, folderIds, ref touched);
             if (!touched) continue;
 
             button.Command = command;
             button.RotaryLeftCommand = left ?? CommandBinding.Empty;
             button.RotaryRightCommand = right ?? CommandBinding.Empty;
+            button.StripTapCommand = CommandBinding.IsNullOrEmpty(stripTap) ? null : stripTap;
             button.Refresh();
             changed++;
         }
