@@ -3600,7 +3600,9 @@ public static class BitmapHelper
         float top,
         float segmentHeight)
     {
-        var hasIcon = SymbolLibrary.TryGet(style.Icon ?? string.Empty, out var icon);
+        var hasSymbol = SymbolLibrary.TryGet(style.Icon ?? string.Empty, out var symbol);
+        var icon = hasSymbol ? new StripIcon(symbol, null) : new StripIcon(null, StripIconImage(style.Icon));
+        var hasIcon = icon.Symbol != null || icon.Image != null;
         var hasLabel = !string.IsNullOrWhiteSpace(label);
         var hasPosition = value.HasValue && !double.IsNaN(value.Value.Normalized);
         var hasText = value.HasValue && !string.IsNullOrWhiteSpace(value.Value.Text);
@@ -3690,14 +3692,58 @@ public static class BitmapHelper
             imageHeight: Math.Max(12f, ((top + segmentHeight) - textTopBelow) - 2f), bold: true);
     }
 
+    /// <summary>A strip icon: a library symbol, or an imported image (a pack icon); one is set.</summary>
+    private readonly record struct StripIcon(SymbolDefinition Symbol, SKBitmap Image);
+
+    /// <summary>Content bounds and color analysis of an image strip icon, cached per bitmap.</summary>
+    private sealed record StripIconImageInfo(SKRectI Bounds, bool Monochrome);
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SKBitmap, StripIconImageInfo>
+        StripIconImageInfos = new();
+
     /// <summary>
-    /// Draws a symbol centred on (<paramref name="cx"/>, <paramref name="cy"/>), fitted into the
-    /// given box at the glyph's own aspect ratio, since the glyph drawer stretches to its rect.
+    /// The image of a strip icon that names an imported asset (<c>assets/…</c>), or null when it
+    /// names none or the asset is missing.
     /// </summary>
-    private static void DrawStripIcon(SKCanvas canvas, SymbolDefinition icon, SKColor tint,
+    private static SKBitmap StripIconImage(string iconId) =>
+        iconId != null && iconId.StartsWith("assets/", StringComparison.Ordinal)
+            ? AssetResolver?.Invoke(iconId)
+            : null;
+
+    /// <summary>
+    /// Draws a strip icon centred on (<paramref name="cx"/>, <paramref name="cy"/>), fitted into the
+    /// given box at its own aspect ratio. A symbol, or a single-color image, is tinted
+    /// <paramref name="tint"/>; a multi-color image (such as an app logo) keeps its colors.
+    /// </summary>
+    private static void DrawStripIcon(SKCanvas canvas, StripIcon icon, SKColor tint,
         float cx, float cy, float boxWidth, float boxHeight)
     {
-        var aspect = (float)SymbolLibrary.GlyphAspectRatio(icon);
+        if (icon.Image is { } image)
+        {
+            var info = StripIconImageInfos.GetValue(image, static bmp =>
+                new StripIconImageInfo(IconColorAnalysis.GetContentBounds(bmp), IconColorAnalysis.IsMonochrome(bmp)));
+            if (info.Bounds.Width <= 0 || info.Bounds.Height <= 0) return;
+
+            var imageAspect = info.Bounds.Width / (float)info.Bounds.Height;
+            var iw = boxWidth;
+            var ih = boxWidth / imageAspect;
+            if (ih > boxHeight)
+            {
+                ih = boxHeight;
+                iw = boxHeight * imageAspect;
+            }
+
+            using var tintFilter = info.Monochrome ? SKColorFilter.CreateBlendMode(tint, SKBlendMode.SrcIn) : null;
+            using var paint = new SKPaint { IsAntialias = true, ColorFilter = tintFilter };
+            canvas.DrawBitmap(image, info.Bounds,
+                new SKRect(cx - (iw / 2f), cy - (ih / 2f), cx + (iw / 2f), cy + (ih / 2f)),
+                new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear), paint);
+            return;
+        }
+
+        if (icon.Symbol == null) return;
+
+        var aspect = (float)SymbolLibrary.GlyphAspectRatio(icon.Symbol);
         var w = boxWidth;
         var h = boxWidth / aspect;
         if (h > boxHeight)
@@ -3706,7 +3752,7 @@ public static class BitmapHelper
             w = boxHeight * aspect;
         }
 
-        DrawSymbolGlyph(canvas, icon.Id, new SKRect(cx - (w / 2f), cy - (h / 2f), cx + (w / 2f), cy + (h / 2f)), tint);
+        DrawSymbolGlyph(canvas, icon.Symbol.Id, new SKRect(cx - (w / 2f), cy - (h / 2f), cx + (w / 2f), cy + (h / 2f)), tint);
     }
 
     /// <summary>Width in pixels of <paramref name="text"/> at the strip text size, for fit checks.</summary>
