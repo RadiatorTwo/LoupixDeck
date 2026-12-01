@@ -49,6 +49,7 @@ public partial class RotaryButtonSettings : Window
             (CommandDropZoneLeft, CommandListLeft),
             (CommandDropZoneRight, CommandListRight),
             (CommandDropZonePress, CommandListPress),
+            (CommandDropZoneStripTap, CommandListStripTap),
         ];
 
         // Re-evaluate which chips start a wrapped row (and thus shouldn't draw a
