@@ -700,6 +700,7 @@ Each rotary control can have separate command sequences for:
 - Rotate left.
 - Rotate right.
 - Button press.
+- Strip tap: on a device with side strips, a tap on the knob's segment of a side strip in `Dial labels` mode. Left empty, the tap keeps its previous behavior, such as muting an audio segment.
 
 ### Adjustment commands
 
