@@ -3662,7 +3662,14 @@ public static class BitmapHelper
         var textInside = text != null && !hasIcon && MeasureStripText(text, bold: true) <= 34f;
         var arcSize = (text != null && !textInside && !hasIcon) ? 40f : 44f;
         var labelHeight = hasLabel ? 15f : 0f;
-        var arcTop = top + (hasLabel ? 17f : 10f);
+        var labelGap = hasLabel ? 17f : 0f;
+
+        // With no text under the arc (none reported, or hidden), the label and arc are centred
+        // as one block instead of leaving the bottom of the segment empty.
+        var blockTop = text == null
+            ? top + ((segmentHeight - (labelGap + arcSize)) / 2f)
+            : top + (hasLabel ? 0f : 10f);
+        var arcTop = blockTop + labelGap;
         var arcLeft = (width - arcSize) / 2f;
 
         if (hasLabel)
@@ -3670,7 +3677,7 @@ public static class BitmapHelper
             // One line only: shrunk, then ellipsized, to fit the width instead of wrapping.
             var fitted = FitStripLine(label.Trim(), width - 4f, out var labelSize);
             DrawTextAt(canvas, fitted, SKColors.White, labelSize, centered: true,
-                posX: 0, posY: top + 1f, imageWidth: width, imageHeight: labelHeight, bold: false);
+                posX: 0, posY: blockTop + 1f, imageWidth: width, imageHeight: labelHeight, bold: false);
         }
 
         var edge = (ArcStroke / 2f) + ArcInset;
