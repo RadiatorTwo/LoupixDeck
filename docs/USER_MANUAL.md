@@ -700,7 +700,7 @@ Each rotary control can have separate command sequences for:
 - Rotate left.
 - Rotate right.
 - Button press.
-- Strip tap: on a device with side strips, a tap on the knob's segment of a side strip in `Dial labels` mode. Left empty, the tap keeps its previous behavior, such as muting an audio segment.
+- Strip tap: on a device with side strips, a tap on the knob's segment of a side strip in `Dial labels` mode. Left empty, the tap keeps its previous behavior, such as muting an audio segment. Set the strip style row's `Look` to `Strip tap button` to make the segment look and update like that command's touch key, for example a plugin's like toggle; a command that draws no key image keeps the dial look.
 
 ### Adjustment commands
 
