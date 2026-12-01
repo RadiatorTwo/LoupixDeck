@@ -66,6 +66,32 @@ public interface ICommandService
         AdjustmentValue? value);
 
     /// <summary>
+    /// The repaint interval of a command that draws its own touch-button image
+    /// (<c>IDisplayImageCommand</c>), or null when <paramref name="command"/> is empty, not
+    /// registered or draws no image.
+    /// </summary>
+    TimeSpan? GetImageRenderInterval(CommandBinding command);
+
+    /// <summary>
+    /// The state an image command should be drawn in outside a touch button (a side-strip
+    /// segment), given the state it showed last (<paramref name="currentState"/>, null at first):
+    /// what the command reports for that surface when it reports states (<c>IButtonStateCommand</c>),
+    /// otherwise the current state, otherwise its first declared state. Null for a command that
+    /// declares no states.
+    /// </summary>
+    string ResolveImageState(CommandBinding command, string currentState, string runtimeKey);
+
+    /// <summary>
+    /// Lets an image command (<c>IDisplayImageCommand</c>) draw its touch-button image onto
+    /// <paramref name="canvas"/>, outside a touch button (a side-strip segment), with the same
+    /// context a touch key gets: the binding's parameters and sequence, the state it is shown in
+    /// and the surface's runtime key. False when the command draws no image, declines, or throws.
+    /// The caller draws into a canvas of its own under <c>SkiaRenderGate.Sync</c>, like a plugin
+    /// drawing a touch button.
+    /// </summary>
+    bool TryRenderImage(CommandBinding command, string stateName, string runtimeKey, IRenderCanvas canvas);
+
+    /// <summary>
     /// True when the first chain part of <paramref name="command"/> is a registered command that
     /// handles wheel-screen input itself (<c>IWheelInputHandler</c>).
     /// </summary>
@@ -165,6 +191,72 @@ public class CommandService : ICommandService
         using var _routerScope = _router.Enter(_deviceProvider);
         return registered.RenderWheel(part.GetParameters(), sourceIndex, canvas, size,
             label, value);
+    }
+
+    public TimeSpan? GetImageRenderInterval(CommandBinding command) =>
+        ImageRendererFor(command, out _) is { } registered ? registered.UpdateInterval : null;
+
+    public string ResolveImageState(CommandBinding command, string currentState, string runtimeKey)
+    {
+        RegisteredCommand registered = ImageRendererFor(command, out CommandCall part);
+        if (registered is not { DeclaresStates: true })
+            return null;
+
+        string wanted = null;
+        if (registered.GetButtonState != null)
+        {
+            using var _routerScope = _router.Enter(_deviceProvider);
+            try
+            {
+                wanted = registered.GetButtonState(part.GetParameters(), ButtonTargets.TouchButton, currentState,
+                    runtimeKey);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Image command '{part.Name}' state failed: {ex.Message}");
+            }
+        }
+
+        // Only a declared state counts; anything else keeps the current one, or starts in the first.
+        foreach (string candidate in new[] { wanted, currentState })
+        {
+            LoupixDeck.Commands.Base.CommandStateInfo match = registered.States.FirstOrDefault(s =>
+                string.Equals(s.Name, candidate, StringComparison.OrdinalIgnoreCase));
+            if (match != null)
+                return match.Name;
+        }
+
+        return registered.States[0].Name;
+    }
+
+    public bool TryRenderImage(CommandBinding command, string stateName, string runtimeKey, IRenderCanvas canvas)
+    {
+        RegisteredCommand registered = ImageRendererFor(command, out CommandCall part);
+        if (registered == null)
+            return false;
+
+        using var _routerScope = _router.Enter(_deviceProvider);
+        try
+        {
+            return registered.RenderImage(part.GetParameters(), command.ToSequence(), stateName, runtimeKey, canvas);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Image command '{part.Name}' threw: {ex.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>The image command the first chain part of <paramref name="command"/> resolves to, or null.</summary>
+    private RegisteredCommand ImageRendererFor(CommandBinding command, out CommandCall part)
+    {
+        part = FirstChainPart(command);
+        if (part == null)
+            return null;
+
+        return _commandRegistry.Get(part.Name) is { IsImageDisplayCommand: true, RenderImage: not null } registered
+            ? registered
+            : null;
     }
 
     public bool IsWheelInputHandler(CommandBinding command) => WheelInputHandlerFor(command, out _) != null;
