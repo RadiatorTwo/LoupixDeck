@@ -452,7 +452,7 @@ The workspace menu's **Convert to folder** copies its touch pages and folders in
 
 Some plugin commands open a temporary folder directly on the device, for example an audio mixer, an OBS scene picker, or a monitoring dashboard. The folder uses the active device's real key layout rather than assuming a 5×3 grid. The bottom-left key is reserved for Back; on 4×3 devices, entries stay within the twelve centre keys and do not overwrite the side strips.
 
-Opening a different profile or workspace closes the current folder, including nested folders, and draws the selected layout. Leaving through the Back key instead returns to the previous folder level or the normal page.
+Opening a different profile or workspace closes the current folder, including nested folders, and draws the selected layout. Leaving through the Back key instead returns to the previous folder level or the normal page. The `Folder Back` and `Close All Folders` commands work on plugin folders too: `Folder Back` goes back one plugin folder level first, and `Close All Folders` closes plugin folders and custom folders together.
 
 A plugin folder can also supply side-strip content, dial labels, and value indicators. If it supplies none, the strips stay black. Parent folders stop updating the visible view while a subfolder is open. Changing touch pages closes an open plugin menu before drawing the new page. On a video-wallpaper page, the open folder sits on the clip's last frame.
 
