@@ -12,7 +12,7 @@ namespace LoupixDeck.Services.ActiveWindow;
 ///
 /// Pure Wayland sessions with a supported focus-IPC compositor are handled by
 /// <see cref="WaylandActiveWindowMonitor"/>; everywhere else this is the monitor:
-/// X11, and Wayland sessions without such a compositor (GNOME, KDE), where it
+/// X11, and Wayland sessions without such a compositor (GNOME), where it
 /// still covers XWayland windows. Without an X11 display it silently no-ops
 /// (e.g. headless).
 /// </summary>

@@ -8,7 +8,7 @@ namespace LoupixDeck.Services.Diagnostics.Linux.Checks;
 
 /// <summary>
 /// Reports which focus compositor the session exposes - or that none of the supported
-/// ones (COSMIC, sway, niri, Hyprland) answers, which is why page switching by
+/// ones (COSMIC, sway, niri, Hyprland, KDE Plasma) answers, which is why page switching by
 /// application falls back to xprop/XWayland. The detection result plus the running
 /// monitor kind in the evidence hand a bug report the two facts that decide the
 /// feature's behaviour, without asking the user for a desktop dump.
