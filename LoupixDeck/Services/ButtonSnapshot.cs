@@ -104,6 +104,14 @@ public static class ButtonSnapshot
                         rotary.ShowSplitDividers = true;
                     if (!snapshot.ContainsKey("DialLabel"))
                         rotary.DialLabel = null;
+                    if (!snapshot.ContainsKey("StripIcon"))
+                        rotary.StripIcon = null;
+                    if (!snapshot.ContainsKey("StripIndicator"))
+                        rotary.StripIndicator = StripIndicatorStyle.Bar;
+                    if (!snapshot.ContainsKey("StripAccentColor"))
+                        rotary.StripAccentColor = RotaryButton.DefaultStripAccent;
+                    if (!snapshot.ContainsKey("StripShowValue"))
+                        rotary.StripShowValue = true;
                     rotary.RewireAfterLoad();
                     break;
             }
@@ -148,7 +156,11 @@ public static class ButtonSnapshot
                        && rotary.Segments is not { Count: > 0 }
                        && rotary.SplitCanvas == null
                        && rotary.ShowSplitDividers
-                       && rotary.DialLabel == null;
+                       && rotary.DialLabel == null
+                       && string.IsNullOrEmpty(rotary.StripIcon)
+                       && rotary.StripIndicator == StripIndicatorStyle.Bar
+                       && rotary.StripAccentColor == RotaryButton.DefaultStripAccent
+                       && rotary.StripShowValue;
 
             default:
                 return button == null;

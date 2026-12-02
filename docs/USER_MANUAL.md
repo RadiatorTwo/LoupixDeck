@@ -705,7 +705,7 @@ Each rotary control can have separate command sequences for:
 
 A plugin adjustment command controls the whole dial: turning changes its value and pressing runs the plugin's reset action, such as resetting a value or toggling mute. Assign it to one turn direction; an empty opposite direction and an empty press slot borrow that command. An explicitly assigned gesture keeps its own action. Ordinary commands keep their normal separate-gesture behavior.
 
-Fast turns pass the encoder's tick count as one adjustment rather than replaying a plain command for each detent. On a device with side strips, a command that reports a scale value shows a bar and value text. A text-only value keeps a caption without a bar. Changes made in the external application also refresh the dial when the plugin reports them.
+Fast turns pass the encoder's tick count as one adjustment rather than replaying a plain command for each detent. On a device with side strips, a command that reports a scale value shows a bar (or an arc, see below) and value text. A text-only value keeps a caption without a bar. Changes made in the external application also refresh the dial when the plugin reports them.
 
 Plugins may supply one-time migration rules for old per-gesture bindings. Matching dials across profiles and workspaces are rewritten to the new command, with a backup at `<config>.premigration.<timestamp>.bak` before saving. A failed migration leaves the file unchanged, and a completed rule is not rerun if you later rebuild a binding manually. Dials that do not match the rule are kept.
 
@@ -734,6 +734,7 @@ On the Loupedeck CT, the centre wheel's own screen can also be restyled: right-c
 For devices with side strips, each knob can also have a strip label. On the Razer Stream Controller, open a side strip and choose its mode for the current rotary page:
 
 - `Dial labels` shows the adjacent knobs as separate labelled sections.
+  The rotary editor's strip style row adds an `Icon` from the symbol picker (a symbol, or an icon pack image such as an app logo, which keeps its own colors unless it is single-colored), switches the `Indicator` from the default `Bar` to an `Arc` gauge, hides the value text with `Show value` while keeping the indicator, and sets an `Accent color` for the indicator fill and the icon. With an icon, the value text sits below the arc or between the icon and the bar; a knob without a value shows the icon with its label underneath. Knobs with none of these set look as before.
 - `Tap zones` uses the layer canvas for static or animated content and independently assigned touch zones.
 - `Plugin override` lets you choose an installed plugin provider to draw the whole strip.
 

@@ -1,3 +1,4 @@
+using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using LoupixDeck.Utils;
 using Newtonsoft.Json;
@@ -112,6 +113,45 @@ public partial class RotaryButton(int index, CommandBinding rotaryLeftCommand, C
     [ObservableProperty]
     [JsonProperty("DialLabel", NullValueHandling = NullValueHandling.Ignore)]
     public partial TouchButton DialLabel { get; set; }
+
+    /// <summary>
+    /// Symbol id (see <see cref="SymbolLibrary"/>) drawn for this knob on a segmented side strip.
+    /// Null or empty means no icon. Written only when set, so configs without one load and save
+    /// unchanged.
+    /// </summary>
+    [ObservableProperty]
+    [JsonProperty("StripIcon", NullValueHandling = NullValueHandling.Ignore)]
+    public partial string StripIcon { get; set; }
+
+    /// <summary>
+    /// Whether this knob's value is drawn as a bar or an arc on a segmented side strip. Written
+    /// only when not <see cref="StripIndicatorStyle.Bar"/>; missing in older JSON means the bar.
+    /// </summary>
+    [ObservableProperty]
+    public partial StripIndicatorStyle StripIndicator { get; set; }
+
+    public bool ShouldSerializeStripIndicator() => StripIndicator != StripIndicatorStyle.Bar;
+
+    /// <summary>The strip indicator color used before the user picks one (the bar's light grey).</summary>
+    public static readonly Color DefaultStripAccent = Color.FromRgb(0xE0, 0xE0, 0xE0);
+
+    /// <summary>
+    /// Color of the strip indicator fill and icon on a segmented side strip. Written only when
+    /// it differs from <see cref="DefaultStripAccent"/>, so older configs load and save unchanged.
+    /// </summary>
+    [ObservableProperty]
+    public partial Color StripAccentColor { get; set; } = DefaultStripAccent;
+
+    public bool ShouldSerializeStripAccentColor() => StripAccentColor != DefaultStripAccent;
+
+    /// <summary>
+    /// Whether this knob's value text is drawn on a segmented side strip. Off leaves the indicator
+    /// and the label. Written only when off; missing in older JSON means shown.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool StripShowValue { get; set; } = true;
+
+    public bool ShouldSerializeStripShowValue() => !StripShowValue;
 
     // ───────── Split wheel screen (PluginSdk #30) ─────────
 

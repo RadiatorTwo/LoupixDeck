@@ -60,6 +60,10 @@ public static class ButtonContentReset
         button.SplitCanvas = null;
         button.ShowSplitDividers = true;
         button.DialLabel = null;
+        button.StripIcon = null;
+        button.StripIndicator = StripIndicatorStyle.Bar;
+        button.StripAccentColor = RotaryButton.DefaultStripAccent;
+        button.StripShowValue = true;
         button.Refresh();
     }
 

@@ -1,6 +1,8 @@
 ﻿using LoupixDeck.Localization;
 using System.Collections.ObjectModel;
+using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using LoupixDeck.Models;
 using LoupixDeck.PluginSdk;
 using LoupixDeck.Services;
@@ -40,7 +42,24 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
 
     // The command strips write straight into the button; every other edit raises PropertyChanged.
     private void ButtonData_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
-        => History?.NotifyChanged();
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(RotaryButton.StripIcon):
+                OnPropertyChanged(nameof(StripIconGlyph));
+                OnPropertyChanged(nameof(StripIconFontFamily));
+                OnPropertyChanged(nameof(StripIconImage));
+                OnPropertyChanged(nameof(HasStripIcon));
+                break;
+            case nameof(RotaryButton.StripIndicator):
+                // Undo/redo and paste change the button directly; bring the picker along.
+                SelectedStripIndicator = StripIndicatorOptions.FirstOrDefault(o => o.Style == ButtonData.StripIndicator)
+                                         ?? StripIndicatorOptions[0];
+                break;
+        }
+
+        History?.NotifyChanged();
+    }
 
     /// <summary>
     /// Puts recorded content back onto the button and rebuilds the command strips from it, keeping
@@ -76,7 +95,15 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
         SelectedSplitOption = SplitOptions.FirstOrDefault(o => o.Mode == ButtonData.SplitMode) ?? SplitOptions.FirstOrDefault();
         RebuildSegmentEditors();
 
+        SelectedStripIndicator = StripIndicatorOptions.FirstOrDefault(o => o.Style == ButtonData.StripIndicator)
+                                 ?? StripIndicatorOptions[0];
+
         OnPropertyChanged(nameof(IsWheel));
+        OnPropertyChanged(nameof(ShowStripStyle));
+        OnPropertyChanged(nameof(StripIconGlyph));
+        OnPropertyChanged(nameof(StripIconFontFamily));
+        OnPropertyChanged(nameof(StripIconImage));
+        OnPropertyChanged(nameof(HasStripIcon));
         OnPropertyChanged(nameof(SplitOptions));
         OnPropertyChanged(nameof(KnobLabel));
         OnPropertyChanged(nameof(RotaryLeftSlot));
@@ -95,6 +122,102 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
 
     /// <summary>True when editing the Loupedeck CT's centre wheel, whose screen can be split.</summary>
     public bool IsWheel => ButtonData?.Index == LoupedeckDevice.Device.LoupedeckDevice.WheelRotaryIndex;
+
+    /// <summary>
+    /// True when the connected device has side strips (Live, Razer Stream Controller). Set by the
+    /// opener before <see cref="Initialize"/>; the editor cannot tell from the dial alone.
+    /// </summary>
+    public bool HasSideStrips { get; set; }
+
+    /// <summary>
+    /// True for every dial that has a side-strip segment: a side dial of a device with side strips,
+    /// never the CT's centre wheel. The strip style (icon, indicator, accent color) shows on a side
+    /// strip in Dial labels mode.
+    /// </summary>
+    public bool ShowStripStyle => HasSideStrips && !IsWheel;
+
+    /// <summary>The indicator styles offered for the strip, labelled in the UI language.</summary>
+    public IReadOnlyList<StripIndicatorOption> StripIndicatorOptions { get; } = StripIndicatorOption.All();
+
+    /// <summary>The chosen indicator style; writes through to the button.</summary>
+    [ObservableProperty]
+    public partial StripIndicatorOption SelectedStripIndicator { get; set; }
+
+    partial void OnSelectedStripIndicatorChanged(StripIndicatorOption value)
+    {
+        if (ButtonData == null || value == null || ButtonData.StripIndicator == value.Style) return;
+
+        ButtonData.StripIndicator = value.Style;
+    }
+
+    /// <summary>True when the dial has a strip icon set.</summary>
+    public bool HasStripIcon => !string.IsNullOrEmpty(ButtonData?.StripIcon);
+
+    /// <summary>Glyph of the strip icon for the preview next to the picker button; empty when none or unknown.</summary>
+    public string StripIconGlyph =>
+        SymbolLibrary.TryGet(ButtonData?.StripIcon ?? string.Empty, out SymbolDefinition def) ? def.Glyph : string.Empty;
+
+    /// <summary>The strip icon's picture when it is an imported pack icon (<c>assets/…</c>); null otherwise.</summary>
+    public SkiaSharp.SKBitmap StripIconImage =>
+        ButtonData?.StripIcon is { } id && id.StartsWith("assets/", StringComparison.Ordinal) ? _assets?.Load(id) : null;
+
+    /// <summary>Font the preview glyph is drawn in; the symbol's own library, or the default one.</summary>
+    public FontFamily StripIconFontFamily =>
+        SymbolLibrary.TryGet(ButtonData?.StripIcon ?? string.Empty, out SymbolDefinition def)
+            ? def.FontFamily
+            : SymbolLibrary.GetFontFamily(SymbolFontLibrary.Mdi);
+
+    /// <summary>Opens the symbol picker and stores the chosen glyph as the dial's strip icon.</summary>
+    [RelayCommand]
+    private async Task ChooseStripIconAsync()
+    {
+        if (ButtonData == null) return;
+
+        SymbolPickerRequest request = new SymbolPickerRequest { CurrentSymbolId = ButtonData.StripIcon };
+        DialogResult result = await _dialogService.ShowDialogAsync<SymbolPickerViewModel, DialogResult>(
+            vm => vm.Initialize(request));
+
+        if (result is not { IsConfirmed: true }) return;
+
+        // A pack icon is imported into the asset store, downscaled like a key's pack icon (#667),
+        // and the strip icon names the imported file.
+        if (request.SelectedPackIcon is { } packIcon)
+        {
+            string imported;
+            try
+            {
+                imported = _assets?.ImportDownscaled(packIcon.FullPath, AssetService.IconMaxEdge, "icons");
+            }
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+            {
+                Console.WriteLine($"[IconPacks] Importing '{packIcon.FullPath}' failed: {ex.Message}");
+                return;
+            }
+
+            if (!string.IsNullOrEmpty(imported))
+                ButtonData.StripIcon = imported;
+            return;
+        }
+
+        if (request.SelectedSymbol is { } def)
+            ButtonData.StripIcon = def.Id;
+    }
+
+    /// <summary>Removes the dial's strip icon.</summary>
+    [RelayCommand]
+    private void ClearStripIcon()
+    {
+        if (ButtonData != null)
+            ButtonData.StripIcon = null;
+    }
+
+    /// <summary>Puts the strip accent color back to the default light grey.</summary>
+    [RelayCommand]
+    private void ResetStripAccent()
+    {
+        if (ButtonData != null)
+            ButtonData.StripAccentColor = RotaryButton.DefaultStripAccent;
+    }
 
     /// <summary>The split modes offered for the wheel screen. Empty for any other dial.</summary>
     public IReadOnlyList<WheelSplitOption> SplitOptions { get; private set; } = [];
@@ -168,6 +291,7 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
     private readonly ICommandRegistry _commandRegistry;
     private readonly Services.Companion.ICommandLockService _commandLock;
     private readonly IDialogService _dialogService;
+    private readonly IAssetService _assets;
     private readonly Services.Commands.ICommandParameterOptions _parameterOptions;
 
     public RotaryButton ButtonData { get; set; }
@@ -197,9 +321,11 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
         IDialogService dialogService,
         Services.Companion.ICommandLockService commandLock,
         AppPickerViewModel appList,
+        IAssetService assets,
         Services.Commands.ICommandParameterOptions parameterOptions = null)
     {
         AppList = appList;
+        _assets = assets;
         _commandBuilder = commandBuilder;
         _menuTreeBuilder = menuTreeBuilder;
         _commandRegistry = commandRegistry;
@@ -317,4 +443,17 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
         CommandPicker.Cleanup();
         AppList.StopLoading();
     }
+}
+
+/// <summary>One entry of the strip indicator choice in the rotary editor.</summary>
+public sealed record StripIndicatorOption(StripIndicatorStyle Style, string Label)
+{
+    public override string ToString() => Label;
+
+    /// <summary>Every indicator style, labelled in the UI language.</summary>
+    public static IReadOnlyList<StripIndicatorOption> All() =>
+    [
+        new(StripIndicatorStyle.Bar, Loc.Tr("RotaryButton_StripIndicatorBar")),
+        new(StripIndicatorStyle.Arc, Loc.Tr("RotaryButton_StripIndicatorArc"))
+    ];
 }

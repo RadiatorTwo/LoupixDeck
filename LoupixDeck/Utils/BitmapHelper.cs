@@ -3370,13 +3370,15 @@ public static class BitmapHelper
 
         var buttons = page.RotaryButtons;
         return RenderRotaryStrip(buttons?.Count ?? 0, i => buttons[i]?.DisplayText, config, width, height, side,
-            drawSegment, valueFor, drawBackground);
+            drawSegment, valueFor, drawBackground, i => StripSegmentStyle.From(buttons[i]));
     }
 
     /// <summary>
     /// Renders a segmented side strip from <paramref name="count"/> dial segments without a
     /// rotary page behind them: <paramref name="labelFor"/> supplies each segment's label. Same
-    /// look as the page overload above, which delegates here.
+    /// look as the page overload above, which delegates here. <paramref name="styleFor"/>
+    /// supplies each segment's icon, indicator style and accent color; null, or a default
+    /// style, draws the plain label and bar.
     /// </summary>
     public static SKBitmap RenderRotaryStrip(
         int count,
@@ -3387,7 +3389,8 @@ public static class BitmapHelper
         RotarySide side,
         Func<int, LoupixDeck.PluginSdk.IRenderCanvas, bool> drawSegment = null,
         Func<int, LoupixDeck.PluginSdk.AdjustmentValue?> valueFor = null,
-        bool drawBackground = true)
+        bool drawBackground = true,
+        Func<int, StripSegmentStyle> styleFor = null)
     {
         ArgumentNullException.ThrowIfNull(labelFor);
 
@@ -3410,10 +3413,14 @@ public static class BitmapHelper
             {
                 var top = i * segmentHeight;
 
+                StripSegmentStyle style = styleFor?.Invoke(i) ?? StripSegmentStyle.Default;
+
                 // A segment provider (segmented mode) may own this segment — e.g. an audio
                 // dial's volume bar. It draws onto a canvas clipped to the segment; if it
                 // returns true we skip the label, otherwise fall through to the dial label.
-                if (drawSegment != null)
+                // A dial the user styled (icon, indicator, accent, value) draws its own look
+                // instead, so the styling shows on dials whose plugin also draws segments.
+                if (drawSegment != null && style.IsDefault)
                 {
                     var rc = new SkiaRenderCanvas(canvas, width, (int)Math.Round(segmentHeight), 0, top);
                     bool drawn;
@@ -3438,6 +3445,18 @@ public static class BitmapHelper
                     {
                         Console.WriteLine($"RenderRotaryStrip: segment {i} value failed: {ex.Message}");
                     }
+                }
+
+                if (!style.IsDefault)
+                {
+                    // Clipped to its own segment, so a long caption cannot spill into a neighbour.
+                    canvas.Save();
+                    canvas.ClipRect(new SKRect(0, top, width, top + segmentHeight));
+                    // A hidden value keeps its position for the indicator; only its text goes.
+                    LoupixDeck.PluginSdk.AdjustmentValue? shown = (style.ShowValue || value is null) ? value : value.Value with { Text = null };
+                    DrawStyledSegment(canvas, style, shown, text, width, top, segmentHeight);
+                    canvas.Restore();
+                    continue;
                 }
 
                 if (value.HasValue)
@@ -3469,7 +3488,9 @@ public static class BitmapHelper
     // Dial indicator palette. Deliberately neutral: the host draws this for every plugin's
     // adjustment command, so it must not look like it belongs to one of them.
     private static readonly SKColor IndicatorTrack = new(0x30, 0x30, 0x30);
-    private static readonly SKColor IndicatorFill = new(0xE0, 0xE0, 0xE0);
+    // Must stay the legacy bar fill (light grey): a dial whose accent equals it takes the unstyled
+    // path, so it comes from the one constant the model uses as the accent's default.
+    private static readonly SKColor IndicatorFill = RotaryButton.DefaultStripAccent.ToSKColor();
 
     /// <summary>
     /// Draws one dial's adjustment indicator into its strip segment: a horizontal bar filled
@@ -3480,6 +3501,8 @@ public static class BitmapHelper
     /// (it only implements <c>GetValueText</c>); then the caption is drawn alone, because an
     /// empty bar would claim a value the command never reported.
     /// </para>
+    /// <paramref name="fill"/> overrides the bar's fill color and <paramref name="textTop"/>
+    /// moves the top of the text stack down (for an icon above it); null keeps the defaults.
     /// </summary>
     private static void DrawAdjustmentIndicator(
         SKCanvas canvas,
@@ -3487,7 +3510,9 @@ public static class BitmapHelper
         string label,
         int width,
         float top,
-        float segmentHeight)
+        float segmentHeight,
+        SKColor? fill = null,
+        float? textTop = null)
     {
         bool hasBar = !double.IsNaN(value.Normalized);
         bool hasLabel = !string.IsNullOrWhiteSpace(label);
@@ -3522,11 +3547,12 @@ public static class BitmapHelper
         float filledWidth = (float)(value.Normalized * (barRight - barLeft));
         if (filledWidth > 0f)
         {
-            using var paint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill, Color = IndicatorFill };
+            using SKPaint paint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill, Color = fill ?? IndicatorFill };
             canvas.DrawRoundRect(new SKRect(barLeft, barTop, barLeft + filledWidth, barBottom), 3f, 3f, paint);
         }
 
-        float textHeight = barTop - top;
+        float textStart = textTop ?? top;
+        float textHeight = barTop - textStart;
         if (textHeight <= 0f)
             return;
 
@@ -3534,17 +3560,243 @@ public static class BitmapHelper
         {
             float half = textHeight / 2f;
             DrawTextAt(canvas, label, SKColors.White, StripLabelTextSize, centered: true,
-                posX: 0, posY: top, imageWidth: width, imageHeight: half, bold: false);
+                posX: 0, posY: textStart, imageWidth: width, imageHeight: half, bold: false);
             DrawTextAt(canvas, value.Text, SKColors.White, StripLabelTextSize, centered: true,
-                posX: 0, posY: top + half, imageWidth: width, imageHeight: half, bold: true);
+                posX: 0, posY: textStart + half, imageWidth: width, imageHeight: half, bold: true);
             return;
         }
 
         if (hasLabel || hasText)
         {
             DrawTextAt(canvas, hasText ? value.Text : label, SKColors.White, StripLabelTextSize, centered: true,
-                posX: 0, posY: top, imageWidth: width, imageHeight: textHeight, bold: hasText);
+                posX: 0, posY: textStart, imageWidth: width, imageHeight: textHeight, bold: hasText);
         }
+    }
+
+    /// <summary>
+    /// How a dial's segment on a segmented side strip is styled: an optional icon, the bar or arc
+    /// indicator, its accent color and whether the value text shows. The default is today's plain
+    /// label and grey bar with the value.
+    /// </summary>
+    public readonly record struct StripSegmentStyle(
+        string Icon, StripIndicatorStyle Indicator, SKColor Accent, bool ShowValue = true)
+    {
+        public static StripSegmentStyle Default { get; } = new(null, StripIndicatorStyle.Bar, IndicatorFill);
+
+        public bool IsDefault => string.IsNullOrEmpty(Icon)
+                                 && Indicator == StripIndicatorStyle.Bar
+                                 && Accent == IndicatorFill
+                                 && ShowValue;
+
+        public static StripSegmentStyle From(RotaryButton button) =>
+            button == null
+                ? Default
+                : new StripSegmentStyle(button.StripIcon, button.StripIndicator, button.StripAccentColor.ToSKColor(),
+                    button.StripShowValue);
+    }
+
+    /// <summary>
+    /// Draws a segment whose dial has an icon, the arc indicator or an accent color. Layout in a
+    /// 60x90 segment: with a value, an arc (or the bar) with the icon and text around it; without
+    /// one, the icon with the label or value text below it. An unknown icon id is skipped.
+    /// </summary>
+    private static void DrawStyledSegment(
+        SKCanvas canvas,
+        StripSegmentStyle style,
+        LoupixDeck.PluginSdk.AdjustmentValue? value,
+        string label,
+        int width,
+        float top,
+        float segmentHeight)
+    {
+        bool hasSymbol = SymbolLibrary.TryGet(style.Icon ?? string.Empty, out SymbolDefinition symbol);
+        StripIcon icon = hasSymbol ? new StripIcon(symbol, null) : new StripIcon(null, StripIconImage(style.Icon));
+        bool hasIcon = icon.Symbol != null || icon.Image != null;
+        bool hasLabel = !string.IsNullOrWhiteSpace(label);
+        bool hasPosition = value.HasValue && !double.IsNaN(value.Value.Normalized);
+        bool hasText = value.HasValue && !string.IsNullOrWhiteSpace(value.Value.Text);
+
+        if (!hasPosition)
+        {
+            // No scale position: icon plus one caption (the value text wins over the label), no
+            // arc or bar, as a plain segment shows a caption alone.
+            string caption = hasText ? value.Value.Text : label;
+            bool hasCaption = !string.IsNullOrWhiteSpace(caption);
+
+            if (hasIcon)
+            {
+                float iconSize = hasCaption ? 28f : 34f;
+                float iconCenterY = hasCaption ? top + 32f : top + (segmentHeight / 2f);
+                DrawStripIcon(canvas, icon, style.Accent, width / 2f, iconCenterY, iconSize, iconSize);
+            }
+
+            if (hasCaption)
+            {
+                // Without an icon the caption takes the whole segment, as an unstyled one does.
+                float textTop = hasIcon ? top + 50f : top;
+                float textHeight = hasIcon ? ((top + segmentHeight) - textTop - 2f) : segmentHeight;
+                DrawTextAt(canvas, caption, SKColors.White, StripLabelTextSize, centered: true,
+                    posX: 0, posY: textTop, imageWidth: width, imageHeight: textHeight, bold: hasText);
+            }
+
+            return;
+        }
+
+        LoupixDeck.PluginSdk.AdjustmentValue current = value.Value;
+
+        if (style.Indicator == StripIndicatorStyle.Bar)
+        {
+            float? textTop = null;
+            if (hasIcon)
+            {
+                DrawStripIcon(canvas, icon, style.Accent, width / 2f, top + 15f, 22f, 22f);
+                textTop = top + 28f;
+            }
+
+            DrawAdjustmentIndicator(canvas, current, label, width, top, segmentHeight, style.Accent, textTop);
+            return;
+        }
+
+        // Arc: optional label on top, the arc below it, the value inside the arc or, with an icon
+        // in it (or a value too wide for it), under the arc.
+        const float ArcStroke = 4f;
+        const float ArcInset = 2f;
+        string text = hasText ? current.Text : null;
+        bool textInside = text != null && !hasIcon && MeasureStripText(text, bold: true) <= 34f;
+        float arcSize = (text != null && !textInside && !hasIcon) ? 40f : 44f;
+        float labelHeight = hasLabel ? 15f : 0f;
+        float labelGap = hasLabel ? 17f : 0f;
+
+        // With no text under the arc (none reported, or hidden), the label and arc are centred
+        // as one block instead of leaving the bottom of the segment empty.
+        float blockTop = text == null
+            ? top + ((segmentHeight - (labelGap + arcSize)) / 2f)
+            : top + (hasLabel ? 0f : 10f);
+        float arcTop = blockTop + labelGap;
+        float arcLeft = (width - arcSize) / 2f;
+
+        if (hasLabel)
+        {
+            // One line only: shrunk, then ellipsized, to fit the width instead of wrapping.
+            string fitted = FitStripLine(label.Trim(), width - 4f, out float labelSize);
+            DrawTextAt(canvas, fitted, SKColors.White, labelSize, centered: true,
+                posX: 0, posY: blockTop + 1f, imageWidth: width, imageHeight: labelHeight, bold: false);
+        }
+
+        float edge = (ArcStroke / 2f) + ArcInset;
+        SKRect arcRect = new SKRect(arcLeft + edge, arcTop + edge, (arcLeft + arcSize) - edge, (arcTop + arcSize) - edge);
+        DrawIndicatorArc(canvas, arcRect, 135f, 270f, current.Normalized, ArcStroke, SKStrokeCap.Round,
+            IndicatorTrack, style.Accent);
+
+        float arcCenterY = arcTop + (arcSize / 2f);
+        if (hasIcon)
+            DrawStripIcon(canvas, icon, style.Accent, width / 2f, arcCenterY, 18f, 18f);
+
+        if (text == null)
+            return;
+
+        if (textInside)
+        {
+            DrawTextAt(canvas, text, SKColors.White, StripLabelTextSize, centered: true,
+                posX: arcLeft, posY: arcTop, imageWidth: arcSize, imageHeight: arcSize, bold: true);
+            return;
+        }
+
+        float textTopBelow = (arcTop + arcSize) + 1f;
+        DrawTextAt(canvas, text, SKColors.White, StripLabelTextSize, centered: true,
+            posX: 0, posY: textTopBelow, imageWidth: width,
+            imageHeight: Math.Max(12f, ((top + segmentHeight) - textTopBelow) - 2f), bold: true);
+    }
+
+    /// <summary>A strip icon: a library symbol, or an imported image (a pack icon); one is set.</summary>
+    private readonly record struct StripIcon(SymbolDefinition Symbol, SKBitmap Image);
+
+    /// <summary>Content bounds and color analysis of an image strip icon, cached per bitmap.</summary>
+    private sealed record StripIconImageInfo(SKRectI Bounds, bool Monochrome);
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SKBitmap, StripIconImageInfo>
+        StripIconImageInfos = new();
+
+    /// <summary>
+    /// The image of a strip icon that names an imported asset (<c>assets/…</c>), or null when it
+    /// names none or the asset is missing.
+    /// </summary>
+    private static SKBitmap StripIconImage(string iconId) =>
+        iconId != null && iconId.StartsWith("assets/", StringComparison.Ordinal)
+            ? AssetResolver?.Invoke(iconId)
+            : null;
+
+    /// <summary>
+    /// Draws a strip icon centred on (<paramref name="cx"/>, <paramref name="cy"/>), fitted into the
+    /// given box at its own aspect ratio. A symbol, or a single-color image, is tinted
+    /// <paramref name="tint"/>; a multi-color image (such as an app logo) keeps its colors.
+    /// </summary>
+    private static void DrawStripIcon(SKCanvas canvas, StripIcon icon, SKColor tint,
+        float cx, float cy, float boxWidth, float boxHeight)
+    {
+        if (icon.Image is { } image)
+        {
+            StripIconImageInfo info = StripIconImageInfos.GetValue(image, static bmp =>
+                new StripIconImageInfo(IconColorAnalysis.GetContentBounds(bmp), IconColorAnalysis.IsMonochrome(bmp)));
+            if (info.Bounds.Width <= 0 || info.Bounds.Height <= 0) return;
+
+            float imageAspect = info.Bounds.Width / (float)info.Bounds.Height;
+            float iw = boxWidth;
+            float ih = boxWidth / imageAspect;
+            if (ih > boxHeight)
+            {
+                ih = boxHeight;
+                iw = boxHeight * imageAspect;
+            }
+
+            using SKColorFilter tintFilter = info.Monochrome ? SKColorFilter.CreateBlendMode(tint, SKBlendMode.SrcIn) : null;
+            using SKPaint paint = new SKPaint { IsAntialias = true, ColorFilter = tintFilter };
+            canvas.DrawBitmap(image, info.Bounds,
+                new SKRect(cx - (iw / 2f), cy - (ih / 2f), cx + (iw / 2f), cy + (ih / 2f)),
+                new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear), paint);
+            return;
+        }
+
+        if (icon.Symbol == null) return;
+
+        float aspect = (float)SymbolLibrary.GlyphAspectRatio(icon.Symbol);
+        float w = boxWidth;
+        float h = boxWidth / aspect;
+        if (h > boxHeight)
+        {
+            h = boxHeight;
+            w = boxHeight * aspect;
+        }
+
+        DrawSymbolGlyph(canvas, icon.Symbol.Id, new SKRect(cx - (w / 2f), cy - (h / 2f), cx + (w / 2f), cy + (h / 2f)), tint);
+    }
+
+    /// <summary>Width in pixels of <paramref name="text"/> at the strip text size, for fit checks.</summary>
+    private static float MeasureStripText(string text, bool bold, float size = StripLabelTextSize)
+    {
+        using SKFont font = new SKFont(GetTextTypeface(bold, false, null), size);
+        return font.MeasureText(text);
+    }
+
+    /// <summary>
+    /// Fits a regular-weight caption on one line of <paramref name="maxWidth"/>: the strip text
+    /// size, shrunk down to 8 px, then cut with an ellipsis if it still does not fit.
+    /// </summary>
+    private static string FitStripLine(string text, float maxWidth, out float size)
+    {
+        const float MinSize = 8f;
+        size = StripLabelTextSize;
+        while (size > MinSize && MeasureStripText(text, false, size) > maxWidth)
+            size -= 1f;
+
+        if (MeasureStripText(text, false, size) <= maxWidth)
+            return text;
+
+        string cut = text;
+        while (cut.Length > 1 && MeasureStripText(cut + "…", false, size) > maxWidth)
+            cut = cut[..^1];
+
+        return cut.TrimEnd() + "…";
     }
 
     /// <summary>
