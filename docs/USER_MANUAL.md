@@ -785,6 +785,8 @@ Copy/paste carries the split and its artwork; clearing a wheel mode removes them
 
 Physical buttons are edited similarly to touch buttons, but without the touch-screen layer editor. Double-click a physical button in the main window, then assign one or more commands.
 
+On a Loupedeck CT, either fn key shifts the other controls. Hold fn and a control runs its fn binding when it has one, and its normal command when it does not. Latch, in the header, keeps that shift on until fn is pressed again; the fn key lights white while it is on. Changing workspace turns the shift off. An fn key that already has its own command keeps that command and does not shift. Edit fn binding, in a control's editor, sets the shifted sequence for a key, a knob (turn, press, and strip tap), a physical button, or a wheel segment. Commands on a free-draw side strip's segments stay as they are.
+
 On Loupedeck Live, Loupedeck CT, and Razer Stream Controller, the settings-window title uses the round-button number printed on the hardware. This is a display label; saved assignments and internal button indices are unchanged.
 
 On devices with round LED buttons, their commands, states, and colours belong to the active profile. Switching profiles repaints that profile's LED row; switching workspaces within the same profile leaves it unchanged. Existing configurations are migrated by copying the former shared LED row into every existing profile. A newly created profile starts with dark LED buttons until you assign them.

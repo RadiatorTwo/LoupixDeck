@@ -442,6 +442,7 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
             OnPropertyChanged(nameof(IsSegmentCommandMode));
             OnPropertyChanged(nameof(CanAddIndicator));
             OnPropertyChanged(nameof(ShowCommandArea));
+            OnPropertyChanged(nameof(ShowFnBinding));
 
             // A tab that disappears under the selection would leave the panel blank.
             if (!ShowCommandArea && RightTabIndex is CommandsTabIndex or AppsTabIndex)
@@ -497,6 +498,7 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
         OnPropertyChanged(nameof(ShowStatesSection));
         OnPropertyChanged(nameof(ShowButtonSection));
         OnPropertyChanged(nameof(ShowCommandArea));
+        OnPropertyChanged(nameof(ShowFnBinding));
         OnPropertyChanged(nameof(ShowParametersTab));
         OnPropertyChanged(nameof(CanAddIndicator));
         OnPropertyChanged(nameof(CanAddAnimation));
@@ -652,11 +654,25 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
         }
         else
         {
+            bool fn = EditingFn;
             var slot = new CommandSequenceSlot(
-                Loc.Tr("Slot_CommandSequence"), _commandBuilder, _commandRegistry, _commandLock, _dialogService,
-                () => ButtonData.Command,
-                v => ButtonData.Command = CommandBinding.IsNullOrEmpty(v) ? null : v, _parameterOptions);
-            slot.CommandInserted += OnMainCommandInserted;
+                Loc.Tr(fn ? "Fn_Mark" : "Slot_CommandSequence"), _commandBuilder, _commandRegistry, _commandLock, _dialogService,
+                () => fn
+                    ? ButtonData.ActiveState?.FnCommand ?? CommandBinding.Empty
+                    : ButtonData.Command,
+                v =>
+                {
+                    if (fn)
+                    {
+                        if (ButtonData.ActiveState != null)
+                            ButtonData.ActiveState.FnCommand = CommandBinding.IsNullOrEmpty(v) ? null : v;
+                        History?.NotifyChanged();
+                    }
+                    else
+                        ButtonData.Command = CommandBinding.IsNullOrEmpty(v) ? null : v;
+                }, _parameterOptions);
+            if (!fn)
+                slot.CommandInserted += OnMainCommandInserted;
             slot.Commands.CollectionChanged += (_, _) => RefreshParameterSegments();
             CommandSlots.Add(slot);
         }
@@ -698,6 +714,7 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
         OnPropertyChanged(nameof(TextSources));
         OnPropertyChanged(nameof(ShowButtonSection));
         OnPropertyChanged(nameof(ShowCommandArea));
+        OnPropertyChanged(nameof(ShowFnBinding));
     }
 
     private RotaryButton _wheel;
@@ -742,6 +759,7 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
         OnPropertyChanged(nameof(ShowStatesSection));
         OnPropertyChanged(nameof(ShowButtonSection));
         OnPropertyChanged(nameof(ShowCommandArea));
+        OnPropertyChanged(nameof(ShowFnBinding));
         OnPropertyChanged(nameof(ShowParametersTab));
         OnPropertyChanged(nameof(ButtonLabel));
         OnPropertyChanged(nameof(TextSources));
@@ -1571,6 +1589,24 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
     /// <summary>The Commands and Apps tabs and the command-sequence strip: hidden for a wheel canvas,
     /// and for a Segmented or PluginOverride strip, which runs no user command.</summary>
     public bool ShowCommandArea => !IsWheelCanvas && !IsDialLabelCanvas && (!IsStripCanvas || IsSegmentCommandMode);
+
+    /// <summary>True for a key or physical button, which has one fn binding. Strips and the wheel canvas do not.</summary>
+    public bool ShowFnBinding => !IsWheelCanvas && !IsDialLabelCanvas && !IsStripCanvas;
+
+    private bool _editingFn;
+
+    /// <summary>When true, the command strip edits the fn binding instead of the normal one.</summary>
+    public bool EditingFn
+    {
+        get => _editingFn;
+        set
+        {
+            if (_editingFn == value) return;
+            _editingFn = value;
+            OnPropertyChanged(nameof(EditingFn));
+            BuildCommandSlots();
+        }
+    }
 
     private const int CommandsTabIndex = 1;
     private const int AppsTabIndex = 2;

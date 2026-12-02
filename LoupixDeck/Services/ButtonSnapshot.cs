@@ -116,6 +116,14 @@ public static class ButtonSnapshot
                         rotary.StripLook = StripSegmentLook.Dial;
                     if (!snapshot.ContainsKey("StripTapCommand"))
                         rotary.StripTapCommand = null;
+                    if (!snapshot.ContainsKey("FnCommand"))
+                        rotary.FnCommand = null;
+                    if (!snapshot.ContainsKey("FnRotaryLeftCommand"))
+                        rotary.FnRotaryLeftCommand = null;
+                    if (!snapshot.ContainsKey("FnRotaryRightCommand"))
+                        rotary.FnRotaryRightCommand = null;
+                    if (!snapshot.ContainsKey("FnStripTapCommand"))
+                        rotary.FnStripTapCommand = null;
                     rotary.RewireAfterLoad();
                     break;
             }
@@ -143,17 +151,24 @@ public static class ButtonSnapshot
                        && (touch.ActiveState?.Layers?.Count ?? 0) == 0
                        && touch.BackColor == Colors.Black
                        && !touch.VibrationEnabled
-                       && CommandBinding.IsNullOrEmpty(touch.Command);
+                       && CommandBinding.IsNullOrEmpty(touch.Command)
+                       && (touch.States == null || touch.States.All(s =>
+                           s == null || CommandBinding.IsNullOrEmpty(s.FnCommand)));
 
             case SimpleButton simple:
                 return simple.States.Count <= 1
                        && simple.ButtonColor == Colors.Black
-                       && CommandBinding.IsNullOrEmpty(simple.Command);
+                       && CommandBinding.IsNullOrEmpty(simple.Command)
+                       && (simple.States == null || simple.States.All(s =>
+                           s == null || CommandBinding.IsNullOrEmpty(s.FnCommand)));
 
             case RotaryButton rotary:
                 return CommandBinding.IsNullOrEmpty(rotary.Command)
+                       && CommandBinding.IsNullOrEmpty(rotary.FnCommand)
                        && CommandBinding.IsNullOrEmpty(rotary.RotaryLeftCommand)
+                       && CommandBinding.IsNullOrEmpty(rotary.FnRotaryLeftCommand)
                        && CommandBinding.IsNullOrEmpty(rotary.RotaryRightCommand)
+                       && CommandBinding.IsNullOrEmpty(rotary.FnRotaryRightCommand)
                        && string.IsNullOrEmpty(rotary.DisplayText)
                        && rotary.Canvas == null
                        && !rotary.IsSplit
@@ -166,7 +181,8 @@ public static class ButtonSnapshot
                        && rotary.StripAccentColor == RotaryButton.DefaultStripAccent
                        && rotary.StripShowValue
                        && rotary.StripLook == StripSegmentLook.Dial
-                       && CommandBinding.IsNullOrEmpty(rotary.StripTapCommand);
+                       && CommandBinding.IsNullOrEmpty(rotary.StripTapCommand)
+                       && CommandBinding.IsNullOrEmpty(rotary.FnStripTapCommand);
 
             default:
                 return button == null;

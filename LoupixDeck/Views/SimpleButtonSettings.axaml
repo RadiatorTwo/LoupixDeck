@@ -190,6 +190,10 @@
 
                             <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
                                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                    <CheckBox Content="{loc:Tr Fn_EditBinding}"
+                                              IsChecked="{Binding EditingFn}"
+                                              ToolTip.Tip="{loc:Tr Fn_EditBindingHint}"
+                                              Margin="0,0,0,6" />
                                     <TextBlock Text="{loc:Tr SimpleButton_Sequence}" FontWeight="SemiBold" />
                                     <TextBlock Classes="hint"
                                                Text="{loc:TrFormat Common_CommandCountFmt, Commands.Count}" />

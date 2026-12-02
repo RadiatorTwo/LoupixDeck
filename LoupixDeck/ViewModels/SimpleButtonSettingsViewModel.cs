@@ -74,8 +74,24 @@ public class SimpleButtonSettingsViewModel : DialogViewModelBase<SimpleButton, D
 
     public IRelayCommand ClearCommandCommand => field ??= Relay.Create(ClearCommandOnly);
 
-    /// <summary>True when the button has a non-empty command assigned.</summary>
-    public bool HasCommand => !CommandBinding.IsNullOrEmpty(ButtonData?.Command);
+    /// <summary>True when the sequence being edited has a command. Follows <see cref="EditingFn"/>.</summary>
+    public bool HasCommand => EditingFn
+        ? !CommandBinding.IsNullOrEmpty(ButtonData?.ActiveState?.FnCommand)
+        : !CommandBinding.IsNullOrEmpty(ButtonData?.Command);
+
+    private bool _editingFn;
+
+    /// <summary>When true, the strip edits the fn binding instead of the normal command.</summary>
+    public bool EditingFn
+    {
+        get => _editingFn;
+        set
+        {
+            if (!SetProperty(ref _editingFn, value)) return;
+            LoadSegments();
+            NotifyCommandChanged();
+        }
+    }
 
     // ───────── States ─────────
 
@@ -327,7 +343,10 @@ public class SimpleButtonSettingsViewModel : DialogViewModelBase<SimpleButton, D
 
         if (ButtonData == null) return;
 
-        foreach (CommandCall call in ButtonData.Command ?? CommandBinding.Empty)
+        CommandBinding source = _editingFn
+            ? ButtonData.ActiveState?.FnCommand ?? CommandBinding.Empty
+            : ButtonData.Command ?? CommandBinding.Empty;
+        foreach (CommandCall call in source)
             Commands.Add(CreateSegment(call));
     }
 
@@ -361,8 +380,16 @@ public class SimpleButtonSettingsViewModel : DialogViewModelBase<SimpleButton, D
 
         CommandBinding chain = new(Commands.Where(s => !s.IsBlank).Select(s => s.Call));
 
-        ButtonData.Command = chain.IsEmpty ? null : chain;
-        ReconcileCommandStates();
+        if (_editingFn)
+        {
+            if (ButtonData.ActiveState != null)
+                ButtonData.ActiveState.FnCommand = chain.IsEmpty ? null : chain;
+        }
+        else
+        {
+            ButtonData.Command = chain.IsEmpty ? null : chain;
+            ReconcileCommandStates();
+        }
         NotifyCommandChanged();
     }
 
@@ -462,8 +489,16 @@ public class SimpleButtonSettingsViewModel : DialogViewModelBase<SimpleButton, D
         foreach (var segment in Commands)
             segment.Changed -= OnSegmentChanged;
         Commands.Clear();
-        ButtonData.Command = null;
-        ReconcileCommandStates();
+        if (_editingFn)
+        {
+            if (ButtonData.ActiveState != null)
+                ButtonData.ActiveState.FnCommand = null;
+        }
+        else
+        {
+            ButtonData.Command = null;
+            ReconcileCommandStates();
+        }
         NotifyCommandChanged();
     }
 

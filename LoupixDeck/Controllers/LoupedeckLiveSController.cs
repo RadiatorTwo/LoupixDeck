@@ -1245,6 +1245,7 @@ public partial class LoupedeckLiveSController(
         config.CurrentTouchButtonPage.Selected = true;
 
         config.PropertyChanged += ConfigOnPropertyChanged;
+        WatchFnProfile();
 
         deviceService.Device.DitherFramebuffer = config.DitheringEnabled;
         await TryDeviceIo("setting the brightness",
@@ -1289,7 +1290,7 @@ public partial class LoupedeckLiveSController(
         foreach (var button in config.SimpleButtons)
         {
             if (button == null) continue;
-            await device.SetButtonColor(button.Id, button.ButtonColor);
+            await device.SetButtonColor(button.Id, ShownLed(button));
         }
     }
 
@@ -2208,6 +2209,10 @@ public partial class LoupedeckLiveSController(
         if (e.EventType != Constants.ButtonEventType.BUTTON_DOWN)
             CompleteButtonPress(e.ButtonId);
 
+        // A release has to land even when the down was a wake or a takeover, or a hold sticks.
+        if (e.EventType == Constants.ButtonEventType.BUTTON_UP && TryConsumeFn(e.ButtonId, down: false))
+            return;
+
         using var _routerScope = router.Enter(serviceProvider);
 
         // Any hardware input resets the screensaver idle timer; when it stops a running
@@ -2265,14 +2270,21 @@ public partial class LoupedeckLiveSController(
             return;
         }
 
+        // After exclusive mode and folders, so a plugin that owns the keys still receives them.
+        if (TryConsumeFn(e.ButtonId, down: true))
+            return;
+
         // Null until the active profile's buttons are built (bring-up, or a profile activated
         // before its set exists), and hardware presses can arrive in that window.
         var button = config.SimpleButtons?.FirstOrDefault(b => b != null && b.Id == e.ButtonId);
         if (button != null)
         {
             if (_isDeviceOff && !button.EnableWhenOff) return;
-            var wrapped = config.CurrentRotaryButtonPage?.SimpleButtonWrap?.Apply(button.Command) ?? button.Command;
-            DispatchWithPress(e.ButtonId, () => FireSimpleButtonCommand(button, wrapped));
+            CommandBinding alternate = button.ActiveState?.FnCommand;
+            bool shifted = FnSelects(alternate);
+            CommandBinding chosen = shifted ? alternate : button.Command;
+            var wrapped = config.CurrentRotaryButtonPage?.SimpleButtonWrap?.Apply(chosen) ?? chosen;
+            DispatchWithPress(e.ButtonId, () => FireSimpleButtonCommand(button, wrapped, advance: !shifted));
             return;
         }
 
@@ -2281,7 +2293,7 @@ public partial class LoupedeckLiveSController(
         if (resolved == null) return;
         var (page, rotary) = resolved.Value;
         if (_isDeviceOff && !rotary.EnableWhenOff) return;
-        var cmd = RotaryPressCommand(rotary);
+        var cmd = Shifted(RotaryPressCommand(rotary), rotary.FnCommand);
         if (cmd == null) return;
 
         var wrappedRotary = page?.KnobPressWrap?.Apply(cmd) ?? cmd;
@@ -2369,9 +2381,11 @@ public partial class LoupedeckLiveSController(
     /// for the command to finish (#186). External buttons never transition automatically; their
     /// state is driven by a plugin.
     /// </summary>
-    private void FireSimpleButtonCommand(SimpleButton button, CommandBinding wrapped)
+    private void FireSimpleButtonCommand(SimpleButton button, CommandBinding wrapped, bool advance = true)
     {
-        if (button.Mode == ButtonStateMode.Local)
+        // The shifted command replaces the press. Advancing the state as well would change
+        // which command the next plain press runs.
+        if (advance && button.Mode == ButtonStateMode.Local)
             ApplyStateTransition(button, button.ActiveState);
 
         lock (_runningSimpleButtons)
@@ -2433,9 +2447,12 @@ public partial class LoupedeckLiveSController(
     /// </summary>
     private void FireTouchButtonCommand(TouchButton button)
     {
-        var wrapped = config.CurrentTouchButtonPage.TouchButtonWrap?.Apply(button.Command) ?? button.Command;
+        CommandBinding alternate = button.ActiveState?.FnCommand;
+        bool shifted = FnSelects(alternate);
+        CommandBinding command = shifted ? alternate : button.Command;
+        var wrapped = config.CurrentTouchButtonPage.TouchButtonWrap?.Apply(command) ?? command;
 
-        if (button.Mode == ButtonStateMode.Local)
+        if (!shifted && button.Mode == ButtonStateMode.Local)
             ApplyStateTransition(button, button.ActiveState);
 
         _ = Task.Run(async () =>
@@ -2855,7 +2872,9 @@ public partial class LoupedeckLiveSController(
         var (page, btn) = resolved.Value;
         if (_isDeviceOff && !btn.EnableWhenOff) return;
         var leftTurn = e.Delta < 0;
-        var command = leftTurn ? btn.RotaryLeftCommand : btn.RotaryRightCommand;
+        CommandBinding left = Shifted(btn.RotaryLeftCommand, btn.FnRotaryLeftCommand);
+        CommandBinding right = Shifted(btn.RotaryRightCommand, btn.FnRotaryRightCommand);
+        var command = leftTurn ? left : right;
 
         // An adjustment command covers both directions on its own (the tick delta carries
         // the sign), so binding it to one slot is enough: the empty opposite slot borrows
@@ -2863,7 +2882,7 @@ public partial class LoupedeckLiveSController(
         // command assigned to one direction keeps turning the other way into a no-op.
         if (CommandBinding.IsNullOrEmpty(command))
         {
-            var opposite = leftTurn ? btn.RotaryRightCommand : btn.RotaryLeftCommand;
+            var opposite = leftTurn ? right : left;
             if (!commandService.IsAdjustmentCommand(opposite)) return;
             command = opposite;
         }
@@ -3822,6 +3841,7 @@ public partial class LoupedeckLiveSController(
     {
         // The workspace being left may own a macro that is waiting for its trigger to come up (#185).
         ReleaseAllPresses();
+        ReleaseFnLayer();
 
         ResetSimpleButtonsForWorkspaceChange();
 
@@ -4079,6 +4099,9 @@ public partial class LoupedeckLiveSController(
     /// </summary>
     public async Task ApplyActiveProfileButtons()
     {
+        // A profile switch opens another workspace, so the shift ends before the new keys are painted.
+        ReleaseFnLayer();
+
         foreach (SimpleButton button in _wiredSimpleButtons ?? [])
         {
             if (button != null)
@@ -4244,7 +4267,7 @@ public partial class LoupedeckLiveSController(
         if (!_isDeviceOff)
         {
             await TryDeviceIo($"setting the colour of button {id}",
-                () => deviceService.Device.SetButtonColor(id, button.ButtonColor));
+                () => deviceService.Device.SetButtonColor(id, ShownLed(button)));
         }
 
         return button;
@@ -4286,8 +4309,7 @@ public partial class LoupedeckLiveSController(
         // async void: an unhandled transport failure here would tear the process down.
         // While the device is off the LED keeps its off-state look, dimmed or dark (#522).
         await TryDeviceIo($"setting the colour of button {button.Id}",
-            () => deviceService.Device.SetButtonColor(button.Id,
-                _isDeviceOff ? LedColourWhileOff(button) : button.ButtonColor));
+            () => deviceService.Device.SetButtonColor(button.Id, ShownLed(button)));
     }
 
     /// <summary>
