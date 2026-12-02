@@ -1,4 +1,5 @@
 using System.Runtime.Versioning;
+using LoupixDeck.Services.AppActivation;
 using LoupixDeck.WaylandFocus;
 
 namespace LoupixDeck.Services.ActiveWindow;
@@ -6,7 +7,8 @@ namespace LoupixDeck.Services.ActiveWindow;
 /// <summary>
 /// Tracks the foreground window on pure Wayland sessions by consuming the
 /// compositor's own focus IPC (COSMIC, sway, niri, Hyprland) through the
-/// <c>LoupixDeck.WaylandFocus</c> library. Where the compositor exposes a
+/// <c>LoupixDeck.WaylandFocus</c> library, or on KDE Plasma a KWin script
+/// (<see cref="KWinFocusSource"/>). Where the compositor exposes a
 /// PID (sway, niri, Hyprland) the owning process is read exactly from
 /// /proc; COSMIC's protocol withholds PIDs, so the owning process is
 /// recovered from the app_id via a layered /proc + .desktop-file match.
@@ -17,7 +19,7 @@ namespace LoupixDeck.Services.ActiveWindow;
 /// they reach the pipeline.
 ///
 /// Registration only selects this monitor after compositor detection already
-/// succeeded (GNOME/KDE never start it); the paths below cover what detection
+/// succeeded, or on KDE Plasma (GNOME never starts it); the paths below cover what detection
 /// cannot see — a stale socket, or a compositor without the focus protocol.
 /// <see cref="FocusStreamRunner"/> keeps the stream alive across a
 /// compositor restart — a logged reconnect with a capped backoff; setup
@@ -76,7 +78,7 @@ public sealed class WaylandActiveWindowMonitor : IActiveWindowMonitor, IDisposab
             // their socket closes, so it logs the end and reconnects with a backoff;
             // setup failures and exhausted retries surface here as one exception.
             FocusStreamRunner runner = new(
-                static () => CompositorDetector.Create(),
+                static () => CreateSource(),
                 static message => Console.WriteLine($"[AppSwitch] {message}"));
 
             await runner.RunAsync(focus =>
@@ -112,6 +114,13 @@ public sealed class WaylandActiveWindowMonitor : IActiveWindowMonitor, IDisposab
             FallBackToXprop($"Wayland focus unavailable: {ex.Message}");
         }
     }
+
+    /// <summary>
+    /// The focus source for this session: KWin's on KDE Plasma, which has no focus IPC the
+    /// compositor library could use, otherwise the one the library detects.
+    /// </summary>
+    private static IFocusSource CreateSource() =>
+        KWinWindowActivator.IsKdeWayland() ? new KWinFocusSource() : CompositorDetector.Create();
 
     /// <summary>
     /// Hands monitoring to <see cref="LinuxActiveWindowMonitor"/> when the Wayland
