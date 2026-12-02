@@ -207,10 +207,10 @@ LoupixDeck can automatically switch pages when the foreground application change
 | --- | --- |
 | Windows | ✅ Supported |
 | Linux X11 / XWayland | ✅ Supported via `xprop` |
-| Linux Wayland (COSMIC, sway, niri, Hyprland) | ✅ Supported via native focus tracking |
+| Linux Wayland (COSMIC, sway, niri, Hyprland, KDE Plasma) | ✅ Supported via native focus tracking |
 | Linux Wayland (other compositors, without XWayland) | ❌ Not available |
 
-Native focus tracking reconnects after a compositor restart. GNOME, KDE, and sessions where native tracking cannot connect use the `xprop` fallback for XWayland windows. Linux Diagnostics reports which monitor is running.
+Native focus tracking reconnects after a compositor restart. On KDE Plasma it runs a small KWin script that reports the active window over D-Bus. GNOME and sessions where native tracking cannot connect use the `xprop` fallback for XWayland windows. Linux Diagnostics reports which monitor is running.
 
 Application buttons also have a **Single Instance** option: bring a running app to the front instead of starting it again. The picker fills in its **Process Name**, which you can adjust if needed. Window activation supports Windows, macOS, and Linux backends including KDE Plasma Wayland. See [Launch Application](docs/USER_MANUAL.md#launching-one-application-instance) for matching and fallback behavior; window activation and Profile Rules do not have identical compositor support.
 

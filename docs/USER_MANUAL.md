@@ -272,7 +272,7 @@ After assigning an app from the picker or Apps panel, edit its `Launch Applicati
 
 `Process Name` identifies the application to find. The picker fills it with the program behind a Steam/Epic link, a desktop entry's executable, or a Flatpak id. It also resolves launcher scripts and symlinks where possible. You can correct it if the guessed name does not match the running app. Leaving it empty asks LoupixDeck to derive the name when the button runs; launcher URIs may need an explicit name. If no name can be derived, the target is launched without a single-instance check.
 
-Window activation works on Windows and macOS. On Linux it uses compositor support on Hyprland, sway, niri, COSMIC, and KDE Plasma Wayland, or X11/XWayland. GNOME Wayland uses the **Activate Window By Title** GNOME Shell extension; Device Doctor can offer to install or enable it, or re-enable user extensions. The most recently used matching window is raised. When a running app is found but the session cannot focus its window, LoupixDeck leaves it running without launching another copy. If the process has no window, for example a tray-only app, the launcher can run again to ask that app to show itself. GNOME and KDE window activation here is separate from their Profile Rules focus-monitor support, which still falls back to `xprop`.
+Window activation works on Windows and macOS. On Linux it uses compositor support on Hyprland, sway, niri, COSMIC, and KDE Plasma Wayland, or X11/XWayland. GNOME Wayland uses the **Activate Window By Title** GNOME Shell extension; Device Doctor can offer to install or enable it, or re-enable user extensions. The most recently used matching window is raised. When a running app is found but the session cannot focus its window, LoupixDeck leaves it running without launching another copy. If the process has no window, for example a tray-only app, the launcher can run again to ask that app to show itself. GNOME window activation here is separate from its Profile Rules focus-monitor support, which still falls back to `xprop`.
 
 ## Profiles and Workspaces
 
@@ -1545,8 +1545,8 @@ Recording needs read access to `/dev/input/event*`. The installer attempts to ha
 ### Profile Rules do not work on Linux
 
 - Run `Settings > Diagnostics` and check the detected compositor and active focus monitor.
-- Native Wayland focus tracking supports COSMIC, sway, niri, and Hyprland, including native Wayland windows. Its connection reconnects after a compositor restart.
-- GNOME, KDE, and sessions where native tracking cannot connect fall back to `xprop`; only X11/XWayland windows can trigger rules through that backend. Install `xprop` when the diagnostics identify it as the active backend.
+- Native Wayland focus tracking supports COSMIC, sway, niri, Hyprland, and KDE Plasma, including native Wayland windows. On KDE Plasma it runs a small KWin script that reports the active window over D-Bus. Its connection reconnects after a compositor restart.
+- GNOME and sessions where native tracking cannot connect fall back to `xprop`; only X11/XWayland windows can trigger rules through that backend. Install `xprop` when the diagnostics identify it as the active backend.
 - If a focused app has no matched process name, use its reported Wayland `app_id` in the rule. Check the matching process/title and priority settings too.
 
 ### Wrong profile or workspace keeps opening
