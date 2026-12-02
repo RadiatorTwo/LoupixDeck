@@ -8,7 +8,7 @@ namespace LoupixDeck.Services.Diagnostics.Linux.Checks;
 
 /// <summary>
 /// Reports which focus compositor the session exposes - or that none of the supported
-/// ones (COSMIC, sway, niri, Hyprland) answers, which is why page switching by
+/// ones (COSMIC, sway, niri, Hyprland, or KWin on KDE Plasma) answers, which is why page switching by
 /// application falls back to xprop/XWayland. The detection result plus the running
 /// monitor kind in the evidence hand a bug report the two facts that decide the
 /// feature's behaviour, without asking the user for a desktop dump.
@@ -47,7 +47,13 @@ public sealed class CompositorCheck(IActiveWindowMonitor monitor) : ILinuxDiagno
         // The environment is fixed for the session, so live detection returns the same
         // answer the monitor registration made; the monitor kind sits beside it in the
         // evidence, so a disagreement between the two would show up in a report.
+        // KDE Plasma has no focus IPC either, but the monitor follows it through a KWin script.
         bool detected = CompositorDetector.TryDetect(out string compositor);
+        if (!detected && OperatingSystem.IsLinux() && KWinWindowActivator.IsKdeWayland())
+        {
+            detected = true;
+            compositor = "KWin";
+        }
 
         Dictionary<string, string> evidence = new(StringComparer.Ordinal)
         {
