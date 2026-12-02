@@ -785,6 +785,8 @@ Copy/paste carries the split and its artwork; clearing a wheel mode removes them
 
 Physical buttons are edited similarly to touch buttons, but without the touch-screen layer editor. Double-click a physical button in the main window, then assign one or more commands.
 
+On a new Loupedeck CT profile, Home opens that profile's Home workspace, Undo sends Ctrl+Z (Command+Z on macOS), Save sends Ctrl+S (Command+S on macOS), and Enter sends Enter. A profile that already has one of those keys keeps the saved command, including none. Keyboard, Fn, and A–E stay empty until you assign them.
+
 On Loupedeck Live, Loupedeck CT, and Razer Stream Controller, the settings-window title uses the round-button number printed on the hardware. This is a display label; saved assignments and internal button indices are unchanged.
 
 On devices with round LED buttons, their commands, states, and colours belong to the active profile. Switching profiles repaints that profile's LED row; switching workspaces within the same profile leaves it unchanged. Existing configurations are migrated by copying the former shared LED row into every existing profile. A newly created profile starts with dark LED buttons until you assign them.
