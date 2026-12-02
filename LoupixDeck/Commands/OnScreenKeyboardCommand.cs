@@ -8,9 +8,6 @@ namespace LoupixDeck.Commands;
     Description = "Show or hide the desktop's on-screen keyboard")]
 public class OnScreenKeyboardCommand : IExecutableCommand
 {
-    public Task Execute(string[] parameters)
-    {
-        DesktopKeyboard.Toggle();
-        return Task.CompletedTask;
-    }
+    // A KDE toggle can wait on several dbus-send calls, so it must not hold the device input thread.
+    public Task Execute(string[] parameters) => Task.Run(DesktopKeyboard.Toggle);
 }
