@@ -8,6 +8,10 @@ namespace LoupixDeck.Services;
 public interface IPageManager
 {
     int PreviousTouchPageIndex { get; set; }
+
+    /// <summary>The touch page shown before the current one, or null. Kept as the page itself, so it
+    /// survives reordering; it may belong to another workspace or be deleted, so check it is still listed.</summary>
+    TouchButtonPage PreviousTouchButtonPage { get; }
     int CurrentTouchPageIndex { get; set; }
     int CurrentRotaryPageIndex { get; set; }
     ObservableCollection<TouchButtonPage> TouchButtonPages { get; }
@@ -206,6 +210,8 @@ public class PageManager : IPageManager
 
     public int PreviousTouchPageIndex { get; set; } = -1;
 
+    public TouchButtonPage PreviousTouchButtonPage { get; private set; }
+
     public int CurrentTouchPageIndex
     {
         get => _config.CurrentTouchPageIndex;
@@ -378,6 +384,7 @@ public class PageManager : IPageManager
         // Leaving for another page closes the folders opened from the current one.
         ClearFolderPath();
 
+        PreviousTouchButtonPage = CurrentTouchButtonPage;
         PreviousTouchPageIndex = CurrentTouchPageIndex;
         CurrentTouchPageIndex = pageIndex;
 
