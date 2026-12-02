@@ -56,6 +56,10 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
                 SelectedStripIndicator = StripIndicatorOptions.FirstOrDefault(o => o.Style == ButtonData.StripIndicator)
                                          ?? StripIndicatorOptions[0];
                 break;
+            case nameof(RotaryButton.StripLook):
+                SelectedStripLook = StripLookOptions.FirstOrDefault(o => o.Look == ButtonData.StripLook)
+                                    ?? StripLookOptions[0];
+                break;
         }
 
         History?.NotifyChanged();
@@ -87,8 +91,12 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
             () => ButtonData.RotaryRightCommand, v => ButtonData.RotaryRightCommand = v, _parameterOptions);
         ButtonPressSlot = new CommandSequenceSlot(Loc.Tr("Slot_ButtonPress"), _commandBuilder, _commandRegistry, _commandLock, _dialogService,
             () => ButtonData.Command, v => ButtonData.Command = v, _parameterOptions);
+        // An empty tap sequence is stored as null so the dial keeps no StripTapCommand key.
+        StripTapSlot = new CommandSequenceSlot(Loc.Tr("Slot_StripTap"), _commandBuilder, _commandRegistry, _commandLock, _dialogService,
+            () => ButtonData.StripTapCommand ?? CommandBinding.Empty,
+            v => ButtonData.StripTapCommand = CommandBinding.IsNullOrEmpty(v) ? null : v, _parameterOptions);
 
-        Slots = [RotaryLeftSlot, RotaryRightSlot, ButtonPressSlot];
+        Slots = [RotaryLeftSlot, RotaryRightSlot, ButtonPressSlot, StripTapSlot];
 
         // Only the CT's centre wheel has a screen to split.
         SplitOptions = IsWheel ? WheelSplitOption.All() : [];
@@ -97,6 +105,8 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
 
         SelectedStripIndicator = StripIndicatorOptions.FirstOrDefault(o => o.Style == ButtonData.StripIndicator)
                                  ?? StripIndicatorOptions[0];
+        SelectedStripLook = StripLookOptions.FirstOrDefault(o => o.Look == ButtonData.StripLook)
+                            ?? StripLookOptions[0];
 
         OnPropertyChanged(nameof(IsWheel));
         OnPropertyChanged(nameof(ShowStripStyle));
@@ -109,6 +119,7 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
         OnPropertyChanged(nameof(RotaryLeftSlot));
         OnPropertyChanged(nameof(RotaryRightSlot));
         OnPropertyChanged(nameof(ButtonPressSlot));
+        OnPropertyChanged(nameof(StripTapSlot));
         OnPropertyChanged(nameof(Slots));
     }
 
@@ -131,8 +142,8 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
 
     /// <summary>
     /// True for every dial that has a side-strip segment: a side dial of a device with side strips,
-    /// never the CT's centre wheel. The strip style (icon, indicator, accent color) shows on a side
-    /// strip in Dial labels mode.
+    /// never the CT's centre wheel. The strip style (icon, indicator, accent color) and the strip
+    /// tap show on a side strip in Dial labels mode.
     /// </summary>
     public bool ShowStripStyle => HasSideStrips && !IsWheel;
 
@@ -148,6 +159,20 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
         if (ButtonData == null || value == null || ButtonData.StripIndicator == value.Style) return;
 
         ButtonData.StripIndicator = value.Style;
+    }
+
+    /// <summary>The segment looks offered for the strip, labelled in the UI language.</summary>
+    public IReadOnlyList<StripLookOption> StripLookOptions { get; } = StripLookOption.All();
+
+    /// <summary>The chosen segment look; writes through to the button.</summary>
+    [ObservableProperty]
+    public partial StripLookOption SelectedStripLook { get; set; }
+
+    partial void OnSelectedStripLookChanged(StripLookOption value)
+    {
+        if (ButtonData == null || value == null || ButtonData.StripLook == value.Look) return;
+
+        ButtonData.StripLook = value.Look;
     }
 
     /// <summary>True when the dial has a strip icon set.</summary>
@@ -272,7 +297,7 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
         }
 
         SegmentEditors = editors;
-        Slots = [RotaryLeftSlot, RotaryRightSlot, ButtonPressSlot, .. editors.Select(e => e.Slot)];
+        Slots = [RotaryLeftSlot, RotaryRightSlot, ButtonPressSlot, StripTapSlot, .. editors.Select(e => e.Slot)];
 
         // A strip that went away cannot stay the double-click target.
         if (ActiveSlot != null && !Slots.Contains(ActiveSlot))
@@ -307,6 +332,9 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
     public CommandSequenceSlot RotaryLeftSlot { get; private set; }
     public CommandSequenceSlot RotaryRightSlot { get; private set; }
     public CommandSequenceSlot ButtonPressSlot { get; private set; }
+
+    /// <summary>The sequence run by a tap on this dial's side-strip segment (side dials only).</summary>
+    public CommandSequenceSlot StripTapSlot { get; private set; }
 
     public IReadOnlyList<CommandSequenceSlot> Slots { get; private set; } = [];
 
@@ -455,5 +483,18 @@ public sealed record StripIndicatorOption(StripIndicatorStyle Style, string Labe
     [
         new(StripIndicatorStyle.Bar, Loc.Tr("RotaryButton_StripIndicatorBar")),
         new(StripIndicatorStyle.Arc, Loc.Tr("RotaryButton_StripIndicatorArc"))
+    ];
+}
+
+/// <summary>One entry of the strip segment look choice in the rotary editor.</summary>
+public sealed record StripLookOption(StripSegmentLook Look, string Label)
+{
+    public override string ToString() => Label;
+
+    /// <summary>Every segment look, labelled in the UI language.</summary>
+    public static IReadOnlyList<StripLookOption> All() =>
+    [
+        new(StripSegmentLook.Dial, Loc.Tr("RotaryButton_StripLookDial")),
+        new(StripSegmentLook.TapCommand, Loc.Tr("RotaryButton_StripLookTap"))
     ];
 }

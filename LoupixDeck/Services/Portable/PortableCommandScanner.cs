@@ -28,6 +28,7 @@ public static class PortableCommandScanner
     /// <c>Command</c> — <c>LoupedeckButton</c> / <c>ButtonState</c> / <c>WheelSegment</c> /
     /// <c>PluginLayer</c>;
     /// <c>RotaryLeftCommand</c>/<c>RotaryRightCommand</c> — dial rotation on <c>RotaryButton</c>;
+    /// <c>StripTapCommand</c> — a tap on the dial's side-strip segment;
     /// <c>PreCommands</c>/<c>PostCommands</c> — <c>CommandWrap</c>;
     /// <c>StripSegmentCommands</c> — free-draw side strips;
     /// <c>TextCommand</c> — the dynamic-text command of a <c>TextLayer</c>;
@@ -38,6 +39,7 @@ public static class PortableCommandScanner
         "Command",
         "RotaryLeftCommand",
         "RotaryRightCommand",
+        "StripTapCommand",
         "PreCommands",
         "PostCommands",
         "StripSegmentCommands",

@@ -851,6 +851,7 @@ public partial class LoupedeckLiveSController(
 
         // Stop plugin strips so their timers don't keep churning against a dead device.
         try { DetachAllSideStripProviders(); } catch { /* best effort */ }
+        try { StopTapLookPoll(); } catch { /* best effort */ }
 
         // Stop the screensaver (and its idle timer) before halting the animation loop.
         try
@@ -1262,6 +1263,7 @@ public partial class LoupedeckLiveSController(
 
         InitButtonEvents();
         InitDialLabels();
+        StartTapLookPoll();
 
         // Save the initial configuration.
         SaveConfig();
@@ -1579,6 +1581,12 @@ public partial class LoupedeckLiveSController(
         var idx = SideIndex(side);
         if (page.StripMode != StripMode.FreeDraw || ReadsDial(page.StripCanvas))
             _frameAdjustmentValues[idx] = SnapshotAdjustmentValues(page, side);
+
+        // A tap look shown for the first time (page change, startup) is drawn here, outside the
+        // gate like the values above; afterwards the poll keeps it current.
+        if (useSessions && !WorkspaceApplying && ReferenceEquals(page, pageManager.GetCurrentRotaryPage(side)) &&
+            TapLookFramesMissing(page, side))
+            UpdateTapLookFrames(side);
         try
         {
             // A swipe draws the current and neighbour strips into every one of its frames.
@@ -1641,9 +1649,9 @@ public partial class LoupedeckLiveSController(
             _ => useSessions
                 ? BitmapHelper.RenderRotaryStrip(page, config, StripWidth, StripHeight, side,
                     (i, rc) => (_segmentSession[SideIndex(side)] as ISegmentStripSession)?.RenderSegment(i, rc) ?? false,
-                    valueFor, drawBackground)
+                    valueFor, drawBackground, TapImageFor(page, side))
                 : BitmapHelper.RenderRotaryStrip(page, config, StripWidth, StripHeight, side,
-                    valueFor: valueFor, drawBackground: drawBackground)
+                    valueFor: valueFor, drawBackground: drawBackground, tapImageFor: TapImageFor(page, side))
         };
     }
 
@@ -1805,6 +1813,9 @@ public partial class LoupedeckLiveSController(
     public async Task RefreshDialsForCommand(string commandName)
     {
         if (string.IsNullOrWhiteSpace(commandName)) return;
+
+        // A segment showing the command's key image redraws like the command's touch keys.
+        RefreshTapLooksForCommand(commandName);
 
         // The CT's centre wheel draws the value of its own adjustment command, so a value the
         // plugin reports from outside (another remote, the application itself) has to repaint it
@@ -2604,11 +2615,12 @@ public partial class LoupedeckLiveSController(
                 continue;
             }
 
-            // Side strips are label + swipe areas, not command buttons. A tap does nothing
-            // in free-draw mode; in plugin-override mode it goes to the owning provider; in
-            // segmented mode it goes to the per-segment session (e.g. tap an audio segment to
-            // toggle mute — a non-audio segment's session call is a no-op). Either way it must
-            // not arm the sliding-prevention slot, which guards the centre grid.
+            // Side strips are label + swipe areas, not command buttons. A tap runs the zone's
+            // command in free-draw mode; in plugin-override mode it goes to the owning provider;
+            // in segmented mode it runs the dial's strip tap command when it has one, otherwise
+            // it goes to the per-segment session (e.g. tap an audio segment to toggle mute — a
+            // non-audio segment's session call is a no-op). Either way it must not arm the
+            // sliding-prevention slot, which guards the centre grid.
             if (IsSideStripSlot(slot))
             {
                 // The finger-follow tracks the live finger only (the stale-touch check above),

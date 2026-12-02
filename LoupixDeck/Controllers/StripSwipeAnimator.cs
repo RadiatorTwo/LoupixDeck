@@ -358,7 +358,8 @@ public partial class LoupedeckLiveSController
             var endDy = Math.Clamp(changedTouch.Y - st.StartY, -StripHeight, StripHeight);
 
             // A barely-moved release is a tap, not a swipe: route it like the legacy
-            // tap path (segment sessions consume it; free-draw is a no-op).
+            // tap path (a free-draw zone command, a dial's strip tap command, or the
+            // segment session).
             if (!st.Moved && Math.Abs(endDy) < StripTapMaxMove)
             {
                 RouteStripTap(side, idx, changedTouch);
@@ -691,7 +692,8 @@ public partial class LoupedeckLiveSController
     }
 
     /// <summary>Routes a tap on a non-animated strip to its owning session: the plugin-override
-    /// provider when active, otherwise the per-segment session (segmented mode). Mirrors the
+    /// provider when active, otherwise a free-draw zone command, the tapped dial's strip tap
+    /// command, or the per-segment session (segmented mode). Mirrors the
     /// hit-test math of the legacy immediate-tap path in <c>OnTouchButtonPress</c>.</summary>
     private void RouteNonAnimatedStripTap(RotarySide side, int idx, TouchInfo touch)
     {
@@ -713,6 +715,10 @@ public partial class LoupedeckLiveSController
         {
             // Free-draw tap consumed by a per-segment command.
         }
+        else if (RouteDialStripTap(side, tapY))
+        {
+            // Segmented tap consumed by the dial's own strip tap command.
+        }
         else if (_segmentSession[idx] is { } segmentSession)
         {
             try { segmentSession.OnStripTapped(tapX, tapY); }
@@ -721,12 +727,14 @@ public partial class LoupedeckLiveSController
     }
 
     /// <summary>Routes a strip tap to its owning consumer: a free-draw per-segment command
-    /// when the page is in <see cref="StripMode.FreeDraw"/>, otherwise the segment session
-    /// (segmented mode). Mirrors the legacy tap routing in <c>OnTouchButtonPress</c>.</summary>
+    /// when the page is in <see cref="StripMode.FreeDraw"/>, otherwise the tapped dial's strip
+    /// tap command, or the segment session when it has none (segmented mode). Mirrors the
+    /// legacy tap routing in <c>OnTouchButtonPress</c>.</summary>
     private void RouteStripTap(RotarySide side, int idx, TouchInfo touch)
     {
         var tapY = Math.Clamp(touch.Y, 0, StripHeight);
         if (RouteFreeDrawSegmentTap(side, tapY)) return;
+        if (RouteDialStripTap(side, tapY)) return;
 
         if (_segmentSession[idx] is not { } segmentSession) return;
         var localX = side == RotarySide.Right ? touch.X - 420 : touch.X;
@@ -744,25 +752,55 @@ public partial class LoupedeckLiveSController
         var page = pageManager.GetCurrentRotaryPage(side);
         if (page is not { StripMode: StripMode.FreeDraw }) return false;
 
-        var segment = Math.Clamp(tapY * RotaryButtonPage.StripSegmentCount / StripHeight,
-            0, RotaryButtonPage.StripSegmentCount - 1);
-
+        int segment = StripSegmentAt(tapY);
         var command = page.GetStripSegmentCommand(segment);
         if (!CommandBinding.IsNullOrEmpty(command))
-        {
-            // The strip has no per-button vibration setting, so a tap zone that runs a command
-            // plays the global pattern (Settings -> Feedback), like a touch button without an
-            // override (#628).
-            if (config.HapticEnabled && config.HapticSteps.Count > 0)
-                deviceService.Device?.Vibrate(config.HapticSteps[0].Effect);
-
-            // Global knob index space (Left 0–2, Right 3–5) so command context / dynamic-text
-            // resolution matches a dial press for this segment's position.
-            var globalIndex = (side == RotarySide.Right ? RotaryButtonPage.StripSegmentCount : 0) + segment;
-            FireAndForget(command, ButtonTargets.RotaryEncoder, globalIndex);
-        }
+            FireStripSegmentCommand(side, segment, command);
 
         return true;
+    }
+
+    /// <summary>When the side's current page is in <see cref="StripMode.Segmented"/> and the
+    /// knob under the tapped segment has a <see cref="RotaryButton.StripTapCommand"/>, fires it.
+    /// Returns true only when a command ran, so a knob without one leaves the tap to the
+    /// segment session as before.</summary>
+    private bool RouteDialStripTap(RotarySide side, int tapY)
+    {
+        RotaryButtonPage page = pageManager.GetCurrentRotaryPage(side);
+        if (page is not { StripMode: StripMode.Segmented }) return false;
+
+        int segment = StripSegmentAt(tapY);
+        RotaryButton dial = page.RotaryButtons?.ElementAtOrDefault(segment);
+        CommandBinding command = dial?.StripTapCommand;
+        if (CommandBinding.IsNullOrEmpty(command)) return false;
+
+        // Like a dial press: while the device is off only a dial marked EnableWhenOff acts. The tap
+        // is still consumed, so it does not fall through to the segment session.
+        if (_isDeviceOff && !dial.EnableWhenOff) return true;
+
+        FireStripSegmentCommand(side, segment, command);
+        RefreshTapLookAfterTap(side, dial);
+        return true;
+    }
+
+    /// <summary>Maps a strip-local Y to its segment: three equal vertical zones, top = 0.</summary>
+    private int StripSegmentAt(int tapY) =>
+        Math.Clamp((tapY * RotaryButtonPage.StripSegmentCount) / StripHeight,
+            0, RotaryButtonPage.StripSegmentCount - 1);
+
+    /// <summary>Runs a strip segment's tap command with the global haptic pattern.</summary>
+    private void FireStripSegmentCommand(RotarySide side, int segment, CommandBinding command)
+    {
+        // The strip has no per-button vibration setting, so a tap zone that runs a command
+        // plays the global pattern (Settings -> Feedback), like a touch button without an
+        // override (#628).
+        if (config.HapticEnabled && config.HapticSteps.Count > 0)
+            deviceService.Device?.Vibrate(config.HapticSteps[0].Effect);
+
+        // Global knob index space (Left 0–2, Right 3–5) so command context / dynamic-text
+        // resolution matches a dial press for this segment's position.
+        int globalIndex = (side == RotarySide.Right ? RotaryButtonPage.StripSegmentCount : 0) + segment;
+        FireAndForget(command, ButtonTargets.RotaryEncoder, globalIndex);
     }
 
     private static double NowMs() => Stopwatch.GetTimestamp() * 1000.0 / Stopwatch.Frequency;
