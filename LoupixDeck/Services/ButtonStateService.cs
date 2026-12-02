@@ -34,6 +34,12 @@ public interface IButtonStateService
     event Action<string, string> ActiveStateRequested;
 
     /// <summary>
+    /// Raised by <see cref="RefreshStates"/> with its command, so a surface that is not a button (a
+    /// side-strip segment showing the command) can ask for its state again too.
+    /// </summary>
+    event Action<string> StatesRefreshRequested;
+
+    /// <summary>
     /// Asks <paramref name="commandName"/> (an <c>IButtonStateCommand</c>) which state each button
     /// bound to it should show, with that button's parameters, and shows it. Covers the touch pages
     /// of every workspace, not only the active one, so a workspace switched to later is right too.
@@ -92,8 +98,16 @@ public sealed class ButtonStateService(LoupedeckConfig config, ICommandRegistry 
         return changed;
     }
 
+    public event Action<string> StatesRefreshRequested;
+
     public void RefreshStates(string commandName)
     {
+        if (!string.IsNullOrWhiteSpace(commandName))
+        {
+            try { StatesRefreshRequested?.Invoke(commandName); }
+            catch (Exception ex) { Console.WriteLine($"StatesRefreshRequested handler failed: {ex.Message}"); }
+        }
+
         RegisteredCommand command = string.IsNullOrWhiteSpace(commandName) ? null : commandRegistry?.Get(commandName);
         if (command?.GetButtonState == null) return;
 

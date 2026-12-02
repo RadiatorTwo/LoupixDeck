@@ -39,6 +39,9 @@ public partial class LoupedeckLiveSController
     private readonly Lock[] _tapLookLocks = [new(), new()];
     private readonly long[] _tapLookDrawnTick = new long[2];
 
+    /// <summary>Set when a refresh found the side busy, so the running one does another pass.</summary>
+    private readonly bool[] _tapLookRerun = new bool[2];
+
     /// <summary>
     /// States plugins pushed for a command since the last refresh, per side, keyed by command name.
     /// Only <see cref="UpdateTapLookFrames"/> applies them to frames, under its side lock, so a push
@@ -118,21 +121,56 @@ public partial class LoupedeckLiveSController
     /// any segment's image changed (pixels, or a look added or removed). Runs outside the strip
     /// render; the plugin draws into its own recording, under the Skia gate like a touch key.
     /// Never waits: when another refresh of the same side is running it returns false at once, so
-    /// a slow plugin cannot pile up waiting threads (the next poll picks up anything missed).
+    /// a slow plugin cannot pile up waiting threads (see <see cref="RefreshTapLookSide"/>).
     /// </summary>
     private bool UpdateTapLookFrames(RotarySide side)
     {
         int idx = SideIndex(side);
         if (_tapLookStopped || !_tapLookLocks[idx].TryEnter()) return false;
 
+        bool changed;
         try
         {
-            if (_tapLookStopped) return false;
-            return UpdateTapLookFramesLocked(side, idx);
+            changed = !_tapLookStopped && UpdateTapLookFramesLocked(side, idx);
         }
         finally
         {
             _tapLookLocks[idx].Exit();
+        }
+
+        // A request that found the side busy meanwhile (see RefreshTapLookSide) gets its own pass.
+        if (Volatile.Read(ref _tapLookRerun[idx]))
+            _ = Task.Run(() => RefreshTapLookSide(side, idx));
+
+        return changed;
+    }
+
+    /// <summary>
+    /// Refreshes a side's tap looks and pushes the strip after each pass that changed an image. A
+    /// request that finds the side busy is not dropped: it marks the side before trying, and the
+    /// refresh holding the side sees the mark once it lets go and runs another pass. So a busy side
+    /// never leaves a request to the poll, and a stream of requests still redraws after each pass.
+    /// </summary>
+    private void RefreshTapLookSide(RotarySide side, int idx)
+    {
+        Volatile.Write(ref _tapLookRerun[idx], true);
+        while (Volatile.Read(ref _tapLookRerun[idx]) && TapLookRefreshAllowed(idx))
+        {
+            if (!_tapLookLocks[idx].TryEnter()) return;
+
+            bool changed;
+            try
+            {
+                Volatile.Write(ref _tapLookRerun[idx], false);
+                changed = !_tapLookStopped && UpdateTapLookFramesLocked(side, idx);
+            }
+            finally
+            {
+                _tapLookLocks[idx].Exit();
+            }
+
+            if (changed && TapLookRefreshAllowed(idx))
+                _ = RedrawStripCoalesced(side, idx);
         }
     }
 
@@ -304,7 +342,10 @@ public partial class LoupedeckLiveSController
 
         _tapLookStates = serviceProvider.GetService<IButtonStateService>();
         if (_tapLookStates != null)
+        {
             _tapLookStates.ActiveStateRequested += OnTapLookStateRequested;
+            _tapLookStates.StatesRefreshRequested += RefreshTapLooksForCommand;
+        }
 
         _tapLookTimer = new Timer(_ => OnTapLookTick(), null, TapLookTickMs, TapLookTickMs);
     }
@@ -318,7 +359,11 @@ public partial class LoupedeckLiveSController
         _tapLookTimer = null;
 
         if (_tapLookStates != null)
+        {
             _tapLookStates.ActiveStateRequested -= OnTapLookStateRequested;
+            _tapLookStates.StatesRefreshRequested -= RefreshTapLooksForCommand;
+        }
+
         _tapLookStates = null;
 
         for (int idx = 0; idx < _tapLookFrames.Length; idx++)
@@ -360,20 +405,20 @@ public partial class LoupedeckLiveSController
                     // The page shows no tap look any more: free the frames of the one before.
                     bool stale;
                     lock (_tapLookFrames[idx]) stale = _tapLookFrames[idx].Count > 0;
-                    if (stale && TapLookRefreshAllowed(idx) && UpdateTapLookFrames(side))
-                        _ = RedrawStripCoalesced(side, idx);
+                    if (stale) RefreshTapLookSide(side, idx);
                     continue;
                 }
 
                 if (!TapLookRefreshAllowed(idx)) continue;
 
+                // A request made while the side was blocked (a swipe, an open folder) runs now.
                 long now = Environment.TickCount64;
-                if ((now - Interlocked.Read(ref _tapLookDrawnTick[idx])) < (long)interval.Value.TotalMilliseconds)
+                if ((now - Interlocked.Read(ref _tapLookDrawnTick[idx])) < (long)interval.Value.TotalMilliseconds &&
+                    !Volatile.Read(ref _tapLookRerun[idx]))
                     continue;
 
                 Interlocked.Exchange(ref _tapLookDrawnTick[idx], now);
-                if (UpdateTapLookFrames(side))
-                    _ = RedrawStripCoalesced(side, idx);
+                RefreshTapLookSide(side, idx);
             }
         }
         catch (Exception ex)
@@ -396,6 +441,24 @@ public partial class LoupedeckLiveSController
         lock (_tapLookPushedStates)
             _tapLookPushedStates[commandName] = stateNameOrId;
 
+        RefreshTapLooksForCommand(commandName, stateNameOrId);
+    }
+
+    /// <summary>
+    /// A plugin asked the touch keys bound to a command to redraw (<c>RequestButtonRefresh</c>) or to
+    /// ask for their state again (<c>RefreshButtonStates</c>): a segment showing that command does
+    /// the same at once, rather than on its next poll.
+    /// </summary>
+    private void RefreshTapLooksForCommand(string commandName) => RefreshTapLooksForCommand(commandName, null);
+
+    /// <summary>
+    /// Redraws, off the caller's thread, the tap looks of each side whose segments show
+    /// <paramref name="commandName"/>, applying <paramref name="pushedState"/> first when given.
+    /// </summary>
+    private void RefreshTapLooksForCommand(string commandName, string pushedState)
+    {
+        if (string.IsNullOrWhiteSpace(commandName) || _tapLookStopped) return;
+
         foreach (RotarySide side in new[] { RotarySide.Left, RotarySide.Right })
         {
             int idx = SideIndex(side);
@@ -408,14 +471,13 @@ public partial class LoupedeckLiveSController
 
             if (!affected) continue;
 
-            lock (_tapLookPendingStates[idx])
-                _tapLookPendingStates[idx][commandName] = stateNameOrId;
-
-            _ = Task.Run(() =>
+            if (pushedState != null)
             {
-                if (TapLookRefreshAllowed(idx) && UpdateTapLookFrames(side))
-                    _ = RedrawStripCoalesced(side, idx);
-            });
+                lock (_tapLookPendingStates[idx])
+                    _tapLookPendingStates[idx][commandName] = pushedState;
+            }
+
+            _ = Task.Run(() => RefreshTapLookSide(side, idx));
         }
     }
 
@@ -433,8 +495,7 @@ public partial class LoupedeckLiveSController
             foreach (int delay in new[] { 600, 1500 })
             {
                 await Task.Delay(delay);
-                if (TapLookRefreshAllowed(idx) && UpdateTapLookFrames(side))
-                    await RedrawStripCoalesced(side, idx);
+                RefreshTapLookSide(side, idx);
             }
         });
     }

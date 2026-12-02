@@ -1814,6 +1814,9 @@ public partial class LoupedeckLiveSController(
     {
         if (string.IsNullOrWhiteSpace(commandName)) return;
 
+        // A segment showing the command's key image redraws like the command's touch keys.
+        RefreshTapLooksForCommand(commandName);
+
         // The CT's centre wheel draws the value of its own adjustment command, so a value the
         // plugin reports from outside (another remote, the application itself) has to repaint it
         // too; otherwise the wheel stays stale until the next turn or page change.
