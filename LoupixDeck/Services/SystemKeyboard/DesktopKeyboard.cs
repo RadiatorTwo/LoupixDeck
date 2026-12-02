@@ -91,7 +91,7 @@ public static class DesktopKeyboard
 
             case DesktopKeyboardKind.WindowsOsk:
                 if (request.Show)
-                    return Start(Path.Combine(Environment.SystemDirectory, "osk.exe"));
+                    return StartShell(Path.Combine(Environment.SystemDirectory, "osk.exe"));
                 StopProcess(request.Program);
                 return true;
 
@@ -190,6 +190,23 @@ public static class DesktopKeyboard
         }
 
         return Start(name);
+    }
+
+    // osk.exe carries uiAccess=true in its manifest, so CreateProcess refuses it from a
+    // non-elevated process (ERROR_ELEVATION_REQUIRED). ShellExecute handles that.
+    private static bool StartShell(string fileName)
+    {
+        try
+        {
+            using Process process = Process.Start(new ProcessStartInfo(fileName) { UseShellExecute = true });
+            return true;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception
+                                       or FileNotFoundException)
+        {
+            Console.WriteLine($"[DesktopKeyboard] Could not start {fileName}: {ex.Message}");
+            return false;
+        }
     }
 
     private static bool Start(string fileName, params string[] arguments)
