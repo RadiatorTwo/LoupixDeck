@@ -17,8 +17,9 @@ public static class CompositorDetector
             "sway" => new SwayFocusSource(),
             "niri" => new NiriFocusSource(),
             "hyprland" => new HyprlandFocusSource(),
+            "kde" => new KwinFocusSource(),
             _ => throw new NotSupportedException(
-                $"unsupported compositor '{name}' (supported: cosmic, sway, niri, hyprland)"),
+                $"unsupported compositor '{name}' (supported: cosmic, sway, niri, hyprland, kde)"),
         };
     }
 
@@ -48,14 +49,15 @@ public static class CompositorDetector
             return name;
 
         throw new NotSupportedException(
-            "could not detect the compositor (supported: cosmic, sway, niri, hyprland)");
+            "could not detect the compositor (supported: cosmic, sway, niri, hyprland, kde)");
     }
 
     /// <summary>
     /// Non-throwing <see cref="Detect"/>: <c>false</c> on desktops that expose no
-    /// focus IPC we support (GNOME, KDE, …), letting the caller fall back instead of erroring.
-    /// An unreadable runtime directory counts as "no compositor" — IPC could not
-    /// connect through it anyway.
+    /// focus IPC we support (GNOME, …), letting the caller fall back instead of erroring.
+    /// An unreadable runtime directory counts as "no compositor" for the socket-based
+    /// compositors — IPC could not connect through it anyway. KDE is decided from the
+    /// session environment before that directory is touched, because its focus call is D-Bus.
     /// </summary>
     public static bool TryDetect([NotNullWhen(true)] out string? name)
     {
@@ -75,6 +77,13 @@ public static class CompositorDetector
             if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SWAYSOCK")))
             {
                 name = "sway";
+                return true;
+            }
+
+            // Before the runtime-dir scan: KWin is reached over D-Bus, not a socket there.
+            if (IsKdeWayland())
+            {
+                name = "kde";
                 return true;
             }
 
@@ -104,5 +113,28 @@ public static class CompositorDetector
             name = null;
             return false;
         }
+    }
+
+    /// <summary>
+    /// Plasma on Wayland. <c>XDG_CURRENT_DESKTOP</c> is usually <c>KDE</c>; some sessions
+    /// only set <c>XDG_SESSION_DESKTOP=plasma</c> or <c>KDE_FULL_SESSION</c>. An X11 Plasma
+    /// session has no <c>WAYLAND_DISPLAY</c> and stays on the xprop monitor.
+    /// </summary>
+    private static bool IsKdeWayland()
+    {
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")))
+            return false;
+
+        string desktop = Environment.GetEnvironmentVariable("XDG_CURRENT_DESKTOP") ?? "";
+        if (desktop.Contains("KDE", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        string session = Environment.GetEnvironmentVariable("XDG_SESSION_DESKTOP") ?? "";
+        if (session.Contains("KDE", StringComparison.OrdinalIgnoreCase)
+            || session.Equals("plasma", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        string full = Environment.GetEnvironmentVariable("KDE_FULL_SESSION") ?? "";
+        return full.Equals("true", StringComparison.OrdinalIgnoreCase) || full == "1";
     }
 }
