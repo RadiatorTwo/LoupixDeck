@@ -29,6 +29,48 @@ public partial class RotaryButton(int index, CommandBinding rotaryLeftCommand, C
         }
     }
 
+    /// <summary>
+    /// Swaps the direction of a turn. Omitted from saved profiles while false, so a profile
+    /// written before this existed loads and saves unchanged.
+    /// </summary>
+    public bool InvertTurn
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
+
+    public bool ShouldSerializeInvertTurn() => InvertTurn;
+
+    /// <summary>Detents that must arrive before one step is dispatched. 1 keeps every click.</summary>
+    public int DetentsPerStep
+    {
+        get;
+        set => SetProperty(ref field, value < 1 ? 1 : value);
+    } = 1;
+
+    public bool ShouldSerializeDetentsPerStep() => DetentsPerStep != 1;
+
+    /// <summary>Steps dispatched for one detent once <see cref="DetentsPerStep"/> is satisfied.</summary>
+    public int StepsPerDetent
+    {
+        get;
+        set => SetProperty(ref field, value < 1 ? 1 : value);
+    } = 1;
+
+    public bool ShouldSerializeStepsPerDetent() => StepsPerDetent != 1;
+
+    /// <summary>
+    /// When true, a fast turn repeats the step, up to ten, and a working pace stays at one.
+    /// See <see cref="Utils.DialFeel"/>.
+    /// </summary>
+    public bool Accelerate
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
+
+    public bool ShouldSerializeAccelerate() => Accelerate;
+
     private CommandBinding _rotaryLeftCommand = rotaryLeftCommand;
     private CommandBinding _rotaryRightCommand = rotaryRightCommand;
     

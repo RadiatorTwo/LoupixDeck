@@ -66,6 +66,10 @@ public static class ButtonContentReset
         button.StripShowValue = true;
         button.StripLook = StripSegmentLook.Dial;
         button.StripTapCommand = null;
+        button.InvertTurn = false;
+        button.DetentsPerStep = 1;
+        button.StepsPerDetent = 1;
+        button.Accelerate = false;
         button.Refresh();
     }
 
