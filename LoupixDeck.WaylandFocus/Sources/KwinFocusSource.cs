@@ -1,4 +1,5 @@
-using LoupixDeck.WaylandFocus.Ipc;
+using System.Threading.Channels;
+using Tmds.DBus;
 
 namespace LoupixDeck.WaylandFocus.Sources;
 
@@ -17,7 +18,8 @@ namespace LoupixDeck.WaylandFocus.Sources;
 public sealed class KwinFocusSource : IFocusSource
 {
     internal const string BusName = "org.loupixdeck.Focus";
-    private const string ObjectPath = "/org/loupixdeck/Focus";
+    private const string CallbackPath = "/org/loupixdeck/Focus";
+    private const string KwinService = "org.kde.KWin";
     private const string PluginName = "loupixdeck-focus";
     private static readonly TimeSpan FirstReportTimeout = TimeSpan.FromSeconds(3);
 
@@ -65,31 +67,26 @@ public sealed class KwinFocusSource : IFocusSource
     public async IAsyncEnumerable<FocusInfo?> WatchAsync(
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        SessionBus bus = await SessionBus.ConnectAsync(cancellationToken);
+        using Connection connection = new(Address.Session);
+        await connection.ConnectAsync();
+        // The script calls back the moment it loads, so the object and the name exist first.
+        Channel<FocusInfo?> inbox = Channel.CreateUnbounded<FocusInfo?>();
+        await connection.RegisterObjectAsync(new FocusCallback(inbox.Writer));
+
+        // None is DoNotQueue only. The default would replace another LoupixDeck's claim.
+        bool ownName = false;
         try
         {
-            await bus.RequestNameAsync(BusName, cancellationToken);
-            await InstallScriptAsync(bus, cancellationToken);
+            await connection.RegisterServiceAsync(BusName, ServiceRegistrationOptions.None);
+            ownName = true;
+            await InstallScriptAsync(connection, cancellationToken);
 
             FocusInfo? previous = null;
             bool seen = false;
             while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                DBusMessage? message = await bus.ReadAsync(seen ? null : FirstReportTimeout, cancellationToken);
-                if (message is null)
-                    throw new InvalidOperationException("KWin did not report the focused window");
-
-                if (message.Type != DBusMessage.MethodCall || message.Member != "FocusChanged"
-                    || message.Path != ObjectPath)
-                {
-                    if (message.Type == DBusMessage.MethodCall)
-                        await bus.ReplyEmptyAsync(message, cancellationToken);
-                    continue;
-                }
-
-                FocusInfo? focus = ToFocus(message);
-                await bus.ReplyEmptyAsync(message, cancellationToken);
+                FocusInfo? focus = await ReadAsync(inbox.Reader, seen, cancellationToken);
 
                 if (!seen || !Same(previous, focus))
                 {
@@ -101,28 +98,14 @@ public sealed class KwinFocusSource : IFocusSource
         }
         finally
         {
-            using CancellationTokenSource unload = new(TimeSpan.FromSeconds(2));
-            try
-            {
-                await bus.CallAsync("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting",
-                    "unloadScript", "s", DBusWriter.Body(PluginName), unload.Token);
-            }
-            catch (Exception ex) when (ex is InvalidOperationException or IOException or OperationCanceledException)
-            {
-                // The script is gone when the bus name drops, even if the unload did not land.
-            }
-
-            await bus.DisposeAsync();
+            if (ownName)
+                await UnloadAsync(connection);
         }
     }
 
     /// <summary>Class, title and pid from the script, or null when nothing is focused.</summary>
-    internal static FocusInfo? ToFocus(DBusMessage message)
+    internal static FocusInfo? ToFocus(string cls, string title, string pidText)
     {
-        if (message.Signature is not null && message.Signature != "sss")
-            throw new InvalidOperationException($"KWin focus callback had signature '{message.Signature}'");
-
-        (string cls, string title, string pidText) = message.ReadThreeStrings();
         int? pid = int.TryParse(pidText, out int parsed) && parsed > 0 ? parsed : null;
         string? appId = cls.Length == 0 ? null : cls;
         string? caption = title.Length == 0 ? null : title;
@@ -132,7 +115,25 @@ public sealed class KwinFocusSource : IFocusSource
         return new FocusInfo(appId, caption, pid);
     }
 
-    private static async Task InstallScriptAsync(SessionBus bus, CancellationToken cancellationToken)
+    private static async Task<FocusInfo?> ReadAsync(ChannelReader<FocusInfo?> reader, bool seen,
+        CancellationToken cancellationToken)
+    {
+        if (seen)
+            return await reader.ReadAsync(cancellationToken);
+
+        using CancellationTokenSource first = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        first.CancelAfter(FirstReportTimeout);
+        try
+        {
+            return await reader.ReadAsync(first.Token);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new InvalidOperationException("KWin did not report the focused window");
+        }
+    }
+
+    private static async Task InstallScriptAsync(Connection connection, CancellationToken cancellationToken)
     {
         string? directory = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
         if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory))
@@ -141,31 +142,43 @@ public sealed class KwinFocusSource : IFocusSource
         string path = Path.Combine(directory, "loupixdeck-kwin-focus.js");
         await File.WriteAllTextAsync(path, Script, cancellationToken);
 
+        IKwinScripting scripting = connection.CreateProxy<IKwinScripting>(KwinService, "/Scripting");
         try
         {
-            await bus.CallAsync("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting",
-                "unloadScript", "s", DBusWriter.Body(PluginName), cancellationToken);
+            // Tmds.DBus 0.94 cannot cancel a call, so the token only bounds the wait.
+            await scripting.unloadScriptAsync(PluginName).WaitAsync(cancellationToken);
         }
-        catch (InvalidOperationException)
+        catch (Exception ex) when (ex is DBusException or InvalidOperationException)
         {
             // First run: nothing was loaded under this name.
         }
 
-        DBusMessage loaded = await bus.CallAsync("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting",
-            "loadScript", "ss", DBusWriter.Body(path, PluginName), cancellationToken);
-        int id = loaded.ReadInt32Body();
+        int id = await scripting.loadScriptAsync(path, PluginName).WaitAsync(cancellationToken);
         if (id < 0)
             throw new InvalidOperationException("KWin did not load the focus script");
 
         try
         {
-            await bus.CallAsync("org.kde.KWin", $"/Scripting/Script{id}", "org.kde.kwin.Script",
-                "run", "", [], cancellationToken);
+            IKwinScript script = connection.CreateProxy<IKwinScript>(KwinService, $"/Scripting/Script{id}");
+            await script.runAsync().WaitAsync(cancellationToken);
         }
-        catch (InvalidOperationException)
+        catch (Exception ex) when (ex is DBusException or InvalidOperationException)
         {
-            await bus.CallAsync("org.kde.KWin", $"/{id}", "org.kde.kwin.Script",
-                "run", "", [], cancellationToken);
+            IKwinScript script = connection.CreateProxy<IKwinScript>(KwinService, $"/{id}");
+            await script.runAsync().WaitAsync(cancellationToken);
+        }
+    }
+
+    private static async Task UnloadAsync(Connection connection)
+    {
+        try
+        {
+            IKwinScripting scripting = connection.CreateProxy<IKwinScripting>(KwinService, "/Scripting");
+            await scripting.unloadScriptAsync(PluginName).WaitAsync(TimeSpan.FromSeconds(2));
+        }
+        catch (Exception)
+        {
+            // The script is gone when the bus name drops, even if the unload did not land.
         }
     }
 
@@ -176,4 +189,47 @@ public sealed class KwinFocusSource : IFocusSource
 
         return left.AppId == right.AppId && left.Title == right.Title && left.Pid == right.Pid;
     }
+
+    private sealed class FocusCallback : ILoupixFocus
+    {
+        private readonly ChannelWriter<FocusInfo?> _writer;
+
+        public FocusCallback(ChannelWriter<FocusInfo?> writer) => _writer = writer;
+
+        public ObjectPath ObjectPath { get; } = CallbackPath;
+
+        public Task FocusChangedAsync(string cls, string title, string pid)
+        {
+            _writer.TryWrite(ToFocus(cls, title, pid));
+            return Task.CompletedTask;
+        }
+    }
+}
+
+/// <summary>The object the KWin script calls. Public because Tmds only exports a public interface.</summary>
+[DBusInterface(KwinFocusSource.BusName)]
+public interface ILoupixFocus : IDBusObject
+{
+    Task FocusChangedAsync(string cls, string title, string pid);
+}
+
+/// <summary>KWin's script loader. Public because Tmds emits its proxy in another assembly.</summary>
+[DBusInterface("org.kde.kwin.Scripting")]
+public interface IKwinScripting : IDBusObject
+{
+    // Tmds keeps this casing: the member is the C# name minus "Async".
+#pragma warning disable IDE1006
+    Task unloadScriptAsync(string pluginName);
+
+    Task<int> loadScriptAsync(string filePath, string pluginName);
+#pragma warning restore IDE1006
+}
+
+/// <summary>One loaded KWin script. Public because Tmds emits its proxy in another assembly.</summary>
+[DBusInterface("org.kde.kwin.Script")]
+public interface IKwinScript : IDBusObject
+{
+#pragma warning disable IDE1006
+    Task runAsync();
+#pragma warning restore IDE1006
 }
