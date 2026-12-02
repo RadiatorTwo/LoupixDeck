@@ -17,7 +17,7 @@ public class DesktopKeyboardTests
     [Fact]
     public void Linux_ARunningStandaloneKeyboardIsHidden()
     {
-        DesktopKeyboardRequest request = DesktopKeyboardPlanner.Toggle(Linux(program: "squeekboard", running: true, kde: true, active: true));
+        DesktopKeyboardRequest request = DesktopKeyboardPlanner.Toggle(Linux(program: "wvkbd-mobintl", running: true, kde: true, active: true));
 
         Assert.Equal(DesktopKeyboardKind.Program, request.Kind);
         Assert.False(request.Show);

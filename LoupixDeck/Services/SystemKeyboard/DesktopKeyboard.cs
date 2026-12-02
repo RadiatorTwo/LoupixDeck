@@ -36,7 +36,7 @@ public static class DesktopKeyboardPlanner
     public const string WindowsProgram = "osk";
     public const string MacProgram = "KeyboardViewer";
 
-    public static readonly string[] LinuxPrograms = ["squeekboard", "wvkbd-mobintl", "onboard", "florence"];
+    public static readonly string[] LinuxPrograms = ["wvkbd-mobintl", "onboard", "florence"];
 
     public static DesktopKeyboardRequest Toggle(DesktopKeyboardState state)
     {
@@ -110,7 +110,7 @@ public static class DesktopKeyboard
                     {
                         Console.WriteLine(
                             "[DesktopKeyboard] KDE's virtual keyboard has no backend, so the panel stays hidden. " +
-                            "Install squeekboard, wvkbd, onboard, or florence for a keyboard that appears on press.");
+                            "Install wvkbd, onboard, or florence for a keyboard that appears on press.");
                     }
                 }
                 return true;

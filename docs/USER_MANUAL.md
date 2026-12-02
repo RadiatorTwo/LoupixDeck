@@ -787,7 +787,7 @@ Copy/paste carries the split and its artwork; clearing a wheel mode removes them
 
 Physical buttons are edited similarly to touch buttons, but without the touch-screen layer editor. Double-click a physical button in the main window, then assign one or more commands.
 
-On a new Loupedeck CT profile the keyboard key runs `On-screen keyboard`. An existing profile keeps that key's current command, including none. The command shows or hides the desktop's own keyboard. On Linux it uses a standalone keyboard when one is installed (`squeekboard`, `wvkbd-mobintl`, `onboard`, or `florence`), because that appears as a window. Otherwise it toggles KDE Plasma's virtual keyboard, which shows when a text field is focused and only if Plasma has a keyboard backend. On Windows it toggles the On-Screen Keyboard. On macOS it toggles Keyboard Viewer. The same command can be assigned to any other control.
+On a new Loupedeck CT profile the keyboard key runs `On-screen keyboard`. An existing profile keeps that key's current command, including none. The command shows or hides the desktop's own keyboard. On Linux it uses a standalone keyboard when one is installed (`wvkbd-mobintl`, `onboard`, or `florence`), because that appears as a window. Otherwise it toggles KDE Plasma's virtual keyboard, which shows when a text field is focused and only if Plasma has a keyboard backend. On Windows it toggles the On-Screen Keyboard. On macOS it toggles Keyboard Viewer. The same command can be assigned to any other control.
 
 On Loupedeck Live, Loupedeck CT, and Razer Stream Controller, the settings-window title uses the round-button number printed on the hardware. This is a display label; saved assignments and internal button indices are unchanged.
 
