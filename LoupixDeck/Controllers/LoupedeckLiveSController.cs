@@ -4096,9 +4096,9 @@ public partial class LoupedeckLiveSController(
 
         // The Loupedeck CT has 8 round + 12 named square buttons (20 total, sized via
         // its own Buttons[] in LoupedeckCtDevice) — give the 8 round ones the same
-        // numeric-page-selector defaults as Razer/Live, and leave the 12 named ones
-        // blank since their physical labels (home/undo/save/...) don't map to an
-        // obvious default command.
+        // numeric-page-selector defaults as Razer/Live. The keyboard key toggles the
+        // desktop on-screen keyboard. The other named keys stay blank. A saved binding
+        // is kept either way.
         if (device is LoupedeckDevice.Device.LoupedeckCtDevice)
         {
             var ctDefaults = new (Constants.ButtonType Id, string Cmd)[]
@@ -4113,7 +4113,7 @@ public partial class LoupedeckLiveSController(
                 (Constants.ButtonType.BUTTON7, "System.NextPage"),
                 (Constants.ButtonType.CT_HOME, null),
                 (Constants.ButtonType.CT_UNDO, null),
-                (Constants.ButtonType.CT_KEYBOARD, null),
+                (Constants.ButtonType.CT_KEYBOARD, "System.OnScreenKeyboard"),
                 (Constants.ButtonType.CT_ENTER, null),
                 (Constants.ButtonType.CT_SAVE, null),
                 (Constants.ButtonType.CT_FN_L, null),
