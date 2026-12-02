@@ -691,6 +691,8 @@ The `Macros` group contains input commands that can run directly from any compat
 
 Use the record button beside the relevant parameter to capture a key combination, a sequence of combinations, or the modifier keys for `Keyboard + Mouse`. In sequence recording, press the chords one after another; `Undo Last` removes the most recent chord before you save. Key sequences insert a short gap between steps, and ordinary combinations are held briefly so applications can recognise them reliably. Mouse buttons X1 and X2 work with the normal Windows and Linux input backends and with the optional Windows Interception backend.
 
+While recording one combination, the dialog also lists shortcuts. Everyday chords such as Copy and Save are written with `CtrlOrCmd`, so the same profile works on Windows, Linux, and macOS. Below those, the dialog lists shortcuts already set on this computer: KDE Plasma reads its global shortcuts, Windows reads a hotkey stored in a Desktop or Start menu shortcut, and macOS reads the All Applications menu shortcuts. Choosing a row fills the combination; Save still confirms it.
+
 ## Rotary Controls
 
 Single-click a rotary control to select it. Double-click it to open its editor.
