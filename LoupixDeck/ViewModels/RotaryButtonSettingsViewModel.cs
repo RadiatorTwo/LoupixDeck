@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using LoupixDeck.LoupedeckDevice;
 using LoupixDeck.Models;
 using LoupixDeck.PluginSdk;
 using LoupixDeck.Services;
@@ -90,19 +91,62 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
         SetActiveSlot(active >= 0 && active < Slots.Count ? Slots[active] : RotaryLeftSlot);
     }
 
+    /// <summary>When true, the strips edit the fn bindings instead of the normal commands.</summary>
+    [ObservableProperty]
+    public partial bool EditingFn { get; set; }
+
+    partial void OnEditingFnChanged(bool value)
+    {
+        if (ButtonData == null || RotaryLeftSlot == null) return;
+        foreach (CommandSequenceSlot slot in Slots)
+            slot.Cleanup();
+        BuildSlots();
+    }
+
+    /// <summary>The fn layer is a Loupedeck CT feature.</summary>
+    public bool SupportsFn => _deviceInfo?.DeviceType == typeof(LoupedeckDevice.Device.LoupedeckCtDevice);
+
     /// <summary>Creates the command strips and the split picker from the button's current content.</summary>
     private void BuildSlots()
     {
-        RotaryLeftSlot = new CommandSequenceSlot(Loc.Tr("Gesture_RotateLeft"), _commandBuilder, _commandRegistry, _commandLock, _dialogService,
-            () => ButtonData.RotaryLeftCommand, v => ButtonData.RotaryLeftCommand = v, _parameterOptions);
-        RotaryRightSlot = new CommandSequenceSlot(Loc.Tr("Gesture_RotateRight"), _commandBuilder, _commandRegistry, _commandLock, _dialogService,
-            () => ButtonData.RotaryRightCommand, v => ButtonData.RotaryRightCommand = v, _parameterOptions);
-        ButtonPressSlot = new CommandSequenceSlot(Loc.Tr("Slot_ButtonPress"), _commandBuilder, _commandRegistry, _commandLock, _dialogService,
-            () => ButtonData.Command, v => ButtonData.Command = v, _parameterOptions);
+        string Title(string key) => EditingFn ? $"{Loc.Tr("Fn_Mark")} · {Loc.Tr(key)}" : Loc.Tr(key);
+        RotaryLeftSlot = new CommandSequenceSlot(Title("Gesture_RotateLeft"), _commandBuilder, _commandRegistry, _commandLock, _dialogService,
+            () => EditingFn ? ButtonData.FnRotaryLeftCommand ?? CommandBinding.Empty : ButtonData.RotaryLeftCommand,
+            v =>
+            {
+                if (EditingFn)
+                    ButtonData.FnRotaryLeftCommand = CommandBinding.IsNullOrEmpty(v) ? null : v;
+                else
+                    ButtonData.RotaryLeftCommand = v;
+            }, _parameterOptions);
+        RotaryRightSlot = new CommandSequenceSlot(Title("Gesture_RotateRight"), _commandBuilder, _commandRegistry, _commandLock, _dialogService,
+            () => EditingFn ? ButtonData.FnRotaryRightCommand ?? CommandBinding.Empty : ButtonData.RotaryRightCommand,
+            v =>
+            {
+                if (EditingFn)
+                    ButtonData.FnRotaryRightCommand = CommandBinding.IsNullOrEmpty(v) ? null : v;
+                else
+                    ButtonData.RotaryRightCommand = v;
+            }, _parameterOptions);
+        ButtonPressSlot = new CommandSequenceSlot(Title("Slot_ButtonPress"), _commandBuilder, _commandRegistry, _commandLock, _dialogService,
+            () => EditingFn ? ButtonData.FnCommand ?? CommandBinding.Empty : ButtonData.Command,
+            v =>
+            {
+                if (EditingFn)
+                    ButtonData.FnCommand = CommandBinding.IsNullOrEmpty(v) ? null : v;
+                else
+                    ButtonData.Command = v;
+            }, _parameterOptions);
         // An empty tap sequence is stored as null so the dial keeps no StripTapCommand key.
-        StripTapSlot = new CommandSequenceSlot(Loc.Tr("Slot_StripTap"), _commandBuilder, _commandRegistry, _commandLock, _dialogService,
-            () => ButtonData.StripTapCommand ?? CommandBinding.Empty,
-            v => ButtonData.StripTapCommand = CommandBinding.IsNullOrEmpty(v) ? null : v, _parameterOptions);
+        StripTapSlot = new CommandSequenceSlot(Title("Slot_StripTap"), _commandBuilder, _commandRegistry, _commandLock, _dialogService,
+            () => (EditingFn ? ButtonData.FnStripTapCommand : ButtonData.StripTapCommand) ?? CommandBinding.Empty,
+            v =>
+            {
+                if (EditingFn)
+                    ButtonData.FnStripTapCommand = CommandBinding.IsNullOrEmpty(v) ? null : v;
+                else
+                    ButtonData.StripTapCommand = CommandBinding.IsNullOrEmpty(v) ? null : v;
+            }, _parameterOptions);
 
         Slots = [RotaryLeftSlot, RotaryRightSlot, ButtonPressSlot, StripTapSlot];
 
@@ -341,11 +385,15 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
             {
                 var segment = segments[i];
                 var slot = new CommandSequenceSlot(
+                    (EditingFn ? Loc.Tr("Fn_Mark") + " · " : "") +
                     Loc.Tr(WheelSplitGeometry.SegmentNameKey(ButtonData.SplitMode, i)),
                     _commandBuilder, _commandRegistry, _commandLock, _dialogService,
-                    () => segment.Command, v =>
+                    () => EditingFn ? segment.FnCommand ?? CommandBinding.Empty : segment.Command, v =>
                     {
-                        segment.Command = v;
+                        if (EditingFn)
+                            segment.FnCommand = CommandBinding.IsNullOrEmpty(v) ? null : v;
+                        else
+                            segment.Command = v;
                         History?.NotifyChanged();
                     }, _parameterOptions);
                 editors.Add(new WheelSegmentEditor(slot, ButtonData.SplitMode, i));
@@ -374,6 +422,7 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
     private readonly IDialogService _dialogService;
     private readonly IAssetService _assets;
     private readonly Services.Commands.ICommandParameterOptions _parameterOptions;
+    private readonly Registry.DeviceRegistry.DeviceInfo _deviceInfo;
 
     public RotaryButton ButtonData { get; set; }
 
@@ -406,6 +455,7 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
         Services.Companion.ICommandLockService commandLock,
         AppPickerViewModel appList,
         IAssetService assets,
+        Registry.DeviceRegistry.DeviceInfo deviceInfo,
         Services.Commands.ICommandParameterOptions parameterOptions = null)
     {
         AppList = appList;
@@ -416,6 +466,7 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
         _commandLock = commandLock;
         _dialogService = dialogService;
         _parameterOptions = parameterOptions;
+        _deviceInfo = deviceInfo;
 
         SystemCommandMenus = new ObservableCollection<MenuEntry>();
         CommandPicker = new CommandPickerViewModel(SystemCommandMenus);

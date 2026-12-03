@@ -16,6 +16,14 @@ public sealed partial class WheelSegment : ObservableObject
     public partial CommandBinding Command { get; set; } = CommandBinding.Empty;
 
     /// <summary>
+    /// Tap sequence run instead of <see cref="Command"/> while fn is on. Null keeps the normal
+    /// tap. Omitted when null, so an unsplit wheel saved before this existed is unchanged.
+    /// </summary>
+    [ObservableProperty]
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public partial CommandBinding FnCommand { get; set; }
+
+    /// <summary>
     /// What this segment shows: a layer canvas the size of the whole wheel screen, clipped to the
     /// segment when drawn. The appearance editor creates it; until then (null) the segment is
     /// black. Persisted only when set.

@@ -203,9 +203,9 @@ public static class ServiceCollectionExtensions
         // Process + /proc); only the Windows type lives behind #if WINDOWS.
         // On Linux the session type sets the baseline: X11 sessions keep the xprop spy.
         // On Wayland the session must also run a compositor whose focus IPC we can talk
-        // to (COSMIC, sway, niri, Hyprland) — those get the native monitor, which sees
-        // native Wayland windows as well as the XWayland ones xprop sees. GNOME and KDE
-        // expose no focus IPC, so they keep the xprop monitor for their XWayland windows.
+        // to (COSMIC, sway, niri, Hyprland, KDE Plasma) — those get the native monitor,
+        // which sees native Wayland windows as well as the XWayland ones xprop sees.
+        // GNOME exposes no focus IPC, so it keeps the xprop monitor for its XWayland windows.
         // Session type and compositor are fixed for the process lifetime, so deciding
         // at registration is safe.
         if (OperatingSystem.IsLinux())

@@ -50,6 +50,16 @@ public partial class Profile : ObservableObject
     /// </summary>
     public int Priority { get; set; }
 
+    /// <summary>
+    /// When true, either empty fn key toggles the secondary layer until it is pressed again.
+    /// When false, the layer is on only while an fn key is held. Omitted when false, so a
+    /// profile saved before this existed is unchanged.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool FnLatch { get; set; }
+
+    public bool ShouldSerializeFnLatch() => FnLatch;
+
     /// <summary>The home workspace resolved from <see cref="HomeWorkspaceId"/>, or the first
     /// workspace when the id does not resolve. Null only when the profile has no workspaces.</summary>
     [JsonIgnore]

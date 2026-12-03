@@ -15,6 +15,7 @@
   <Project Path="LoupixDeck.WaylandFocus/LoupixDeck.WaylandFocus.csproj" />
   <Project Path="LoupixDeck.WaylandFocus.Tests/LoupixDeck.WaylandFocus.Tests.csproj" />
   <Project Path="LoupixDeck.CtLabeledKeys.Tests/LoupixDeck.CtLabeledKeys.Tests.csproj" />
+  <Project Path="LoupixDeck.FnLayer.Tests/LoupixDeck.FnLayer.Tests.csproj" />
   <Project Path="LoupixDeck.OnScreenKeyboard.Tests/LoupixDeck.OnScreenKeyboard.Tests.csproj" />
   <Project Path="LoupixDeck.DialFeel.Tests/LoupixDeck.DialFeel.Tests.csproj" />
   <Project Path="LoupixDeck/LoupixDeck.csproj" />

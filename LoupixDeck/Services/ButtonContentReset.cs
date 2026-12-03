@@ -21,6 +21,7 @@ public static class ButtonContentReset
         state.BackgroundEnabled = false;
         state.LedColor = Avalonia.Media.Colors.Black;
         state.Command = null;
+        state.FnCommand = null;
         state.VibrationEnabled = false;
         state.Transition.Kind = StateTransitionKind.Stay;
         state.Transition.TargetStateId = null;
@@ -39,6 +40,7 @@ public static class ButtonContentReset
         ButtonState state = button.States[0];
         state.LedColor = Avalonia.Media.Colors.Black;
         state.Command = null;
+        state.FnCommand = null;
         state.Transition.Kind = StateTransitionKind.Stay;
         state.Transition.TargetStateId = null;
 
@@ -51,8 +53,11 @@ public static class ButtonContentReset
     public static void ClearRotaryContent(RotaryButton button)
     {
         button.Command = null;
+        button.FnCommand = null;
         button.RotaryLeftCommand = string.Empty;
+        button.FnRotaryLeftCommand = null;
         button.RotaryRightCommand = string.Empty;
+        button.FnRotaryRightCommand = null;
         button.DisplayText = string.Empty;
         button.Canvas = null;
         button.SplitMode = WheelSplitMode.None;
@@ -66,6 +71,7 @@ public static class ButtonContentReset
         button.StripShowValue = true;
         button.StripLook = StripSegmentLook.Dial;
         button.StripTapCommand = null;
+        button.FnStripTapCommand = null;
         button.InvertTurn = false;
         button.DetentsPerStep = 1;
         button.StepsPerDetent = 1;

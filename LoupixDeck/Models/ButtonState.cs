@@ -35,6 +35,14 @@ public partial class ButtonState : ObservableObject
     [ObservableProperty]
     public partial CommandBinding Command { get; set; }
 
+    /// <summary>
+    /// Command sequence run instead of <see cref="Command"/> while the fn layer is on.
+    /// Null keeps the normal command. Omitted when null, so older buttons load unchanged.
+    /// </summary>
+    [ObservableProperty]
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public partial CommandBinding FnCommand { get; set; }
+
     /// <summary>LED color for LED-capable buttons (SimpleButton). Ignored by touch buttons.</summary>
     [ObservableProperty]
     public partial Color LedColor { get; set; } = Colors.Black;
