@@ -51,6 +51,20 @@ public static class DesktopShortcutCatalog
         ("ShortcutPreset_CloseTab", "CtrlOrCmd+W")
     ];
 
+    private static readonly object MachineGate = new();
+    private static Task<IReadOnlyList<DesktopShortcut>> _machine;
+
+    /// <summary>
+    /// <see cref="ReadMachine"/> off the UI thread, read once per session. Scanning the Start menu
+    /// or waiting on <c>defaults</c> would otherwise hold up the recorder every time it opens.
+    /// A shortcut set on this computer after the first read shows after a restart.
+    /// </summary>
+    public static Task<IReadOnlyList<DesktopShortcut>> ReadMachineAsync()
+    {
+        lock (MachineGate)
+            return _machine ??= Task.Run<IReadOnlyList<DesktopShortcut>>(ReadMachine);
+    }
+
     /// <summary>Shortcuts configured on this computer, or an empty list when none can be read.</summary>
     public static List<DesktopShortcut> ReadMachine()
     {

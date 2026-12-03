@@ -137,10 +137,12 @@ public sealed class KeyCaptureViewModel : DialogViewModelBase<KeyCaptureRequest,
         OnPropertyChanged(nameof(IsSequence));
         OnPropertyChanged(nameof(DialogTitle));
         OnPropertyChanged(nameof(Prompt));
-        Presets = BuildPresets();
-        OnPropertyChanged(nameof(Presets));
-        OnPropertyChanged(nameof(HasPresets));
+        SetPresets(CommonPresets());
         Refresh();
+
+        // Only a single combination shows the list, so only that reads this computer's shortcuts.
+        if (Mode == KeyCaptureMode.Combination)
+            _ = AddMachinePresetsAsync();
     }
 
     /// <summary>Fills the combination from a row in <see cref="Presets"/>. Save still confirms it.</summary>
@@ -157,7 +159,14 @@ public sealed class KeyCaptureViewModel : DialogViewModelBase<KeyCaptureRequest,
         Refresh();
     }
 
-    private static IReadOnlyList<DesktopShortcut> BuildPresets()
+    private void SetPresets(IReadOnlyList<DesktopShortcut> presets)
+    {
+        Presets = presets;
+        OnPropertyChanged(nameof(Presets));
+        OnPropertyChanged(nameof(HasPresets));
+    }
+
+    private static List<DesktopShortcut> CommonPresets()
     {
         List<DesktopShortcut> presets = new();
         HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
@@ -167,13 +176,36 @@ public sealed class KeyCaptureViewModel : DialogViewModelBase<KeyCaptureRequest,
                 presets.Add(new DesktopShortcut(Loc.Tr(labelKey), combo));
         }
 
-        foreach (DesktopShortcut shortcut in DesktopShortcutCatalog.ReadMachine())
-        {
-            if (shortcut != null && seen.Add(shortcut.Combo))
-                presets.Add(shortcut);
-        }
-
         return presets;
+    }
+
+    /// <summary>
+    /// Appends this computer's shortcuts below the everyday chords once they are read. The dialog
+    /// opens with the everyday chords at once. Initialize runs on the UI thread, so the
+    /// continuation does too.
+    /// </summary>
+    private async Task AddMachinePresetsAsync()
+    {
+        try
+        {
+            IReadOnlyList<DesktopShortcut> machine = await DesktopShortcutCatalog.ReadMachineAsync();
+            if (machine.Count == 0)
+                return;
+
+            List<DesktopShortcut> presets = new(Presets);
+            HashSet<string> seen = new(presets.Select(preset => preset.Combo), StringComparer.OrdinalIgnoreCase);
+            foreach (DesktopShortcut shortcut in machine)
+            {
+                if (shortcut != null && seen.Add(shortcut.Combo))
+                    presets.Add(shortcut);
+            }
+
+            SetPresets(presets);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[Shortcuts] Could not list desktop shortcuts: {ex.Message}");
+        }
     }
 
     /// <summary>
