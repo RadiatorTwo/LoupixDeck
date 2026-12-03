@@ -983,7 +983,7 @@
   "Settings_FPSLimit": "Límite de FPS",
   "Settings_FallbackProfile": "Perfil de reserva",
   "Settings_Feedback": "Respuesta",
-  "Settings_FfmpegWasNotFoundOn": "No se encontró ffmpeg en el PATH. Instala ffmpeg para usar un salvapantallas de vídeo.",
+  "Settings_FfmpegWasNotFoundOn": "No se encontró ffmpeg en el PATH. Instala el paquete ffmpeg para obtener fotogramas de un clip de salvapantallas o de fondo. No hace falta un plugin para un clip que ya tengas.",
   "Settings_FillsTheWholeDisplayAfter": "Llena toda la pantalla cuando el dispositivo está inactivo — un vídeo/GIF o una animación de un plugin. Se detiene con cualquier entrada.",
   "Settings_Firmware": "Firmware",
   "Settings_FirstKeyCentreX": "Centro de la primera tecla X",

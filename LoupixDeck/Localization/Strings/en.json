@@ -983,7 +983,7 @@
   "Settings_FPSLimit": "FPS limit",
   "Settings_FallbackProfile": "Fallback profile",
   "Settings_Feedback": "Feedback",
-  "Settings_FfmpegWasNotFoundOn": "ffmpeg was not found on PATH. Install ffmpeg to use a video screensaver.",
+  "Settings_FfmpegWasNotFoundOn": "ffmpeg was not found on PATH. Install the ffmpeg package so LoupixDeck can take frames from a video screensaver or wallpaper clip. A plugin is not required for a clip you already have.",
   "Settings_FillsTheWholeDisplayAfter": "Fills the whole display after the device is idle — either a video/GIF or a plugin-provided animation. Stops on any input.",
   "Settings_Firmware": "Firmware",
   "Settings_FirstKeyCentreX": "First key centre X",

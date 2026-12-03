@@ -967,9 +967,9 @@ Options include:
 - FPS limit.
 - Loop continuously (Video source).
 
-A **video** screensaver needs `ffmpeg` on your system `PATH`. If LoupixDeck cannot find it, the settings page shows a warning.
+A **video** screensaver plays a clip you already have. LoupixDeck uses the `ffmpeg` package to take frames from that clip, and from a video wallpaper. Install `ffmpeg` and leave the `ffmpeg` command on your system `PATH`. If it is missing, the settings page shows a warning and the video does not play. A plugin is not required for your own clip.
 
-A **plugin** screensaver does not need `ffmpeg` — the plugin renders the frames itself. Notes:
+A **plugin** screensaver does not need `ffmpeg`. The plugin draws the frames itself. Choose it only when an installed plugin provides an animation. Notes:
 
 - The FPS limit only applies when the plugin does not declare a frame rate of its own.
 - If the selected plugin is disabled or uninstalled, no screensaver plays and the normal page stays on screen. Selecting an available plugin again restores it.
@@ -1409,7 +1409,7 @@ Custom folders are created and arranged from the right-side **Folders** panel in
 - Choose `Video` or `Plugin` as the source.
 - Select a video/GIF or an installed plugin provider.
 - Set idle timeout and FPS limit; looping applies to video sources.
-- Install `ffmpeg` only when using a video source.
+- Install the `ffmpeg` package only for a video source. It takes frames from the clip. A plugin is not required for a clip you already have.
 
 ### Plugin Store
 
@@ -1529,7 +1529,7 @@ Recording needs read access to `/dev/input/event*`. The installer attempts to ha
 ### Screensaver does not play
 
 - Check the selected **Source** in `Settings > Screensaver`.
-- For a video source: install `ffmpeg` and make sure it is on `PATH`.
+- For a video source: install the `ffmpeg` package and make sure `ffmpeg` is on `PATH`. It takes frames from the clip. A plugin is not required for a clip you already have.
 - Try a lower FPS limit.
 - Test with a simple local video file.
 - For a plugin source: open the Plugins window, make sure the plugin is still installed and enabled for the current device, and check that it is selected in the screensaver picker.
