@@ -13,7 +13,7 @@ public class CtLabeledButtonDefaultsTests
         Assert.Equal("System.KeyCombination(CtrlOrCmd+s)", CtLabeledButtonDefaults.For(Constants.ButtonType.CT_SAVE));
         Assert.Equal("System.KeyCombination(Enter)", CtLabeledButtonDefaults.For(Constants.ButtonType.CT_ENTER));
 
-        Assert.Null(CtLabeledButtonDefaults.For(Constants.ButtonType.CT_KEYBOARD));
+        Assert.Equal("System.OnScreenKeyboard", CtLabeledButtonDefaults.For(Constants.ButtonType.CT_KEYBOARD));
         Assert.Null(CtLabeledButtonDefaults.For(Constants.ButtonType.CT_FN_L));
         Assert.Null(CtLabeledButtonDefaults.For(Constants.ButtonType.CT_FN_R));
         Assert.Null(CtLabeledButtonDefaults.For(Constants.ButtonType.CT_A));

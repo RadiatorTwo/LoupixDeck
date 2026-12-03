@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel;
+using System.Diagnostics;
 using System.IO.Hashing;
 using System.Threading;
 using LoupixDeck.Localization;
@@ -2801,6 +2802,10 @@ public partial class LoupedeckLiveSController(
         }
     }
 
+    // One per physical dial. A page change keeps a half-finished slow step; DialFeel drops it
+    // when the gap says the turn is over, or the direction changes.
+    private readonly Dictionary<int, DialFeelState> _dialFeel = new();
+
     private void OnRotate(object sender, RotateEventArgs e)
     {
         using var _routerScope = router.Enter(serviceProvider);
@@ -2854,7 +2859,14 @@ public partial class LoupedeckLiveSController(
         if (resolved == null) return;
         var (page, btn) = resolved.Value;
         if (_isDeviceOff && !btn.EnableWhenOff) return;
-        var leftTurn = e.Delta < 0;
+
+        if (!_dialFeel.TryGetValue(idx, out DialFeelState feelState))
+            _dialFeel[idx] = feelState = new DialFeelState();
+        int ticks = DialFeel.Apply(e.Delta, btn.InvertTurn, btn.DetentsPerStep, btn.StepsPerDetent,
+            btn.Accelerate, feelState, Stopwatch.GetTimestamp(), Stopwatch.Frequency);
+        if (ticks == 0) return;
+
+        var leftTurn = ticks < 0;
         var command = leftTurn ? btn.RotaryLeftCommand : btn.RotaryRightCommand;
 
         // An adjustment command covers both directions on its own (the tick delta carries
@@ -2870,7 +2882,7 @@ public partial class LoupedeckLiveSController(
 
         var wrap = leftTurn ? page?.KnobLeftWrap : page?.KnobRightWrap;
         var wrapped = wrap?.Apply(command) ?? command;
-        FireAndForget(wrapped, ButtonTargets.RotaryEncoder, idx, e.Delta);
+        FireAndForget(wrapped, ButtonTargets.RotaryEncoder, idx, ticks);
     }
 
     /// <summary>
@@ -4096,8 +4108,9 @@ public partial class LoupedeckLiveSController(
 
         // The Loupedeck CT has 8 round + 12 named square buttons (20 total, sized via
         // its own Buttons[] in LoupedeckCtDevice). The round ones match the Razer/Live
-        // page selectors. Home, Undo, Save and Enter follow their printed legend.
-        // Keyboard, Fn and A–E stay blank. A key already stored on the profile is kept.
+        // page selectors. Home, Undo, Save and Enter follow their printed legend. The
+        // keyboard key toggles the desktop on-screen keyboard. Fn and A–E stay blank.
+        // A key already stored on the profile is kept.
         if (device is LoupedeckDevice.Device.LoupedeckCtDevice)
         {
             var ctDefaults = new (Constants.ButtonType Id, string Cmd)[]

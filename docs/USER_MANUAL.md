@@ -702,11 +702,13 @@ Each rotary control can have separate command sequences for:
 - Button press.
 - Strip tap: on a device with side strips, a tap on the knob's segment of a side strip in `Dial labels` mode. Left empty, the tap keeps its previous behavior, such as muting an audio segment. Set the strip style row's `Look` to `Strip tap button` to make the segment look and update like that command's touch key, for example a plugin's like toggle; a command that draws no key image keeps the dial look.
 
+The **Turn** choice under the title sets how far one detent goes. **Original** is one step per click. **Slow 1/2** and **Slow 1/3** wait for two or three clicks in the same direction before one step; a pause or a change of direction starts that count again. **Fast 2x** and **Fast 3x** repeat the step on every click. **Accelerate** stays at one step at a normal pace and repeats it, up to ten, when the dial is spun quickly. **Invert direction** swaps left and right. A profile saved before this choice existed keeps one step per click, and saving it again leaves the new fields out while they stay at those defaults. The same choice applies to the CT centre wheel. A plugin that has taken over the dial, an open plugin folder, and the wheel's mode menu still follow the raw turn.
+
 ### Adjustment commands
 
 A plugin adjustment command controls the whole dial: turning changes its value and pressing runs the plugin's reset action, such as resetting a value or toggling mute. Assign it to one turn direction; an empty opposite direction and an empty press slot borrow that command. An explicitly assigned gesture keeps its own action. Ordinary commands keep their normal separate-gesture behavior.
 
-Fast turns pass the encoder's tick count as one adjustment rather than replaying a plain command for each detent. On a device with side strips, a command that reports a scale value shows a bar (or an arc, see below) and value text. A text-only value keeps a caption without a bar. Changes made in the external application also refresh the dial when the plugin reports them.
+Fast turns pass the scaled tick count as one adjustment rather than replaying a plain command for each detent. The Turn choice above is what scales that count. On a device with side strips, a command that reports a scale value shows a bar (or an arc, see below) and value text. A text-only value keeps a caption without a bar. Changes made in the external application also refresh the dial when the plugin reports them.
 
 Plugins may supply one-time migration rules for old per-gesture bindings. Matching dials across profiles and workspaces are rewritten to the new command, with a backup at `<config>.premigration.<timestamp>.bak` before saving. A failed migration leaves the file unchanged, and a completed rule is not rerun if you later rebuild a binding manually. Dials that do not match the rule are kept.
 
@@ -785,7 +787,7 @@ Copy/paste carries the split and its artwork; clearing a wheel mode removes them
 
 Physical buttons are edited similarly to touch buttons, but without the touch-screen layer editor. Double-click a physical button in the main window, then assign one or more commands.
 
-On a new Loupedeck CT profile, Home opens that profile's Home workspace, Undo sends Ctrl+Z (Command+Z on macOS), Save sends Ctrl+S (Command+S on macOS), and Enter sends Enter. A profile that already has one of those keys keeps the saved command, including none. Keyboard, Fn, and A–E stay empty until you assign them.
+On a new Loupedeck CT profile, Home opens that profile's Home workspace, Undo sends Ctrl+Z (Command+Z on macOS), Save sends Ctrl+S (Command+S on macOS), and Enter sends Enter. The keyboard key runs `On-screen keyboard`. Fn and A–E stay empty until you assign them. A profile that already has one of those keys keeps the saved command, including none. The on-screen keyboard command shows or hides the desktop's own keyboard. On Linux it uses a standalone keyboard when one is installed (`wvkbd-mobintl`, `onboard`, or `florence`), because that appears as a window. Otherwise it toggles KDE Plasma's virtual keyboard, which shows when a text field is focused and only if Plasma has a keyboard backend. On Windows it toggles the On-Screen Keyboard. On macOS it toggles Keyboard Viewer. The same command can be assigned to any other control.
 
 On Loupedeck Live, Loupedeck CT, and Razer Stream Controller, the settings-window title uses the round-button number printed on the hardware. This is a display label; saved assignments and internal button indices are unchanged.
 

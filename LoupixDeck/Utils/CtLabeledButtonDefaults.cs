@@ -17,6 +17,7 @@ public static class CtLabeledButtonDefaults
         Constants.ButtonType.CT_UNDO => "System.KeyCombination(CtrlOrCmd+z)",
         Constants.ButtonType.CT_SAVE => "System.KeyCombination(CtrlOrCmd+s)",
         Constants.ButtonType.CT_ENTER => "System.KeyCombination(Enter)",
+        Constants.ButtonType.CT_KEYBOARD => "System.OnScreenKeyboard",
         _ => null
     };
 }

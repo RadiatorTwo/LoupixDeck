@@ -239,7 +239,7 @@
 
     <!-- Single-cell root so the drag-ghost canvas can float over the whole window. -->
     <Grid>
-        <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="12">
+        <Grid RowDefinitions="Auto,Auto,Auto,Auto,*" Margin="12">
 
             <!-- Title, with undo / redo of the edits made in this editor (issue #622). -->
             <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
@@ -304,9 +304,22 @@
                 </StackPanel>
             </Grid>
 
+            <!-- How far one detent goes. Shown for every dial, including the CT centre wheel. -->
+            <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
+                <TextBlock Text="{loc:Tr RotaryButton_TurnFeel}" VerticalAlignment="Center" />
+                <ComboBox MinWidth="140"
+                          ItemsSource="{Binding DialFeelOptions}"
+                          SelectedItem="{Binding SelectedDialFeel, Mode=TwoWay}"
+                          ToolTip.Tip="{loc:Tr RotaryButton_TurnFeelHint}" />
+                <CheckBox Content="{loc:Tr RotaryButton_InvertTurn}"
+                          IsChecked="{Binding ButtonData.InvertTurn}"
+                          VerticalAlignment="Center"
+                          Margin="16,0,0,0" />
+            </StackPanel>
+
             <!-- Strip style: icon, indicator and accent color of this dial's segment on the
                  side strip (Dial labels mode); ignored on devices without side strips. -->
-            <WrapPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,8"
+            <WrapPanel Grid.Row="3" Orientation="Horizontal" Margin="0,0,0,8"
                        IsVisible="{Binding ShowStripStyle}"
                        ToolTip.Tip="{loc:Tr RotaryButton_StripStyleHint}">
                 <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,20,4"
@@ -353,7 +366,7 @@
                  library to pick from. The left column (474 + 12 gap to the picker)
                  holds the sequences two side by side, so each strip fits one
                  200 px chip per row (22 gutter + 200 + 6 margin). -->
-            <Grid Grid.Row="3" ColumnDefinitions="486,*">
+            <Grid Grid.Row="4" ColumnDefinitions="486,*">
 
                 <!-- Left: the sequence strips as a grid, all visible at once. Row 0:
                      rotate left and right. Row 1 (twice the height): the press, or a
