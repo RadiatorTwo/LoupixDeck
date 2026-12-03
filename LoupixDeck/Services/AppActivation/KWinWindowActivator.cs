@@ -1,6 +1,7 @@
 using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Json;
+using LoupixDeck.WaylandFocus.Sources;
 using Tmds.DBus;
 
 namespace LoupixDeck.Services.AppActivation;
@@ -147,14 +148,14 @@ internal sealed class TmdsKwinActivationBus : IKwinActivateTransport, IAsyncDisp
 
     public async Task UnloadAsync(string pluginName, CancellationToken cancellationToken)
     {
-        IKwinActivateScripting scripting = _connection.CreateProxy<IKwinActivateScripting>(
+        IKwinScripting scripting = _connection.CreateProxy<IKwinScripting>(
             KWinWindowActivator.ServiceName, "/Scripting");
         await scripting.unloadScriptAsync(pluginName).WaitAsync(KWinWindowActivator.Timeout, cancellationToken);
     }
 
     public async Task<int> LoadAsync(string filePath, string pluginName, CancellationToken cancellationToken)
     {
-        IKwinActivateScripting scripting = _connection.CreateProxy<IKwinActivateScripting>(
+        IKwinScripting scripting = _connection.CreateProxy<IKwinScripting>(
             KWinWindowActivator.ServiceName, "/Scripting");
         return await scripting.loadScriptAsync(filePath, pluginName)
             .WaitAsync(KWinWindowActivator.Timeout, cancellationToken);
@@ -162,7 +163,7 @@ internal sealed class TmdsKwinActivationBus : IKwinActivateTransport, IAsyncDisp
 
     public async Task RunAsync(string objectPath, CancellationToken cancellationToken)
     {
-        IKwinActivateScript script = _connection.CreateProxy<IKwinActivateScript>(
+        IKwinScript script = _connection.CreateProxy<IKwinScript>(
             KWinWindowActivator.ServiceName, objectPath);
         await script.runAsync().WaitAsync(KWinWindowActivator.Timeout, cancellationToken);
     }
@@ -172,25 +173,4 @@ internal sealed class TmdsKwinActivationBus : IKwinActivateTransport, IAsyncDisp
         _connection.Dispose();
         return ValueTask.CompletedTask;
     }
-}
-
-/// <summary>KWin's script loader. Public because Tmds emits its proxy in another assembly.</summary>
-[DBusInterface("org.kde.kwin.Scripting")]
-public interface IKwinActivateScripting : IDBusObject
-{
-    // Tmds keeps this casing: the member is the C# name minus "Async".
-#pragma warning disable IDE1006
-    Task unloadScriptAsync(string pluginName);
-
-    Task<int> loadScriptAsync(string filePath, string pluginName);
-#pragma warning restore IDE1006
-}
-
-/// <summary>One loaded KWin script. Public because Tmds emits its proxy in another assembly.</summary>
-[DBusInterface("org.kde.kwin.Script")]
-public interface IKwinActivateScript : IDBusObject
-{
-#pragma warning disable IDE1006
-    Task runAsync();
-#pragma warning restore IDE1006
 }

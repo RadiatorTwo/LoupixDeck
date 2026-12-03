@@ -10,6 +10,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The activator proxies KWin through the scripting interfaces the focus source declares. -->
+    <ProjectReference Include="..\LoupixDeck.WaylandFocus\LoupixDeck.WaylandFocus.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Tmds.DBus" />
     <PackageReference Include="xunit" />
