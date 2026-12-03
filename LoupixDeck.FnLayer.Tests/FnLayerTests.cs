@@ -97,6 +97,20 @@ public class FnLayerTests
     }
 
     [Fact]
+    public void A_face_uses_the_display_name_and_falls_back_to_the_id()
+    {
+        CommandBinding known = CommandBinding.Of(CommandCall.Create("System.BrightnessDown"));
+        CommandBinding unknown = CommandBinding.Of(CommandCall.Create("Missing.Plugin.Action"));
+        static string Names(string id) => id == "System.BrightnessDown" ? "Helligkeit runter" : null;
+
+        Assert.Equal("Helligkeit runter", FnPresentation.ActiveFace(known, Names));
+        Assert.Equal("Action", FnPresentation.ActiveFace(unknown, Names));
+
+        RotaryButton knob = new(0, CommandBinding.Empty, CommandBinding.Empty) { FnCommand = known };
+        Assert.Equal("Helligkeit runter", FnPresentation.RotaryFace(knob, Names));
+    }
+
+    [Fact]
     public void A_knob_with_only_a_turn_is_marked_and_named_generically()
     {
         RotaryButton knob = new(0, CommandBinding.Empty, CommandBinding.Empty);

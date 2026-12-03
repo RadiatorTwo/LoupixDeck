@@ -1,9 +1,12 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using Avalonia.Threading;
+using LoupixDeck.Localization;
 using LoupixDeck.LoupedeckDevice;
 using LoupixDeck.Models;
+using LoupixDeck.Services.Commands;
 using LoupixDeck.Utils;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace LoupixDeck.Controllers;
 
@@ -183,7 +186,7 @@ public partial class LoupedeckLiveSController
             {
                 if (button == null) continue;
                 ApplyMark(button, active, FnPresentation.HasStateBinding(button.States),
-                    FnPresentation.ActiveFace(button.ActiveState?.FnCommand), IsFnModifier(button));
+                    FnPresentation.ActiveFace(button.ActiveState?.FnCommand, CommandLabel), IsFnModifier(button));
             }
         }
 
@@ -198,7 +201,7 @@ public partial class LoupedeckLiveSController
                     {
                         if (button == null) continue;
                         ApplyMark(button, active, FnPresentation.HasStateBinding(button.States),
-                            FnPresentation.ActiveFace(button.ActiveState?.FnCommand), false);
+                            FnPresentation.ActiveFace(button.ActiveState?.FnCommand, CommandLabel), false);
                     }
                 }
 
@@ -207,7 +210,7 @@ public partial class LoupedeckLiveSController
                 {
                     if (wheel == null) continue;
                     ApplyMark(wheel, active, FnPresentation.RotaryHasBinding(wheel),
-                        FnPresentation.RotaryFace(wheel), false);
+                        FnPresentation.RotaryFace(wheel, CommandLabel), false);
                 }
             }
         }
@@ -217,7 +220,7 @@ public partial class LoupedeckLiveSController
         MarkRotaries(config.RotaryButtonPages, active);
     }
 
-    private static void MarkRotaries(ObservableCollection<RotaryButtonPage> pages, bool active)
+    private void MarkRotaries(ObservableCollection<RotaryButtonPage> pages, bool active)
     {
         if (pages == null) return;
         foreach (RotaryButtonPage page in pages)
@@ -227,9 +230,20 @@ public partial class LoupedeckLiveSController
             {
                 if (button == null) continue;
                 ApplyMark(button, active, FnPresentation.RotaryHasBinding(button),
-                    FnPresentation.RotaryFace(button), false);
+                    FnPresentation.RotaryFace(button, CommandLabel), false);
             }
         }
+    }
+
+    /// <summary>
+    /// The translated display name of a command, as the editor's chips show it. Null for a command
+    /// that is not registered (a missing plugin, free shell text), so the caller falls back to the id.
+    /// </summary>
+    private string CommandLabel(string commandName)
+    {
+        Commands.Base.CommandInfo info = serviceProvider.GetService<ICommandRegistry>()?.Get(commandName)?.Info;
+        if (string.IsNullOrWhiteSpace(info?.DisplayName)) return null;
+        return LocalizationManager.Instance.TrText(info.DisplayName, info.OwnerPluginId);
     }
 
     private static void ApplyMark(LoupedeckButton button, bool active, bool has, string face, bool engage)
