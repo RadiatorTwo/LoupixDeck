@@ -1,11 +1,12 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:loc="using:LoupixDeck.Localization"
+        xmlns:utils="using:LoupixDeck.Utils"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="using:LoupixDeck.ViewModels"
         mc:Ignorable="d"
-        Width="460" SizeToContent="Height"
+        Width="520" SizeToContent="Height"
         MinHeight="220"
         x:Class="LoupixDeck.Views.KeyCapture"
         x:DataType="vm:KeyCaptureViewModel"
@@ -58,6 +59,19 @@
         <Style Selector="Button.dialogBtn.confirm:pointerover">
             <Setter Property="Background" Value="{StaticResource PageActiveBorderBrush}" />
         </Style>
+
+        <Style Selector="Button.preset">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource AppTextPrimary}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="8,6" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="CornerRadius" Value="6" />
+        </Style>
+        <Style Selector="Button.preset:pointerover">
+            <Setter Property="Background" Value="{DynamicResource AppControlBackgroundHover}" />
+        </Style>
     </Window.Styles>
 
     <Grid RowDefinitions="*,Auto">
@@ -83,6 +97,38 @@
                            HorizontalAlignment="Center" VerticalAlignment="Center"
                            TextWrapping="Wrap" />
             </Border>
+
+            <TextBlock Text="{loc:Tr KeyCapture_Shortcuts}"
+                       IsVisible="{Binding HasPresets}"
+                       FontSize="13" FontWeight="SemiBold"
+                       Foreground="{DynamicResource AppTextPrimary}" />
+            <ScrollViewer MaxHeight="200"
+                          IsVisible="{Binding HasPresets}"
+                          HorizontalScrollBarVisibility="Disabled"
+                          VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding Presets}">
+                    <ItemsControl.Styles>
+                        <Style Selector="ContentPresenter">
+                            <Setter Property="HorizontalAlignment" Value="Stretch" />
+                        </Style>
+                    </ItemsControl.Styles>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="utils:DesktopShortcut">
+                            <Button Classes="preset" Click="OnPresetClick">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="{Binding Label}"
+                                               TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Margin="12,0,0,0"
+                                               Text="{Binding Combo}"
+                                               Foreground="{DynamicResource AppTextSecondary}"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
         </StackPanel>
 
         <!-- Action bar: a separated footer strip, right-aligned. -->
