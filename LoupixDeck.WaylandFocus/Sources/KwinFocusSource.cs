@@ -8,8 +8,10 @@ namespace LoupixDeck.WaylandFocus.Sources;
 /// <c>org.kde.KWin.queryWindowInfo</c> is the interactive window picker (it waits for a click),
 /// so it cannot be polled. A script loaded through <c>org.kde.KWin /Scripting</c> instead
 /// reports the active window, and later activations and title changes, by calling back over
-/// the session bus. If the script never reports, or KWin rejects it, nothing is yielded and
-/// <see cref="FocusStreamRunner"/> hands the session to the xprop fallback.
+/// the session bus. If KWin restarts, the script is gone while this connection stays up, so
+/// the stream ends and <see cref="FocusStreamRunner"/> loads the script again. If the script
+/// never reports, or KWin rejects it, nothing is yielded and the runner hands the session
+/// to the xprop fallback.
 /// </summary>
 /// <remarks>
 /// The callback is three strings (class, title, pid). A number would arrive as a double or an
@@ -75,10 +77,26 @@ public sealed class KwinFocusSource : IFocusSource
 
         // None is DoNotQueue only. The default would replace another LoupixDeck's claim.
         bool ownName = false;
+        IDisposable? ownerWatch = null;
         try
         {
             await connection.RegisterServiceAsync(BusName, ServiceRegistrationOptions.None);
             ownName = true;
+            // The first callback is the owner already on the bus, not a restart.
+            string? kwinOwner = null;
+            object ownerGate = new();
+            ownerWatch = await connection.ResolveServiceOwnerAsync(KwinService, change =>
+            {
+                lock (ownerGate)
+                {
+                    if (OwnerLost(ref kwinOwner, change.NewOwner))
+                        inbox.Writer.TryComplete();
+                }
+            }, _ =>
+            {
+                if (!cancellationToken.IsCancellationRequested)
+                    inbox.Writer.TryComplete();
+            });
             await InstallScriptAsync(connection, cancellationToken);
 
             FocusInfo? previous = null;
@@ -98,9 +116,33 @@ public sealed class KwinFocusSource : IFocusSource
         }
         finally
         {
+            try
+            {
+                ownerWatch?.Dispose();
+            }
+            catch (Exception)
+            {
+                // Stopping the watch must not replace the failure that brought us here.
+            }
+
             if (ownName)
                 await UnloadAsync(connection);
         }
+    }
+
+    /// <summary>
+    /// The first callback names whoever owns KWin now. A later owner, including none, means
+    /// KWin restarted and the script is gone.
+    /// </summary>
+    internal static bool OwnerLost(ref string? known, string? newOwner)
+    {
+        if (known == null)
+        {
+            known = newOwner ?? "";
+            return newOwner == null;
+        }
+
+        return (newOwner ?? "") != known;
     }
 
     /// <summary>Class, title and pid from the script, or null when nothing is focused.</summary>
@@ -118,18 +160,25 @@ public sealed class KwinFocusSource : IFocusSource
     private static async Task<FocusInfo?> ReadAsync(ChannelReader<FocusInfo?> reader, bool seen,
         CancellationToken cancellationToken)
     {
-        if (seen)
-            return await reader.ReadAsync(cancellationToken);
-
-        using CancellationTokenSource first = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        first.CancelAfter(FirstReportTimeout);
         try
         {
-            return await reader.ReadAsync(first.Token);
+            if (seen)
+                return await reader.ReadAsync(cancellationToken);
+
+            using CancellationTokenSource first = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            first.CancelAfter(FirstReportTimeout);
+            try
+            {
+                return await reader.ReadAsync(first.Token);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw new InvalidOperationException("KWin did not report the focused window");
+            }
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (ChannelClosedException) when (cancellationToken.IsCancellationRequested)
         {
-            throw new InvalidOperationException("KWin did not report the focused window");
+            throw new OperationCanceledException(cancellationToken);
         }
     }
 

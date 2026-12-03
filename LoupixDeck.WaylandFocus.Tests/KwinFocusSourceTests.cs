@@ -25,4 +25,20 @@ public class KwinFocusSourceTests
     {
         Assert.Null(KwinFocusSource.ToFocus("", "", "0"));
     }
+
+    [Fact]
+    public void OwnerLost_KeepsTheCurrentOwner_AndEndsWhenKWinChanges()
+    {
+        string? known = null;
+        Assert.False(KwinFocusSource.OwnerLost(ref known, ":1.20"));
+        Assert.False(KwinFocusSource.OwnerLost(ref known, ":1.20"));
+        Assert.True(KwinFocusSource.OwnerLost(ref known, null));
+
+        known = null;
+        Assert.False(KwinFocusSource.OwnerLost(ref known, ":1.20"));
+        Assert.True(KwinFocusSource.OwnerLost(ref known, ":1.44"));
+
+        known = null;
+        Assert.True(KwinFocusSource.OwnerLost(ref known, null));
+    }
 }
