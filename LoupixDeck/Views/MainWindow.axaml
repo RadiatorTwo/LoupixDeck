@@ -711,18 +711,6 @@
                             </StackPanel>
                         </StackPanel>
                     </Border>
-
-                    <Border Classes="SwitcherDivider" />
-
-                    <Border Classes="SwitcherSegment">
-                        <StackPanel>
-                            <TextBlock Classes="SwitcherCaption" Text="{loc:Tr MainWindow_FN}" />
-                            <CheckBox Content="{loc:Tr MainWindow_FnLatch}"
-                                      IsChecked="{Binding SelectedDevice.SelectedProfile.FnLatch, Mode=TwoWay}"
-                                      ToolTip.Tip="{loc:Tr MainWindow_FnLatchHint}"
-                                      VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Border>
                 </StackPanel>
             </Border>
 

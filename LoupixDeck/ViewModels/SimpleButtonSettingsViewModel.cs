@@ -1,5 +1,8 @@
 ﻿using System.Collections.ObjectModel;
+using System.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using LoupixDeck.LoupedeckDevice;
 using LoupixDeck.Models;
 using LoupixDeck.PluginSdk;
 using LoupixDeck.Services;
@@ -10,7 +13,7 @@ using LoupixDeck.ViewModels.CommandPicker;
 
 namespace LoupixDeck.ViewModels;
 
-public class SimpleButtonSettingsViewModel : DialogViewModelBase<SimpleButton, DialogResult>, IAsyncInitViewModel, ICommandChain
+public partial class SimpleButtonSettingsViewModel : DialogViewModelBase<SimpleButton, DialogResult>, IAsyncInitViewModel, ICommandChain
 {
     public override void Initialize(SimpleButton parameter)
     {
@@ -33,6 +36,8 @@ public class SimpleButtonSettingsViewModel : DialogViewModelBase<SimpleButton, D
         OnPropertyChanged(nameof(ResetOnWorkspaceChange));
         OnPropertyChanged(nameof(ButtonLabel));
         OnPropertyChanged(nameof(ButtonData));
+        OnPropertyChanged(nameof(IsFnKey));
+        WatchFnProfile();
         NotifyCommandChanged();
     }
 
@@ -43,6 +48,9 @@ public class SimpleButtonSettingsViewModel : DialogViewModelBase<SimpleButton, D
     private readonly IDialogService _dialogService;
     private readonly Services.Commands.ICommandParameterOptions _parameterOptions;
     private readonly Services.Commands.ICommandStateMaterializer _stateMaterializer;
+    private readonly LoupedeckConfig _config;
+    private readonly Registry.DeviceRegistry.DeviceInfo _deviceInfo;
+    private Profile _fnProfile;
 
     public SimpleButton ButtonData { get; set; }
 
@@ -79,18 +87,70 @@ public class SimpleButtonSettingsViewModel : DialogViewModelBase<SimpleButton, D
         ? !CommandBinding.IsNullOrEmpty(ButtonData?.ActiveState?.FnCommand)
         : !CommandBinding.IsNullOrEmpty(ButtonData?.Command);
 
-    private bool _editingFn;
-
     /// <summary>When true, the strip edits the fn binding instead of the normal command.</summary>
-    public bool EditingFn
+    [ObservableProperty]
+    public partial bool EditingFn { get; set; }
+
+    partial void OnEditingFnChanged(bool value)
     {
-        get => _editingFn;
+        LoadSegments();
+        NotifyCommandChanged();
+    }
+
+    /// <summary>The fn layer is a Loupedeck CT feature. Other devices keep their own button states.</summary>
+    public bool SupportsFn => _deviceInfo?.DeviceType == typeof(LoupedeckDevice.Device.LoupedeckCtDevice);
+
+    /// <summary>True for either CT fn key, the only place Hold/Latch is chosen.</summary>
+    public bool IsFnKey =>
+        SupportsFn && ButtonData != null &&
+        ButtonData.Id is Constants.ButtonType.CT_FN_L or Constants.ButtonType.CT_FN_R;
+
+    /// <summary>Hold is the default: the shift lasts only while the fn key is down.</summary>
+    public bool FnHold
+    {
+        get => _config?.ActiveProfile?.FnLatch != true;
         set
         {
-            if (!SetProperty(ref _editingFn, value)) return;
-            LoadSegments();
-            NotifyCommandChanged();
+            if (value && _config?.ActiveProfile != null)
+                _config.ActiveProfile.FnLatch = false;
         }
+    }
+
+    /// <summary>Latch stays on until the fn key is pressed again.</summary>
+    public bool FnLatchMode
+    {
+        get => _config?.ActiveProfile?.FnLatch == true;
+        set
+        {
+            if (value && _config?.ActiveProfile != null)
+                _config.ActiveProfile.FnLatch = true;
+        }
+    }
+
+    private void WatchFnProfile()
+    {
+        Profile profile = _config?.ActiveProfile;
+        if (ReferenceEquals(_fnProfile, profile))
+        {
+            OnPropertyChanged(nameof(FnHold));
+            OnPropertyChanged(nameof(FnLatchMode));
+            return;
+        }
+
+        if (_fnProfile != null)
+            _fnProfile.PropertyChanged -= OnFnProfileChanged;
+        _fnProfile = profile;
+        if (_fnProfile != null)
+            _fnProfile.PropertyChanged += OnFnProfileChanged;
+        OnPropertyChanged(nameof(FnHold));
+        OnPropertyChanged(nameof(FnLatchMode));
+    }
+
+    private void OnFnProfileChanged(object sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(Profile.FnLatch)) return;
+        OnPropertyChanged(nameof(FnHold));
+        OnPropertyChanged(nameof(FnLatchMode));
     }
 
     // ───────── States ─────────
@@ -306,6 +366,8 @@ public class SimpleButtonSettingsViewModel : DialogViewModelBase<SimpleButton, D
         IDialogService dialogService,
         Services.Companion.ICommandLockService commandLock,
         AppPickerViewModel appList,
+        LoupedeckConfig config,
+        Registry.DeviceRegistry.DeviceInfo deviceInfo,
         IButtonStateService buttonStates = null,
         Services.Commands.ICommandParameterOptions parameterOptions = null)
     {
@@ -318,6 +380,8 @@ public class SimpleButtonSettingsViewModel : DialogViewModelBase<SimpleButton, D
         _commandLock = commandLock;
         _stateMaterializer = stateMaterializer;
         _dialogService = dialogService;
+        _config = config;
+        _deviceInfo = deviceInfo;
 
         // Keep the 1-based sequence numbers on the chips in sync with the
         // collection (insert, remove, move, clear, initial load).
@@ -343,7 +407,7 @@ public class SimpleButtonSettingsViewModel : DialogViewModelBase<SimpleButton, D
 
         if (ButtonData == null) return;
 
-        CommandBinding source = _editingFn
+        CommandBinding source = EditingFn
             ? ButtonData.ActiveState?.FnCommand ?? CommandBinding.Empty
             : ButtonData.Command ?? CommandBinding.Empty;
         foreach (CommandCall call in source)
@@ -380,7 +444,7 @@ public class SimpleButtonSettingsViewModel : DialogViewModelBase<SimpleButton, D
 
         CommandBinding chain = new(Commands.Where(s => !s.IsBlank).Select(s => s.Call));
 
-        if (_editingFn)
+        if (EditingFn)
         {
             if (ButtonData.ActiveState != null)
                 ButtonData.ActiveState.FnCommand = chain.IsEmpty ? null : chain;
@@ -489,7 +553,7 @@ public class SimpleButtonSettingsViewModel : DialogViewModelBase<SimpleButton, D
         foreach (var segment in Commands)
             segment.Changed -= OnSegmentChanged;
         Commands.Clear();
-        if (_editingFn)
+        if (EditingFn)
         {
             if (ButtonData.ActiveState != null)
                 ButtonData.ActiveState.FnCommand = null;
@@ -580,6 +644,10 @@ public class SimpleButtonSettingsViewModel : DialogViewModelBase<SimpleButton, D
     /// <summary>Detaches segment handlers — called by the View when the dialog closes.</summary>
     public void Cleanup()
     {
+        if (_fnProfile != null)
+            _fnProfile.PropertyChanged -= OnFnProfileChanged;
+        _fnProfile = null;
+
         // Restore the runtime active state so editor state-switching is not persisted as the live
         // state (the LED repaints to it on close).
         if (ButtonData != null)

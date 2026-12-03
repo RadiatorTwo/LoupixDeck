@@ -1,4 +1,6 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
+using Avalonia.Threading;
 using LoupixDeck.LoupedeckDevice;
 using LoupixDeck.Models;
 using LoupixDeck.Utils;
@@ -15,7 +17,7 @@ public partial class LoupedeckLiveSController
     private readonly object _fnGate = new();
     private Profile _fnProfile;
 
-    /// <summary>Follows the active profile so the header's latch switch takes effect at once.</summary>
+    /// <summary>Follows the active profile so the fn key editor's Hold/Latch choice takes effect at once.</summary>
     private void WatchFnProfile()
     {
         Profile profile = config.ActiveProfile;
@@ -49,6 +51,7 @@ public partial class LoupedeckLiveSController
 
         if (paint)
             PaintFnKeys();
+        RefreshFnPresentation();
     }
 
     /// <summary>Workspace changed. The key-up that follows must not leave the shift stuck on.</summary>
@@ -64,6 +67,7 @@ public partial class LoupedeckLiveSController
         WatchFnProfile();
         if (was)
             PaintFnKeys();
+        RefreshFnPresentation();
     }
 
     /// <summary>
@@ -92,7 +96,11 @@ public partial class LoupedeckLiveSController
         }
 
         if (paint)
+        {
             PaintFnKeys();
+            RefreshFnPresentation();
+        }
+
         return consumed;
     }
 
@@ -147,5 +155,88 @@ public partial class LoupedeckLiveSController
         {
             Console.WriteLine($"[Fn] LED update failed: {ex.Message}");
         }
+    }
+
+    private void RefreshFnPresentation()
+    {
+        if (Dispatcher.UIThread.CheckAccess())
+            ApplyFnPresentation(FnActive());
+        else
+            Dispatcher.UIThread.Post(() => ApplyFnPresentation(FnActive()));
+    }
+
+    private bool FnActive()
+    {
+        lock (_fnGate)
+            return _fn.Active;
+    }
+
+    /// <summary>Main-window cues for the shift. The CT layout reads them; nothing here is saved.</summary>
+    private void ApplyFnPresentation(bool active)
+    {
+        if (deviceInfo?.DeviceType != typeof(LoupedeckDevice.Device.LoupedeckCtDevice))
+            return;
+
+        if (config.SimpleButtons != null)
+        {
+            foreach (SimpleButton button in config.SimpleButtons)
+            {
+                if (button == null) continue;
+                ApplyMark(button, active, FnPresentation.HasStateBinding(button.States),
+                    FnPresentation.ActiveFace(button.ActiveState?.FnCommand), IsFnModifier(button));
+            }
+        }
+
+        if (config.TouchButtonPages != null)
+        {
+            foreach (TouchButtonPage page in config.TouchButtonPages)
+            {
+                if (page == null) continue;
+                if (page.TouchButtons != null)
+                {
+                    foreach (TouchButton button in page.TouchButtons)
+                    {
+                        if (button == null) continue;
+                        ApplyMark(button, active, FnPresentation.HasStateBinding(button.States),
+                            FnPresentation.ActiveFace(button.ActiveState?.FnCommand), false);
+                    }
+                }
+
+                if (page.WheelModes == null) continue;
+                foreach (RotaryButton wheel in page.WheelModes)
+                {
+                    if (wheel == null) continue;
+                    ApplyMark(wheel, active, FnPresentation.RotaryHasBinding(wheel),
+                        FnPresentation.RotaryFace(wheel), false);
+                }
+            }
+        }
+
+        MarkRotaries(config.LeftRotaryButtonPages, active);
+        MarkRotaries(config.RightRotaryButtonPages, active);
+        MarkRotaries(config.RotaryButtonPages, active);
+    }
+
+    private static void MarkRotaries(ObservableCollection<RotaryButtonPage> pages, bool active)
+    {
+        if (pages == null) return;
+        foreach (RotaryButtonPage page in pages)
+        {
+            if (page?.RotaryButtons == null) continue;
+            foreach (RotaryButton button in page.RotaryButtons)
+            {
+                if (button == null) continue;
+                ApplyMark(button, active, FnPresentation.RotaryHasBinding(button),
+                    FnPresentation.RotaryFace(button), false);
+            }
+        }
+    }
+
+    private static void ApplyMark(LoupedeckButton button, bool active, bool has, string face, bool engage)
+    {
+        button.HasFnBinding = has;
+        button.FnEngaged = active && engage;
+        button.ShowFnFace = active && face != null;
+        button.FnFaceText = face;
     }
 }

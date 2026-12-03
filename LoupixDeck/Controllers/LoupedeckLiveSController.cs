@@ -3880,6 +3880,7 @@ public partial class LoupedeckLiveSController(
                 await RedrawSideStrips();
 
             // Undo in the main window starts from what the workspace holds now (issue #622).
+            RefreshFnPresentation();
             history.TakeBaseline();
         }
         finally
@@ -4111,6 +4112,7 @@ public partial class LoupedeckLiveSController(
         SimpleButton[] buttons = await BuildSimpleButtons();
         config.SimpleButtons = buttons;
         _wiredSimpleButtons = buttons;
+        RefreshFnPresentation();
     }
 
     private async Task<SimpleButton[]> BuildSimpleButtons()
@@ -4357,6 +4359,7 @@ public partial class LoupedeckLiveSController(
                 try { history.Capture(); }
                 catch (Exception ex) { Console.WriteLine($"Recording the undo step failed: {ex.Message}"); }
                 configService.SaveConfig(config, _configPath);
+                RefreshFnPresentation();
             });
 
             // Snapshot referenced asset paths on the UI thread, then perform

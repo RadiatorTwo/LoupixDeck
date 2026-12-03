@@ -299,6 +299,7 @@
                             HorizontalAlignment="Right" VerticalAlignment="Center">
                     <CheckBox Content="{loc:Tr Fn_EditBinding}"
                               IsChecked="{Binding EditingFn}"
+                              IsVisible="{Binding SupportsFn}"
                               ToolTip.Tip="{loc:Tr Fn_EditBindingHint}"
                               VerticalAlignment="Center" />
                     <TextBlock Text="{loc:Tr RotaryButton_StripLabel}" VerticalAlignment="Center" />

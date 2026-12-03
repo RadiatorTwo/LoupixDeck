@@ -146,6 +146,7 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
     private readonly Services.Animation.IAnimatedImageCache _animatedImageCache;
     private readonly Services.AppLauncher.IAppIconExtractor _appIcons;
     private readonly LoupedeckConfig _config;
+    private readonly Registry.DeviceRegistry.DeviceInfo _deviceInfo;
 
     /// <summary>
     /// Smallest working margin (canvas px) kept around the frame on every side, so a
@@ -1590,23 +1591,18 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
     /// and for a Segmented or PluginOverride strip, which runs no user command.</summary>
     public bool ShowCommandArea => !IsWheelCanvas && !IsDialLabelCanvas && (!IsStripCanvas || IsSegmentCommandMode);
 
-    /// <summary>True for a key or physical button, which has one fn binding. Strips and the wheel canvas do not.</summary>
-    public bool ShowFnBinding => !IsWheelCanvas && !IsDialLabelCanvas && !IsStripCanvas;
+    /// <summary>True for a key on a Loupedeck CT. Strips and the wheel canvas do not shift.</summary>
+    public bool ShowFnBinding =>
+        SupportsFn && !IsWheelCanvas && !IsDialLabelCanvas && !IsStripCanvas;
 
-    private bool _editingFn;
+    /// <summary>The fn layer is a Loupedeck CT feature.</summary>
+    public bool SupportsFn => _deviceInfo?.DeviceType == typeof(LoupixDeck.LoupedeckDevice.Device.LoupedeckCtDevice);
 
     /// <summary>When true, the command strip edits the fn binding instead of the normal one.</summary>
-    public bool EditingFn
-    {
-        get => _editingFn;
-        set
-        {
-            if (_editingFn == value) return;
-            _editingFn = value;
-            OnPropertyChanged(nameof(EditingFn));
-            BuildCommandSlots();
-        }
-    }
+    [ObservableProperty]
+    public partial bool EditingFn { get; set; }
+
+    partial void OnEditingFnChanged(bool value) => BuildCommandSlots();
 
     private const int CommandsTabIndex = 1;
     private const int AppsTabIndex = 2;
@@ -1874,6 +1870,7 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
         IButtonTemplateService buttonTemplates,
         AppPickerViewModel appList,
         ILayerClipboardService layerClipboard,
+        Registry.DeviceRegistry.DeviceInfo deviceInfo,
         IButtonStateService buttonStates = null,
         Services.Commands.ICommandParameterOptions parameterOptions = null)
     {
@@ -1896,6 +1893,7 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
         _animatedImageCache = animatedImageCache;
         _appIcons = appIcons;
         _config = config;
+        _deviceInfo = deviceInfo;
 
         // A grid touch button is edited at the device's own key size — natively, with no
         // scaling step between the editor canvas and the framebuffer. The strip canvas

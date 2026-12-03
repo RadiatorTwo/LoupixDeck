@@ -6,7 +6,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="..\LoupixDeck\Utils\FnLayer.cs" Link="FnLayer.cs" />
+    <ProjectReference Include="..\LoupixDeck\LoupixDeck.csproj" />
   </ItemGroup>
 
   <ItemGroup>

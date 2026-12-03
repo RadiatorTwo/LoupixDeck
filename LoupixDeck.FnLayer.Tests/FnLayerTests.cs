@@ -1,3 +1,4 @@
+using LoupixDeck.Models;
 using LoupixDeck.Utils;
 
 namespace LoupixDeck.FnLayerTests;
@@ -82,5 +83,31 @@ public class FnLayerTests
         Assert.False(FnLayer.PreferAlternate(active: false, alternateAssigned: true));
         Assert.False(FnLayer.PreferAlternate(active: true, alternateAssigned: false));
         Assert.True(FnLayer.PreferAlternate(active: true, alternateAssigned: true));
+    }
+
+    [Fact]
+    public void A_key_shows_the_command_the_next_press_runs()
+    {
+        ButtonState idle = new() { FnCommand = null };
+        ButtonState shifted = new() { FnCommand = CommandBinding.Of(CommandCall.Create("System.BrightnessDown")) };
+
+        Assert.True(FnPresentation.HasStateBinding([idle, shifted]));
+        Assert.Null(FnPresentation.ActiveFace(idle.FnCommand));
+        Assert.Equal("BrightnessDown", FnPresentation.ActiveFace(shifted.FnCommand));
+    }
+
+    [Fact]
+    public void A_knob_with_only_a_turn_is_marked_and_named_generically()
+    {
+        RotaryButton knob = new(0, CommandBinding.Empty, CommandBinding.Empty);
+        Assert.False(FnPresentation.RotaryHasBinding(knob));
+        Assert.Null(FnPresentation.RotaryFace(knob));
+
+        knob.FnRotaryLeftCommand = CommandBinding.Of(CommandCall.Create("System.BrightnessDown"));
+        Assert.True(FnPresentation.RotaryHasBinding(knob));
+        Assert.Equal(FnPresentation.Generic, FnPresentation.RotaryFace(knob));
+
+        knob.FnCommand = CommandBinding.Of(CommandCall.Create("System.GoHomeWorkspace"));
+        Assert.Equal("GoHomeWorkspace", FnPresentation.RotaryFace(knob));
     }
 }

@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using LoupixDeck.LoupedeckDevice;
 using LoupixDeck.Models;
 using LoupixDeck.PluginSdk;
 using LoupixDeck.Services;
@@ -93,6 +94,9 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
             slot.Cleanup();
         BuildSlots();
     }
+
+    /// <summary>The fn layer is a Loupedeck CT feature.</summary>
+    public bool SupportsFn => _deviceInfo?.DeviceType == typeof(LoupedeckDevice.Device.LoupedeckCtDevice);
 
     /// <summary>Creates the command strips and the split picker from the button's current content.</summary>
     private void BuildSlots()
@@ -362,6 +366,7 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
     private readonly IDialogService _dialogService;
     private readonly IAssetService _assets;
     private readonly Services.Commands.ICommandParameterOptions _parameterOptions;
+    private readonly Registry.DeviceRegistry.DeviceInfo _deviceInfo;
 
     public RotaryButton ButtonData { get; set; }
 
@@ -394,6 +399,7 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
         Services.Companion.ICommandLockService commandLock,
         AppPickerViewModel appList,
         IAssetService assets,
+        Registry.DeviceRegistry.DeviceInfo deviceInfo,
         Services.Commands.ICommandParameterOptions parameterOptions = null)
     {
         AppList = appList;
@@ -404,6 +410,7 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
         _commandLock = commandLock;
         _dialogService = dialogService;
         _parameterOptions = parameterOptions;
+        _deviceInfo = deviceInfo;
 
         SystemCommandMenus = new ObservableCollection<MenuEntry>();
         CommandPicker = new CommandPickerViewModel(SystemCommandMenus);
