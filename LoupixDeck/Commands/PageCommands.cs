@@ -1,3 +1,4 @@
+using Avalonia.Threading;
 using LoupixDeck.Commands.Base;
 using LoupixDeck.Controllers;
 using LoupixDeck.Models;
@@ -61,6 +62,56 @@ public class GotoPageCommand(IDeviceController controller) : IExecutableCommand
         }
         controller.AnimateGotoTouchPage(index);
         return Task.CompletedTask;
+    }
+}
+
+[Command("System.TogglePage", "Toggle Touch Page by number", "Pages",
+    parameterTemplate: "({Page})",
+    parameterNames: ["Page"],
+    parameterTypes: [typeof(int)],
+    Description = "Jump to a touch page by number, or back to the previous page when it is already shown")]
+public class TogglePageCommand(IDeviceController controller) : IExecutableCommand
+{
+    public Task Execute(string[] parameters)
+    {
+        if (parameters.Length != 1 || !int.TryParse(parameters[0], out var page))
+        {
+            Console.WriteLine("Usage: System.TogglePage(pageNumber) — 1-based");
+            return Task.CompletedTask;
+        }
+        var index = page - 1;
+        var pages = controller.PageManager.TouchButtonPages;
+        if (index < 0 || index >= pages.Count)
+        {
+            Console.WriteLine($"Touch page {page} out of range (1-{pages.Count})");
+            return Task.CompletedTask;
+        }
+
+        // Decided on the UI thread, where page changes commit, so a quick second press sees the first one.
+        return Dispatcher.UIThread.InvokeAsync(async () =>
+        {
+            var pageManager = controller.PageManager;
+            if (pageManager.CurrentTouchPageIndex != index)
+            {
+                controller.AnimateGotoTouchPage(index);
+                return;
+            }
+
+            // A custom folder open over that page hides it: close the folders to show the page. This also
+            // closes a plugin menu on top of the folder. (While a plugin menu is open the round buttons
+            // are off, so they cannot run this command then.)
+            if (controller.Config.IsFolderOpen)
+            {
+                await pageManager.CloseFolders();
+                return;
+            }
+
+            // Page shown: back to the one shown before it, when it is still a page of this workspace.
+            var previous = pageManager.PreviousTouchButtonPage;
+            var back = previous == null ? -1 : pageManager.TouchButtonPages.IndexOf(previous);
+            if (back >= 0 && back != index)
+                controller.AnimateGotoTouchPage(back);
+        });
     }
 }
 

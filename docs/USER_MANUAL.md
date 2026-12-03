@@ -418,6 +418,8 @@ In the page-name context menu, **Copy page** copies the complete page. **Paste p
 
 Page changes normally slide horizontally when triggered from the on-screen page buttons or page commands. In `Settings > General > Page switching`, turn off `Animate touch page transitions` or `Animate rotary page transitions` if you prefer instant page changes. LoupixDeck also falls back to an instant change when an animation is not possible, such as when the device is off, inside folders, on single-page sets, or on hardware without side displays.
 
+To use a button as a page switch, bind it to `Toggle Touch Page by number` (`System.TogglePage(<N>)`) instead of `Go to Touch Page by number`. The first press goes to page `N`; pressing it again while page `N` is shown goes back to the page you were on before, including a page an app-switching rule opened. If a custom folder is open on page `N`, the press closes it and shows the page instead. While a plugin menu is open the round buttons are off, so they don't toggle pages then. If there is no earlier page in the current workspace, the second press does nothing.
+
 `Cycle pages` is enabled by default in the same settings card. When enabled, next from the last page wraps to the first and previous from the first wraps to the last. Turn it off to make both touch-page and rotary-page navigation stop at their respective ends. This applies to page commands as well as the controls in the main window.
 
 Pages have stable internal ids. Existing configuration files are migrated automatically when they are first loaded, including Profile Rule page targets that can be resolved. The visible layout behaves as before, while later page reordering no longer changes which page a saved reference means.
