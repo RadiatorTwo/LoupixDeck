@@ -1,8 +1,8 @@
-using System.Diagnostics;
-using System.Globalization;
 using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Json;
+using LoupixDeck.WaylandFocus.Sources;
+using Tmds.DBus;
 
 namespace LoupixDeck.Services.AppActivation;
 
@@ -19,15 +19,16 @@ namespace LoupixDeck.Services.AppActivation;
 /// </para>
 /// <para>
 /// KWin loads a script file asynchronously after <c>run</c>, so a script is unloaded before the
-/// next one is loaded rather than right after it ran. <c>dbus-send</c> is used because it ships
-/// with D-Bus itself, unlike qdbus whose name differs between Plasma 5 and 6.
+/// next one is loaded rather than right after it ran. The calls go through Tmds.DBus. Tmds 0.94
+/// cannot cancel a proxy call, so each wait is bounded with <see cref="Task.WaitAsync"/>.
 /// </para>
 /// </remarks>
 [SupportedOSPlatform("linux")]
 public sealed class KWinWindowActivator
 {
     private const string PluginName = "loupixdeck-activate";
-    private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(3);
+    internal const string ServiceName = "org.kde.KWin";
+    internal static readonly TimeSpan Timeout = TimeSpan.FromSeconds(3);
     private static readonly SemaphoreSlim Gate = new(1, 1);
 
     /// <summary>True on a Plasma Wayland session, where this is the way to focus a window.</summary>
@@ -46,28 +47,35 @@ public sealed class KWinWindowActivator
         try
         {
             string path = ScriptPath();
-            await DbusSendAsync(cancellationToken, "/Scripting", "org.kde.kwin.Scripting.unloadScript",
-                $"string:{PluginName}");
             await File.WriteAllTextAsync(path, BuildScript(name, processIds), cancellationToken);
-
-            string loaded = await DbusSendAsync(cancellationToken, "/Scripting", "org.kde.kwin.Scripting.loadScript",
-                $"string:{path}", $"string:{PluginName}");
-            if (!TryParseScriptId(loaded, out int id) || id < 0)
-                throw new InvalidOperationException($"KWin did not load the script: {loaded.Trim()}");
-
-            // Plasma 6 registers the script under /Scripting/Script<id>; Plasma 5 used /<id>.
-            try
-            {
-                await DbusSendAsync(cancellationToken, $"/Scripting/Script{id}", "org.kde.kwin.Script.run");
-            }
-            catch (InvalidOperationException)
-            {
-                await DbusSendAsync(cancellationToken, $"/{id}", "org.kde.kwin.Script.run");
-            }
+            await using TmdsKwinActivationBus bus = await TmdsKwinActivationBus.ConnectAsync(cancellationToken);
+            await RunLoadedAsync(bus, path, cancellationToken);
         }
         finally
         {
             Gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Unload, load, then run. Plasma 6 registers the script at <c>/Scripting/Script{id}</c>;
+    /// Plasma 5 used <c>/{id}</c>. A missing Plasma 6 path is the only reason to try the old one.
+    /// </summary>
+    internal static async Task RunLoadedAsync(IKwinActivateTransport bus, string scriptPath,
+        CancellationToken cancellationToken)
+    {
+        await bus.UnloadAsync(PluginName, cancellationToken);
+        int id = await bus.LoadAsync(scriptPath, PluginName, cancellationToken);
+        if (id < 0)
+            throw new InvalidOperationException($"KWin did not load the script: {id}");
+
+        try
+        {
+            await bus.RunAsync($"/Scripting/Script{id}", cancellationToken);
+        }
+        catch (Exception ex) when (ex is DBusException or InvalidOperationException)
+        {
+            await bus.RunAsync($"/{id}", cancellationToken);
         }
     }
 
@@ -111,55 +119,58 @@ public sealed class KWinWindowActivator
             """);
         return script.ToString();
     }
+}
 
-    /// <summary>Reads the int32 from dbus-send's "method return … int32 N" reply.</summary>
-    private static bool TryParseScriptId(string reply, out int id)
+/// <summary>The three calls that load and run the activate script. The test records them.</summary>
+internal interface IKwinActivateTransport
+{
+    Task UnloadAsync(string pluginName, CancellationToken cancellationToken);
+
+    Task<int> LoadAsync(string filePath, string pluginName, CancellationToken cancellationToken);
+
+    Task RunAsync(string objectPath, CancellationToken cancellationToken);
+}
+
+/// <summary>Session-bus implementation of <see cref="IKwinActivateTransport"/>.</summary>
+[SupportedOSPlatform("linux")]
+internal sealed class TmdsKwinActivationBus : IKwinActivateTransport, IAsyncDisposable
+{
+    private readonly Connection _connection;
+
+    private TmdsKwinActivationBus(Connection connection) => _connection = connection;
+
+    public static async Task<TmdsKwinActivationBus> ConnectAsync(CancellationToken cancellationToken)
     {
-        id = -1;
-        string[] tokens = reply.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
-        int index = Array.LastIndexOf(tokens, "int32");
-        return index >= 0 && index + 1 < tokens.Length
-               && int.TryParse(tokens[index + 1], NumberStyles.Integer, CultureInfo.InvariantCulture, out id);
+        Connection connection = new(Address.Session);
+        await connection.ConnectAsync().WaitAsync(cancellationToken);
+        return new TmdsKwinActivationBus(connection);
     }
 
-    private static async Task<string> DbusSendAsync(CancellationToken cancellationToken, string objectPath,
-        string method, params string[] arguments)
+    public async Task UnloadAsync(string pluginName, CancellationToken cancellationToken)
     {
-        ProcessStartInfo start = new("dbus-send")
-        {
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-        };
-        start.ArgumentList.Add("--session");
-        start.ArgumentList.Add("--print-reply");
-        start.ArgumentList.Add("--dest=org.kde.KWin");
-        start.ArgumentList.Add(objectPath);
-        start.ArgumentList.Add(method);
-        foreach (string argument in arguments)
-            start.ArgumentList.Add(argument);
+        IKwinScripting scripting = _connection.CreateProxy<IKwinScripting>(
+            KWinWindowActivator.ServiceName, "/Scripting");
+        await scripting.unloadScriptAsync(pluginName).WaitAsync(KWinWindowActivator.Timeout, cancellationToken);
+    }
 
-        using Process process = Process.Start(start)
-                                ?? throw new InvalidOperationException("dbus-send could not be started");
+    public async Task<int> LoadAsync(string filePath, string pluginName, CancellationToken cancellationToken)
+    {
+        IKwinScripting scripting = _connection.CreateProxy<IKwinScripting>(
+            KWinWindowActivator.ServiceName, "/Scripting");
+        return await scripting.loadScriptAsync(filePath, pluginName)
+            .WaitAsync(KWinWindowActivator.Timeout, cancellationToken);
+    }
 
-        using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(CallTimeout);
+    public async Task RunAsync(string objectPath, CancellationToken cancellationToken)
+    {
+        IKwinScript script = _connection.CreateProxy<IKwinScript>(
+            KWinWindowActivator.ServiceName, objectPath);
+        await script.runAsync().WaitAsync(KWinWindowActivator.Timeout, cancellationToken);
+    }
 
-        Task<string> output = process.StandardOutput.ReadToEndAsync(timeout.Token);
-        Task<string> error = process.StandardError.ReadToEndAsync(timeout.Token);
-        try
-        {
-            await process.WaitForExitAsync(timeout.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            try { process.Kill(); } catch (InvalidOperationException) { /* already exited */ }
-            throw;
-        }
-
-        if (process.ExitCode != 0)
-            throw new InvalidOperationException($"dbus-send {method} failed: {(await error).Trim()}");
-
-        return await output;
+    public ValueTask DisposeAsync()
+    {
+        _connection.Dispose();
+        return ValueTask.CompletedTask;
     }
 }
