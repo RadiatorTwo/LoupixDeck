@@ -276,17 +276,23 @@ public partial class App : Application
             var loupedeckPlugins = root.GetRequiredService<Services.LoupedeckPlugins.ILoupedeckPluginHost>();
             loupedeckPlugins.CatalogChanged += () =>
             {
-                foreach (var device in registry.Hosts.ToList())
+                // The plugin connects after the keys have already been scanned, so the list and
+                // the key redraw both have to run again or a bound action stays blank.
+                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                 {
-                    try
+                    foreach (var device in registry.Hosts.ToList())
                     {
-                        device.Provider.GetRequiredService<ICommandRegistry>().Initialize();
+                        try
+                        {
+                            device.Provider.GetRequiredService<ICommandRegistry>().Initialize();
+                            device.Provider.GetRequiredService<IDynamicTextManager>().Rescan();
+                        }
+                        catch (Exception ex)
+                        {
+                            Console.WriteLine($"[Loupedeck] command list was not refreshed: {ex.Message}");
+                        }
                     }
-                    catch (Exception ex)
-                    {
-                        Console.WriteLine($"[Loupedeck] command list was not refreshed: {ex.Message}");
-                    }
-                }
+                });
             };
             loupedeckPlugins.Start();
 
