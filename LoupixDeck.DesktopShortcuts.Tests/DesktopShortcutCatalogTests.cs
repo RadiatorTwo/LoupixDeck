@@ -57,6 +57,25 @@ public class DesktopShortcutCatalogTests
         Assert.Equal("Shift+Win+H", hide.Combo);
     }
 
+    [Fact]
+    public void Kde_launch_shortcuts_are_named_after_their_application()
+    {
+        const string kde =
+            "[org.kde.konsole.desktop]\n" +
+            "_k_friendly_name=Konsole\n" +
+            "_launch=Ctrl+Alt+T,Ctrl+Alt+T,Konsole\n" +
+            "[services][org.kde.dolphin.desktop]\n" +
+            "_launch=Meta+E\n" +
+            "[services][org.kde.spectacle.desktop]\n" +
+            "RectangularRegionScreenShot=Meta+Shift+S\n";
+
+        List<DesktopShortcut> parsed = DesktopShortcutCatalog.ReadKde(kde);
+        Assert.Equal("Ctrl+Alt+T", SingleCombo(parsed, "Konsole"));
+        Assert.Equal("Win+E", SingleCombo(parsed, "dolphin"));
+        Assert.Equal("Shift+Win+S", SingleCombo(parsed, "spectacle: RectangularRegionScreenShot"));
+        Assert.DoesNotContain(parsed, item => item.Label.Contains("services") || item.Label.Contains("_k_"));
+    }
+
     private static string SingleCombo(List<DesktopShortcut> shortcuts, string label) =>
         Assert.Single(shortcuts, item => item.Label == label).Combo;
 }

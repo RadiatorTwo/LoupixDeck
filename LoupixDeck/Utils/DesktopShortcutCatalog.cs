@@ -89,6 +89,9 @@ public static class DesktopShortcutCatalog
     /// <summary>
     /// Parses KDE's <c>kglobalshortcutsrc</c>. Each entry is
     /// <c>action=current,default,name</c>, and current may list alternatives separated by a tab.
+    /// An application's launch shortcut is the <c>_launch</c> entry of its <c>.desktop</c> group,
+    /// written <c>[services][org.kde.dolphin.desktop]</c> on Plasma 6, and is named after that group.
+    /// Other entries that start with an underscore are KConfig metadata, not shortcuts.
     /// shortcut: a chord that itself contains a comma is skipped, the file's usual entry has three comma-separated fields.
     /// </summary>
     public static List<DesktopShortcut> ReadKde(string text, int limit = MachineLimit)
@@ -107,8 +110,10 @@ public static class DesktopShortcutCatalog
 
             if (line[0] == '[')
             {
-                int end = line.IndexOf(']');
-                section = end > 1 ? line[1..end] : "";
+                // A nested group such as [services][org.kde.dolphin.desktop] is named by its last part.
+                int open = line.LastIndexOf('[');
+                int end = line.IndexOf(']', open);
+                section = end > open + 1 ? line[(open + 1)..end] : "";
                 continue;
             }
 
@@ -117,7 +122,8 @@ public static class DesktopShortcutCatalog
                 continue;
 
             string action = line[..eq].Trim();
-            if (action.StartsWith('_'))
+            bool launch = action == "_launch";
+            if (action.StartsWith('_') && !launch)
                 continue;
 
             string[] fields = line[(eq + 1)..].Split(',');
@@ -127,11 +133,21 @@ public static class DesktopShortcutCatalog
                 continue;
 
             string display = fields.Length >= 3 ? UnescapeKde(fields[^1]).Trim() : "";
-            if (display.Length == 0)
-                display = action;
-
             string pretty = PrettySection(section);
-            string label = pretty.Length == 0 ? display : pretty + ": " + display;
+            string label;
+            if (launch)
+            {
+                // Plasma 5 names the application in the third field. Plasma 6 writes the chord only.
+                label = display.Length > 0 ? display : pretty;
+                if (label.Length == 0)
+                    continue;
+            }
+            else
+            {
+                if (display.Length == 0)
+                    display = action;
+                label = pretty.Length == 0 ? display : pretty + ": " + display;
+            }
             found.Add(new DesktopShortcut(label, combo));
             if (found.Count >= limit)
                 break;
