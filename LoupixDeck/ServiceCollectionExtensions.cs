@@ -15,6 +15,7 @@ using LoupixDeck.Services.Diagnostics.Linux.Checks.Plugins;
 using LoupixDeck.Services.DialPresets;
 using LoupixDeck.Services.FolderNavigation;
 using LoupixDeck.Services.IconPacks;
+using LoupixDeck.Services.LoupedeckPlugins;
 using LoupixDeck.Services.Macros;
 using LoupixDeck.Services.Mouse;
 using LoupixDeck.Services.Plugins;
@@ -112,6 +113,7 @@ public static class ServiceCollectionExtensions
         // clash across collectible load contexts, so a single shared load is required.
         collection.AddSingleton<Services.PluginStore.IPluginCommandIndex, Services.PluginStore.PluginCommandIndex>();
         collection.AddSingleton<IPluginManager, PluginManager>();
+        collection.AddSingleton<ILoupedeckPluginHost, LoupedeckPluginHost>();
 
         collection.AddSingleton<IConfigService, ConfigService>();
         collection.AddSingleton<IAssetService, AssetService>();
@@ -356,6 +358,7 @@ public static class ServiceCollectionExtensions
         collection.Forward<IDeviceHostRegistry>(root);
         collection.Forward<IDeviceRouter>(root);
         collection.Forward<IPluginManager>(root);
+        collection.Forward<ILoupedeckPluginHost>(root);
         collection.Forward<Services.Companion.ICompanionCoordinator>(root);
         collection.Forward<Services.Companion.ICompanionContextSync>(root);
         collection.Forward<Services.Companion.ICompanionNavigation>(root);
@@ -465,6 +468,7 @@ public static class ServiceCollectionExtensions
         collection.AddSingleton<ISysCommandService, SysCommandService>();
         collection.AddSingleton<ICommandProvider, CoreCommandProvider>();
         collection.AddSingleton<ICommandProvider, PluginCommandProvider>();
+        collection.AddSingleton<ICommandProvider, LoupedeckPluginCommandProvider>();
         collection.AddSingleton<ICommandRegistry, CommandRegistry>();
 
         // Rewrites this device's rotary bindings onto the commands a plugin replaced them with.

@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.Input;
 using LoupixDeck.Models;
 using LoupixDeck.Services;
+using LoupixDeck.Services.LoupedeckPlugins;
 using LoupixDeck.Services.Plugins;
 using LoupixDeck.Utils;
 using LoupixDeck.ViewModels.Base;
@@ -36,13 +37,17 @@ public partial class PluginsWindowViewModel : DialogViewModelBase<DialogResult>
     /// <summary>The installed-plugins page.</summary>
     public InstalledPluginsViewModel Installed { get; }
 
+    public ILoupedeckPluginHost LoupedeckPlugins { get; }
+
     public PluginsWindowViewModel(IPluginManager pluginManager,
         IDeviceHostRegistry hosts,
-        PluginStoreViewModel pluginStore)
+        PluginStoreViewModel pluginStore,
+        ILoupedeckPluginHost loupedeckPlugins)
     {
         _pluginManager = pluginManager;
         Hosts = hosts;
         PluginStore = pluginStore;
+        LoupedeckPlugins = loupedeckPlugins;
         Installed = new InstalledPluginsViewModel(this);
 
         // The store installs, updates and removes through the same coordinator, so the

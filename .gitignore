@@ -16,6 +16,9 @@
 # Mono auto generated files
 mono_crash.*
 
+# Mono host produced by Loupedeck.PluginHost/build-mono.sh
+/Loupedeck.PluginHost/mono/
+
 # Build results
 [Dd]ebug/
 [Dd]ebugPublic/

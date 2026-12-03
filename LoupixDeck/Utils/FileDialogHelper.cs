@@ -210,6 +210,37 @@ public abstract class FileDialogHelper
     }
 
     /// <summary>
+    /// Picks a Loupedeck <c>.lplug4</c> the user already has. Returns the absolute path, an empty
+    /// string if cancelled, or null when there is no window.
+    /// </summary>
+    public static async Task<string> OpenLoupedeckPluginDialog(Window owner = null)
+    {
+        owner ??= WindowHelper.GetActiveWindow();
+        if (owner == null) return null;
+
+        var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Select Loupedeck Plugin",
+            AllowMultiple = false,
+            FileTypeFilter = new List<FilePickerFileType>
+            {
+                new("Loupedeck plugin")
+                {
+                    Patterns = ["*.lplug4"]
+                },
+                new("All files")
+                {
+                    Patterns = ["*"]
+                }
+            }
+        });
+
+        if (files.Count == 0) return string.Empty;
+
+        return Uri.UnescapeDataString(files[0].Path.AbsolutePath);
+    }
+
+    /// <summary>
     /// Picks a program to add to the apps panel by hand, for anything the scan does not find.
     /// Returns the absolute path, an empty string if cancelled, or null when there is no window.
     /// </summary>
