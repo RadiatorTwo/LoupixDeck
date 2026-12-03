@@ -18,7 +18,7 @@ public sealed class ActiveWindowInfo
 /// </summary>
 public enum ActiveWindowMonitorKind
 {
-    /// <summary>Native compositor focus tracking (COSMIC, sway, niri, Hyprland).</summary>
+    /// <summary>Native compositor focus tracking (COSMIC, sway, niri, Hyprland, KDE Plasma).</summary>
     Wayland,
 
     /// <summary>

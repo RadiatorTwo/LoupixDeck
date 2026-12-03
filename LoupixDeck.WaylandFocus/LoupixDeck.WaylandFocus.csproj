@@ -1,9 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Wayland focus-tracking library, written for LoupixDeck with no external
-    dependencies. Nullable is re-enabled here because the library is written
-    nullable-aware, unlike the main app.
+    Wayland focus-tracking library, written for LoupixDeck. Nullable is
+    re-enabled here because the library is written nullable-aware, unlike
+    the main app. KDE focus uses Tmds.DBus, the same stack as the app;
+    the version comes from Directory.Packages.props.
   -->
   <PropertyGroup>
     <Nullable>enable</Nullable>
@@ -12,6 +13,10 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="LoupixDeck.WaylandFocus.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Tmds.DBus" />
   </ItemGroup>
 
 </Project>
