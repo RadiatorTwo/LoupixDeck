@@ -1021,6 +1021,8 @@ Process matching is case-insensitive, and a trailing `.exe` is ignored. On Linux
 
 LoupixDeck v1.28.0 and later install integrations separately from the app. Open **Plugins** using its main-window header button. The separate window remains usable without a connected device. Its left rail switches between installed plugins and the Plugin Store and shows the installed count plus a badge when updates are pending.
 
+**Install Loupedeck plugin…** takes a `.lplug4` file you already have. That is a plugin from Loupedeck's own software, not an entry in this Plugin Store. A Node plugin's actions appear in the command list once it connects. A .NET plugin is installed and, where it opens a file or an address with `Process.Start`, those calls are pointed at this system's opener. Its actions are not run by this build.
+
 ### Plugin Store
 
 Search the store or browse its two-column tile grid. Each tile shows the plugin's description, author, published version, compatibility, and installed state. Release notes load on demand and can be read without installing anything.

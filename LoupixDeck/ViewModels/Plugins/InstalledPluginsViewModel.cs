@@ -336,6 +336,8 @@ public sealed partial class InstalledPluginsViewModel : ViewModelBase
 
     public IAsyncRelayCommand InstallFromZipCommand => field ??= Relay.Create(InstallFromZipAsync);
 
+    public IAsyncRelayCommand InstallLoupedeckPluginCommand => field ??= Relay.Create(InstallLoupedeckPluginAsync);
+
     public IAsyncRelayCommand RemoveCommand => field ??= Relay.Create(RemoveAsync, () => HasSelection);
 
     public IRelayCommand OpenPluginsFolderCommand => _owner.OpenPluginsFolderCommand;
@@ -353,6 +355,20 @@ public sealed partial class InstalledPluginsViewModel : ViewModelBase
 
         // A freshly installed plugin loads live - rebuild the list so it appears.
         Refresh();
+    }
+
+    private async Task InstallLoupedeckPluginAsync()
+    {
+        var path = await FileDialogHelper.OpenLoupedeckPluginDialog(WindowHelper.GetActiveWindow());
+        if (string.IsNullOrEmpty(path))
+            return;
+
+        var result = await _owner.LoupedeckPlugins.InstallAsync(path);
+        StatusText = result.Ok
+            ? result.OpenersRewritten > 0
+                ? string.Format(Loc.Tr("LoupedeckPlugin_InstalledConverted"), result.Name, result.OpenersRewritten)
+                : string.Format(Loc.Tr("LoupedeckPlugin_Installed"), result.Name)
+            : string.Format(Loc.Tr("LoupedeckPlugin_Failed"), result.Error);
     }
 
     /// <summary>

@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Loupedeck.LinuxHost</RootNamespace>
+    <Description>System opener used by a Loupedeck plugin after its Process.Start calls are rewritten. New code. The plugin host in loupedeckapp remains GPL-3 and is not included.</Description>
+  </PropertyGroup>
+
+</Project>

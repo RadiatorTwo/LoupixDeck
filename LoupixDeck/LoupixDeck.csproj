@@ -73,5 +73,9 @@
     <PackageReference Include="System.Management" />
     <PackageReference Include="System.Numerics.Tensors" />
     <PackageReference Include="Tmds.DBus" />
+    <PackageReference Include="Mono.Cecil" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Loupedeck.LinuxHost\Loupedeck.LinuxHost.csproj" />
   </ItemGroup>
 </Project>
