@@ -983,7 +983,7 @@
   "Settings_FPSLimit": "FPS-Grenze",
   "Settings_FallbackProfile": "Ausweichprofil",
   "Settings_Feedback": "Feedback",
-  "Settings_FfmpegWasNotFoundOn": "ffmpeg wurde im PATH nicht gefunden. Für einen Video-Bildschirmschoner ffmpeg installieren.",
+  "Settings_FfmpegWasNotFoundOn": "ffmpeg wurde im PATH nicht gefunden. Das Paket ffmpeg installieren, damit Einzelbilder aus einem Video-Bildschirmschoner oder Wallpaper-Clip erzeugt werden können. Für einen eigenen Clip ist kein Plugin nötig.",
   "Settings_FillsTheWholeDisplayAfter": "Füllt die gesamte Anzeige, wenn das Gerät im Leerlauf ist — entweder ein Video/GIF oder eine von einem Plugin gelieferte Animation. Stoppt bei jeder Eingabe.",
   "Settings_Firmware": "Firmware",
   "Settings_FirstKeyCentreX": "Mitte der ersten Taste X",
