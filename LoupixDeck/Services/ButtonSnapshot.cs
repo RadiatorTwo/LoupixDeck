@@ -124,6 +124,16 @@ public static class ButtonSnapshot
                         rotary.FnRotaryRightCommand = null;
                     if (!snapshot.ContainsKey("FnStripTapCommand"))
                         rotary.FnStripTapCommand = null;
+                    // Feel is written only when it differs from one step per click. Populate leaves
+                    // a target's old values in place when the snapshot omits them.
+                    if (!snapshot.ContainsKey("InvertTurn"))
+                        rotary.InvertTurn = false;
+                    if (!snapshot.ContainsKey("DetentsPerStep"))
+                        rotary.DetentsPerStep = 1;
+                    if (!snapshot.ContainsKey("StepsPerDetent"))
+                        rotary.StepsPerDetent = 1;
+                    if (!snapshot.ContainsKey("Accelerate"))
+                        rotary.Accelerate = false;
                     rotary.RewireAfterLoad();
                     break;
             }
@@ -182,7 +192,11 @@ public static class ButtonSnapshot
                        && rotary.StripShowValue
                        && rotary.StripLook == StripSegmentLook.Dial
                        && CommandBinding.IsNullOrEmpty(rotary.StripTapCommand)
-                       && CommandBinding.IsNullOrEmpty(rotary.FnStripTapCommand);
+                       && CommandBinding.IsNullOrEmpty(rotary.FnStripTapCommand)
+                       && !rotary.InvertTurn
+                       && rotary.DetentsPerStep == 1
+                       && rotary.StepsPerDetent == 1
+                       && !rotary.Accelerate;
 
             default:
                 return button == null;

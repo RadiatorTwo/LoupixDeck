@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel;
+using System.Diagnostics;
 using System.IO.Hashing;
 using System.Threading;
 using LoupixDeck.Localization;
@@ -2818,6 +2819,10 @@ public partial class LoupedeckLiveSController(
         }
     }
 
+    // One per physical dial. A page change keeps a half-finished slow step; DialFeel drops it
+    // when the gap says the turn is over, or the direction changes.
+    private readonly Dictionary<int, DialFeelState> _dialFeel = new();
+
     private void OnRotate(object sender, RotateEventArgs e)
     {
         using var _routerScope = router.Enter(serviceProvider);
@@ -2871,7 +2876,13 @@ public partial class LoupedeckLiveSController(
         if (resolved == null) return;
         var (page, btn) = resolved.Value;
         if (_isDeviceOff && !btn.EnableWhenOff) return;
-        var leftTurn = e.Delta < 0;
+        if (!_dialFeel.TryGetValue(idx, out DialFeelState feelState))
+            _dialFeel[idx] = feelState = new DialFeelState();
+        int ticks = DialFeel.Apply(e.Delta, btn.InvertTurn, btn.DetentsPerStep, btn.StepsPerDetent,
+            btn.Accelerate, feelState, Stopwatch.GetTimestamp(), Stopwatch.Frequency);
+        if (ticks == 0) return;
+
+        var leftTurn = ticks < 0;
         CommandBinding left = Shifted(btn.RotaryLeftCommand, btn.FnRotaryLeftCommand);
         CommandBinding right = Shifted(btn.RotaryRightCommand, btn.FnRotaryRightCommand);
         var command = leftTurn ? left : right;
@@ -2889,7 +2900,7 @@ public partial class LoupedeckLiveSController(
 
         var wrap = leftTurn ? page?.KnobLeftWrap : page?.KnobRightWrap;
         var wrapped = wrap?.Apply(command) ?? command;
-        FireAndForget(wrapped, ButtonTargets.RotaryEncoder, idx, e.Delta);
+        FireAndForget(wrapped, ButtonTargets.RotaryEncoder, idx, ticks);
     }
 
     /// <summary>
@@ -4121,9 +4132,9 @@ public partial class LoupedeckLiveSController(
 
         // The Loupedeck CT has 8 round + 12 named square buttons (20 total, sized via
         // its own Buttons[] in LoupedeckCtDevice) — give the 8 round ones the same
-        // numeric-page-selector defaults as Razer/Live, and leave the 12 named ones
-        // blank since their physical labels (home/undo/save/...) don't map to an
-        // obvious default command.
+        // numeric-page-selector defaults as Razer/Live. The keyboard key toggles the
+        // desktop on-screen keyboard. The other named keys stay blank. A saved binding
+        // is kept either way.
         if (device is LoupedeckDevice.Device.LoupedeckCtDevice)
         {
             var ctDefaults = new (Constants.ButtonType Id, string Cmd)[]
@@ -4138,7 +4149,7 @@ public partial class LoupedeckLiveSController(
                 (Constants.ButtonType.BUTTON7, "System.NextPage"),
                 (Constants.ButtonType.CT_HOME, null),
                 (Constants.ButtonType.CT_UNDO, null),
-                (Constants.ButtonType.CT_KEYBOARD, null),
+                (Constants.ButtonType.CT_KEYBOARD, "System.OnScreenKeyboard"),
                 (Constants.ButtonType.CT_ENTER, null),
                 (Constants.ButtonType.CT_SAVE, null),
                 (Constants.ButtonType.CT_FN_L, null),

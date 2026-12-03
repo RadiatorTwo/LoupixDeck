@@ -452,7 +452,7 @@ The workspace menu's **Convert to folder** copies its touch pages and folders in
 
 Some plugin commands open a temporary folder directly on the device, for example an audio mixer, an OBS scene picker, or a monitoring dashboard. The folder uses the active device's real key layout rather than assuming a 5×3 grid. The bottom-left key is reserved for Back; on 4×3 devices, entries stay within the twelve centre keys and do not overwrite the side strips.
 
-Opening a different profile or workspace closes the current folder, including nested folders, and draws the selected layout. Leaving through the Back key instead returns to the previous folder level or the normal page.
+Opening a different profile or workspace closes the current folder, including nested folders, and draws the selected layout. Leaving through the Back key instead returns to the previous folder level or the normal page. The `Folder Back` and `Close All Folders` commands work on plugin folders too: `Folder Back` goes back one plugin folder level first, and `Close All Folders` closes plugin folders and custom folders together.
 
 A plugin folder can also supply side-strip content, dial labels, and value indicators. If it supplies none, the strips stay black. Parent folders stop updating the visible view while a subfolder is open. Changing touch pages closes an open plugin menu before drawing the new page. On a video-wallpaper page, the open folder sits on the clip's last frame.
 
@@ -702,11 +702,13 @@ Each rotary control can have separate command sequences for:
 - Button press.
 - Strip tap: on a device with side strips, a tap on the knob's segment of a side strip in `Dial labels` mode. Left empty, the tap keeps its previous behavior, such as muting an audio segment. Set the strip style row's `Look` to `Strip tap button` to make the segment look and update like that command's touch key, for example a plugin's like toggle; a command that draws no key image keeps the dial look.
 
+The **Turn** choice under the title sets how far one detent goes. **Original** is one step per click. **Slow 1/2** and **Slow 1/3** wait for two or three clicks in the same direction before one step; a pause or a change of direction starts that count again. **Fast 2x** and **Fast 3x** repeat the step on every click. **Accelerate** stays at one step at a normal pace and repeats it, up to ten, when the dial is spun quickly. **Invert direction** swaps left and right. A profile saved before this choice existed keeps one step per click, and saving it again leaves the new fields out while they stay at those defaults. The same choice applies to the CT centre wheel. A plugin that has taken over the dial, an open plugin folder, and the wheel's mode menu still follow the raw turn.
+
 ### Adjustment commands
 
 A plugin adjustment command controls the whole dial: turning changes its value and pressing runs the plugin's reset action, such as resetting a value or toggling mute. Assign it to one turn direction; an empty opposite direction and an empty press slot borrow that command. An explicitly assigned gesture keeps its own action. Ordinary commands keep their normal separate-gesture behavior.
 
-Fast turns pass the encoder's tick count as one adjustment rather than replaying a plain command for each detent. On a device with side strips, a command that reports a scale value shows a bar (or an arc, see below) and value text. A text-only value keeps a caption without a bar. Changes made in the external application also refresh the dial when the plugin reports them.
+Fast turns pass the scaled tick count as one adjustment rather than replaying a plain command for each detent. The Turn choice above is what scales that count. On a device with side strips, a command that reports a scale value shows a bar (or an arc, see below) and value text. A text-only value keeps a caption without a bar. Changes made in the external application also refresh the dial when the plugin reports them.
 
 Plugins may supply one-time migration rules for old per-gesture bindings. Matching dials across profiles and workspaces are rewritten to the new command, with a backup at `<config>.premigration.<timestamp>.bak` before saving. A failed migration leaves the file unchanged, and a completed rule is not rerun if you later rebuild a binding manually. Dials that do not match the rule are kept.
 
@@ -784,6 +786,8 @@ Copy/paste carries the split and its artwork; clearing a wheel mode removes them
 ## Physical Buttons
 
 Physical buttons are edited similarly to touch buttons, but without the touch-screen layer editor. Double-click a physical button in the main window, then assign one or more commands.
+
+On a new Loupedeck CT profile the keyboard key runs `On-screen keyboard`. An existing profile keeps that key's current command, including none. The command shows or hides the desktop's own keyboard. On Linux it uses a standalone keyboard when one is installed (`wvkbd-mobintl`, `onboard`, or `florence`), because that appears as a window. Otherwise it toggles KDE Plasma's virtual keyboard, which shows when a text field is focused and only if Plasma has a keyboard backend. On Windows it toggles the On-Screen Keyboard. On macOS it toggles Keyboard Viewer. The same command can be assigned to any other control.
 
 On a Loupedeck CT, either fn key shifts the other controls while it has no command of its own. Hold, the default, runs a control's fn binding only while fn is down. Latch, chosen in that fn key's editor, keeps the shift on until fn is pressed again. The fn key is drawn lit while the shift is on, and each shifted control shows the command the next press runs. A control that stores an fn binding is marked. Changing workspace turns the shift off. An fn key that already has its own command keeps that command and does not shift. Edit fn binding, in a control's editor, sets the shifted sequence for a key, a knob (turn, press, and strip tap), a physical button, or a wheel segment. Commands on a free-draw side strip's segments stay as they are.
 

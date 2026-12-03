@@ -61,6 +61,14 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
                 SelectedStripLook = StripLookOptions.FirstOrDefault(o => o.Look == ButtonData.StripLook)
                                     ?? StripLookOptions[0];
                 break;
+            case nameof(RotaryButton.DetentsPerStep):
+            case nameof(RotaryButton.StepsPerDetent):
+            case nameof(RotaryButton.Accelerate):
+                // Undo, paste and Clear write the button directly. A combo change sets these
+                // itself and must not be overwritten mid-write.
+                if (!_syncingFeel)
+                    SyncDialFeel();
+                break;
         }
 
         History?.NotifyChanged();
@@ -151,6 +159,7 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
                                  ?? StripIndicatorOptions[0];
         SelectedStripLook = StripLookOptions.FirstOrDefault(o => o.Look == ButtonData.StripLook)
                             ?? StripLookOptions[0];
+        SyncDialFeel();
 
         OnPropertyChanged(nameof(IsWheel));
         OnPropertyChanged(nameof(ShowStripStyle));
@@ -217,6 +226,53 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
         if (ButtonData == null || value == null || ButtonData.StripLook == value.Look) return;
 
         ButtonData.StripLook = value.Look;
+    }
+
+    /// <summary>The turn presets offered for this dial, labelled in the UI language.</summary>
+    public IReadOnlyList<DialFeelOption> DialFeelOptions { get; } = DialFeelOption.All();
+
+    /// <summary>
+    /// The preset that matches the dial, or null when the stored numbers are a combination the
+    /// picker does not offer. Null does not rewrite the dial.
+    /// </summary>
+    [ObservableProperty]
+    public partial DialFeelOption SelectedDialFeel { get; set; }
+
+    private bool _syncingFeel;
+
+    partial void OnSelectedDialFeelChanged(DialFeelOption value)
+    {
+        if (_syncingFeel || ButtonData == null || value == null || value.Matches(ButtonData))
+            return;
+
+        _syncingFeel = true;
+        try
+        {
+            ButtonData.DetentsPerStep = value.DetentsPerStep;
+            ButtonData.StepsPerDetent = value.StepsPerDetent;
+            ButtonData.Accelerate = value.Accelerate;
+        }
+        finally
+        {
+            _syncingFeel = false;
+        }
+    }
+
+    /// <summary>Points the picker at the preset the dial already has, without writing back.</summary>
+    private void SyncDialFeel()
+    {
+        if (ButtonData == null)
+            return;
+
+        _syncingFeel = true;
+        try
+        {
+            SelectedDialFeel = DialFeelOptions.FirstOrDefault(o => o.Matches(ButtonData));
+        }
+        finally
+        {
+            _syncingFeel = false;
+        }
     }
 
     /// <summary>True when the dial has a strip icon set.</summary>
@@ -547,5 +603,30 @@ public sealed record StripLookOption(StripSegmentLook Look, string Label)
     [
         new(StripSegmentLook.Dial, Loc.Tr("RotaryButton_StripLookDial")),
         new(StripSegmentLook.TapCommand, Loc.Tr("RotaryButton_StripLookTap"))
+    ];
+}
+
+/// <summary>
+/// One turn preset in the rotary editor. A stored combination that matches none of these leaves
+/// the picker empty and is left as it is.
+/// </summary>
+public sealed record DialFeelOption(int DetentsPerStep, int StepsPerDetent, bool Accelerate, string Label)
+{
+    public override string ToString() => Label;
+
+    public bool Matches(RotaryButton button) =>
+        button.DetentsPerStep == DetentsPerStep
+        && button.StepsPerDetent == StepsPerDetent
+        && button.Accelerate == Accelerate;
+
+    /// <summary>Every preset, labelled in the UI language.</summary>
+    public static IReadOnlyList<DialFeelOption> All() =>
+    [
+        new(1, 1, false, Loc.Tr("RotaryButton_FeelOriginal")),
+        new(2, 1, false, Loc.Tr("RotaryButton_FeelSlow2")),
+        new(3, 1, false, Loc.Tr("RotaryButton_FeelSlow3")),
+        new(1, 2, false, Loc.Tr("RotaryButton_FeelFast2")),
+        new(1, 3, false, Loc.Tr("RotaryButton_FeelFast3")),
+        new(1, 1, true, Loc.Tr("RotaryButton_FeelAccel"))
     ];
 }
