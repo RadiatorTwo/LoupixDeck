@@ -115,6 +115,11 @@ public sealed class LoupedeckPluginLink
 
     public IReadOnlyList<LoupedeckAction> Actions => _actions;
 
+    /// <summary>Events the plugin sends, such as a key shortcut or a changed action list. Called off the read loop.</summary>
+    public Action<string, JObject> OnEvent { get; set; }
+
+    public event Action ActionsUpdated;
+
     public string Label(string action)
     {
         lock (_gate)
@@ -136,6 +141,13 @@ public sealed class LoupedeckPluginLink
         link._actions = ReadActions(list["data"] as JObject);
         _ = link.AskForText();
         return link;
+    }
+
+    public async Task RefreshActionsAsync()
+    {
+        var list = await SendAsync("GetActionList", new JObject { ["pluginName"] = _pluginName });
+        _actions = ReadActions(list["data"] as JObject);
+        ActionsUpdated?.Invoke();
     }
 
     public async Task ExecuteAsync(string action, int? clicks)
@@ -206,6 +218,14 @@ public sealed class LoupedeckPluginLink
                     ready.TrySetResult(ok);
                     if (!ok)
                         break;
+                    continue;
+                }
+                if (kind == "Event")
+                {
+                    var sink = OnEvent;
+                    var parameters = message["parameters"] as JObject ?? [];
+                    if (sink != null)
+                        _ = Task.Run(() => sink(name, parameters));
                     continue;
                 }
                 if (name == "ActionTextChanged")

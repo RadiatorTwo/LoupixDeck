@@ -103,6 +103,26 @@ public class LoupedeckPluginTests
     }
 
     [Fact]
+    public void ADotNetPluginCallsTheGplHostOpener()
+    {
+        var api = PluginApiPath();
+        var root = NewRoot();
+        var plugin = Path.Combine(root, "Plugin.dll");
+        WriteOpener(plugin);
+
+        var conversion = LoupedeckPluginConverter.Apply(root, api, "");
+
+        Assert.Equal(1, conversion.OpenersRewritten);
+        Assert.False(File.Exists(Path.Combine(root, "Loupedeck.LinuxHost.dll")));
+        using var module = ModuleDefinition.ReadModule(plugin);
+        var call = module.GetType("Opener").Methods.Single(m => m.Name == "Go").Body.Instructions
+            .Single(i => i.OpCode == OpCodes.Call);
+        var target = (MethodReference)call.Operand;
+        Assert.Equal("Loupedeck.LinuxHost.ProcessShim", target.DeclaringType.FullName);
+        Assert.Equal("PluginApi", target.DeclaringType.Scope.Name);
+    }
+
+    [Fact]
     public void AnAssemblyReferenceCanBePointedAtAStandIn()
     {
         var root = NewRoot();
@@ -245,6 +265,21 @@ public class LoupedeckPluginTests
     }
 
     private static string Shim() => typeof(Loupedeck.LinuxHost.ProcessShim).Assembly.Location;
+
+    private static string PluginApiPath()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "LoupixDeck.slnx")))
+            dir = dir.Parent;
+        Assert.NotNull(dir);
+        foreach (var configuration in new[] { "Debug", "Release" })
+        {
+            var path = Path.Combine(dir.FullName, "Loupedeck.PluginHost", "core", "bin", configuration, "net10.0", "PluginApi.dll");
+            if (File.Exists(path))
+                return path;
+        }
+        throw new FileNotFoundException("PluginApi.dll was not built");
+    }
 
     private static string NewRoot()
     {

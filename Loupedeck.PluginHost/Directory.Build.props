@@ -1,0 +1,10 @@
+<Project>
+  <!-- Keep the repo's language and framework settings, and opt out of its central
+       package versions. This host pins the SkiaSharp build it was written against. -->
+  <Import Project="../Directory.Build.props" />
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+    <!-- Several projects share this directory. Each needs its own assets file. -->
+    <BaseIntermediateOutputPath>$(MSBuildProjectDirectory)/obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
+  </PropertyGroup>
+</Project>

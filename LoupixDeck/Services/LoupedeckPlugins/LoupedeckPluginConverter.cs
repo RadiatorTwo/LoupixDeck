@@ -1,5 +1,6 @@
 // New code for LoupixDeck (MIT).
-// The plugin host in loupedeckapp (plugin_host.py, plugin_port.py, dotnet/PluginApi) remains GPL-3 and is not included here.
+// The plugin host it rewrites calls into is the separate GPL-3 program under Loupedeck.PluginHost.
+// That program is not compiled into this assembly. Its sources remain GPL-3.
 
 using Mono.Cecil;
 using Mono.Cecil.Cil;
@@ -52,9 +53,14 @@ public static class LoupedeckPluginConverter
             }
         }
 
-        var destination = Path.Combine(pluginDirectory, "Loupedeck.LinuxHost.dll");
-        if (!File.Exists(destination))
-            File.Copy(shimAssemblyPath, destination);
+        // PluginApi already contains ProcessShim, and the plugin host process loads that
+        // assembly. The small opener is a separate assembly a plugin has to have beside it.
+        if (!string.Equals(shim.Assembly.Name.Name, "PluginApi", StringComparison.Ordinal))
+        {
+            var destination = Path.Combine(pluginDirectory, "Loupedeck.LinuxHost.dll");
+            if (!File.Exists(destination))
+                File.Copy(shimAssemblyPath, destination);
+        }
 
         return new LoupedeckConversion { OpenersRewritten = openers, ReferencesSwapped = swapped };
     }
@@ -134,6 +140,7 @@ public static class LoupedeckPluginConverter
                         if (replacement == null)
                             continue;
                         var imported = module.ImportReference(replacement);
+                        Rescope(module, imported.DeclaringType, shim.Assembly.Name.Name);
                         instruction.OpCode = OpCodes.Call;
                         instruction.Operand = imported;
                         count++;
@@ -145,6 +152,23 @@ public static class LoupedeckPluginConverter
             Backup(pluginDirectory, path);
             module.Write(path);
             return count;
+        }
+    }
+
+    /// <summary>Keeps a single reference to an assembly when the rewrite added a second one.</summary>
+    private static void Rescope(ModuleDefinition module, TypeReference imported, string assemblyName)
+    {
+        var refs = module.AssemblyReferences.Where(r => r.Name == assemblyName).ToList();
+        if (refs.Count < 2)
+            return;
+        var keep = refs[0];
+        foreach (var extra in refs.Skip(1))
+        {
+            foreach (var type in module.GetTypeReferences().Where(t => t.Scope == extra))
+                type.Scope = keep;
+            if (imported.Scope == extra)
+                imported.Scope = keep;
+            module.AssemblyReferences.Remove(extra);
         }
     }
 

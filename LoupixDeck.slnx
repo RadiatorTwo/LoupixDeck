@@ -21,6 +21,12 @@
   <Project Path="LoupixDeck.DesktopShortcuts.Tests/LoupixDeck.DesktopShortcuts.Tests.csproj" />
   <Project Path="LoupixDeck.KWinActivate.Tests/LoupixDeck.KWinActivate.Tests.csproj" />
   <Project Path="LoupixDeck.LoupedeckPlugins.Tests/LoupixDeck.LoupedeckPlugins.Tests.csproj" />
+  <Project Path="Loupedeck.PluginHost/core/LoupedeckHost.csproj" />
+  <Project Path="Loupedeck.PluginHost/core/PluginApi.csproj" />
+  <Project Path="Loupedeck.PluginHost/core/Shim.WindowsInput.csproj" />
+  <Project Path="Loupedeck.PluginHost/core/Shim.AudioSwitcher.AudioApi.csproj" />
+  <Project Path="Loupedeck.PluginHost/core/Shim.AudioSwitcher.AudioApi.CoreAudio.csproj" />
+  <Project Path="Loupedeck.PluginHost/core/Shim.LoupedeckShared.csproj" />
   <Project Path="LoupixDeck/LoupixDeck.csproj" />
   <Project Path="LoupixDeck.Setup/LoupixDeck.Setup.csproj" />
   <Project Path="LoupixDeck.Uninstall/LoupixDeck.Uninstall.csproj" />

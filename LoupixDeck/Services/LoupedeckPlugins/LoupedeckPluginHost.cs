@@ -1,10 +1,13 @@
 // New code for LoupixDeck (MIT).
-// The plugin host in loupedeckapp (plugin_host.py, plugin_port.py, dotnet/PluginApi) remains GPL-3 and is not included here.
+// The .NET plugin program it starts is Loupedeck.PluginHost, which remains GPL-3 and is not compiled into this assembly.
 
 using System.Diagnostics;
 using System.Net.WebSockets;
 using System.Security.Cryptography;
+using LoupixDeck.Services.Mouse;
+using Microsoft.Extensions.DependencyInjection;
 using LoupixDeck.Utils;
+using Newtonsoft.Json.Linq;
 
 namespace LoupixDeck.Services.LoupedeckPlugins;
 
@@ -22,7 +25,7 @@ public interface ILoupedeckPluginHost
 
     IReadOnlyList<LoupedeckLoadedPlugin> Catalog { get; }
 
-    /// <summary>Unpacks a .lplug4 the user already has and starts it when it is a Node plugin.</summary>
+    /// <summary>Unpacks a .lplug4 the user already has and starts it.</summary>
     Task<LoupedeckInstallResult> InstallAsync(string packagePath);
 
     void Start();
@@ -33,12 +36,12 @@ public interface ILoupedeckPluginHost
 }
 
 /// <summary>
-/// Installs and runs Loupedeck .lplug4 plugins. Node plugins speak the public websocket
-/// protocol. A .NET plugin is converted at install and kept on disk; this host does not
-/// load its assembly.
+/// Installs and runs Loupedeck .lplug4 plugins. Node plugins run under Node. A .NET plugin
+/// runs in the separate GPL-3 host program, which is not compiled into this assembly.
 /// </summary>
 public sealed class LoupedeckPluginHost : ILoupedeckPluginHost
 {
+    private readonly IDeviceHostRegistry _devices;
     private readonly object _gate = new();
     private readonly Dictionary<string, Running> _running = new(StringComparer.Ordinal);
     private IReadOnlyList<LoupedeckLoadedPlugin> _catalog = [];
@@ -46,16 +49,25 @@ public sealed class LoupedeckPluginHost : ILoupedeckPluginHost
 
     public event Action CatalogChanged;
 
+    public LoupedeckPluginHost(IDeviceHostRegistry devices) => _devices = devices;
+
     public IReadOnlyList<LoupedeckLoadedPlugin> Catalog => _catalog;
 
     public static string PluginsRoot => Path.Combine(FileDialogHelper.GetConfigDir(), "loupedeck-plugins");
+
+    /// <summary>The folder the GPL-3 host program and its stand-ins are copied into.</summary>
+    public static string HostDirectory()
+    {
+        var dir = Path.Combine(AppContext.BaseDirectory, "plugin-host");
+        return File.Exists(Path.Combine(dir, "LoupedeckHost.dll")) ? dir : "";
+    }
 
     public Task<LoupedeckInstallResult> InstallAsync(string packagePath)
     {
         return Task.Run(() =>
         {
             var result = LoupedeckPluginInstaller.Install(
-                packagePath, PluginsRoot, ShimPath(), Path.Combine(PluginsRoot, "_standins"));
+                packagePath, PluginsRoot, ShimPath(), StandInDirectory());
             if (result.Ok)
                 _ = RunDirectoryAsync(Path.Combine(PluginsRoot, result.Name), attempt: 1);
             return result;
@@ -99,11 +111,6 @@ public sealed class LoupedeckPluginHost : ILoupedeckPluginHost
         var info = ReadInstalled(directory);
         if (info == null)
             return;
-        if (info.Runtime != "nodejs")
-        {
-            Publish(info, []);
-            return;
-        }
 
         var entry = Path.Combine(directory, info.Entry.Replace('/', Path.DirectorySeparatorChar));
         if (!File.Exists(entry))
@@ -113,22 +120,45 @@ public sealed class LoupedeckPluginHost : ILoupedeckPluginHost
             return;
         }
 
+        var fileName = "node";
+        var leading = new List<string>();
+        if (info.Runtime == "dotnet")
+        {
+            var hostDll = Path.Combine(HostDirectory(), "LoupedeckHost.dll");
+            if (!File.Exists(hostDll))
+            {
+                Console.WriteLine($"[Loupedeck] {info.Name}: the .NET plugin host is not beside the app");
+                Publish(info, []);
+                return;
+            }
+            fileName = "dotnet";
+            leading.Add(hostDll);
+        }
+        else if (info.Runtime != "nodejs")
+        {
+            Publish(info, []);
+            return;
+        }
+
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
         var listener = LoupedeckPluginListener.Start();
         var process = new Process();
         process.StartInfo = new ProcessStartInfo
         {
-            FileName = "node",
-            WorkingDirectory = directory,
+            FileName = fileName,
+            WorkingDirectory = Path.GetDirectoryName(entry) ?? directory,
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
+        foreach (var argument in leading)
+            process.StartInfo.ArgumentList.Add(argument);
         process.StartInfo.ArgumentList.Add(entry);
         process.StartInfo.Environment["LPS_SERVER_URL"] = listener.Url;
         process.StartInfo.Environment["LPS_SESSION_TOKEN"] = token;
         process.StartInfo.Environment["LPS_PLUGIN_NAME"] = info.Name;
         process.StartInfo.Environment["LPS_PLUGIN_PACKAGE_DIRECTORY_PATH"] = directory;
+        process.StartInfo.Environment["LPS_PLUGIN_DATA_DIRECTORY"] = Path.Combine(directory, ".data");
         process.EnableRaisingEvents = true;
 
         var running = new Running();
@@ -171,6 +201,8 @@ public sealed class LoupedeckPluginHost : ILoupedeckPluginHost
         {
             var socket = await listener.AcceptAsync(cancel.Token);
             var link = await LoupedeckPluginLink.AcceptAsync(socket, token, info.Name, CancellationToken.None);
+            link.OnEvent = (name, parameters) => OnPluginEvent(link, name, parameters);
+            link.ActionsUpdated += () => Publish(info, link.Actions);
             running.Link = link;
             Publish(info, link.Actions);
         }
@@ -242,7 +274,56 @@ public sealed class LoupedeckPluginHost : ILoupedeckPluginHost
         return LoupedeckPackage.ValidName(info.Name) ? info : null;
     }
 
-    private static string ShimPath() => Path.Combine(AppContext.BaseDirectory, "Loupedeck.LinuxHost.dll");
+    private void OnPluginEvent(LoupedeckPluginLink link, string name, JObject parameters)
+    {
+        var provider = _devices.Primary?.Provider;
+        var keyboard = provider?.GetService<IUInputKeyboard>();
+        var mouse = provider?.GetService<IVirtualMouse>();
+        switch (name)
+        {
+            case "SendKeyboardShortcut":
+                var combo = parameters.Value<string>("combo");
+                if (keyboard != null && !string.IsNullOrWhiteSpace(combo))
+                    keyboard.SendKeyCombination(KeyNames.SplitCombination(combo));
+                break;
+            case "SendText":
+                var text = parameters.Value<string>("text");
+                if (keyboard != null && !string.IsNullOrEmpty(text))
+                    keyboard.SendText(text);
+                break;
+            case "KeyState":
+                var key = parameters.Value<string>("key");
+                if (keyboard == null || string.IsNullOrEmpty(key))
+                    break;
+                if (parameters.Value<bool?>("down") == true)
+                    keyboard.KeyDown(key);
+                else
+                    keyboard.KeyUp(key);
+                break;
+            case "Scroll":
+                var clicks = parameters.Value<int?>("clicks") ?? 0;
+                if (mouse != null && clicks != 0 && parameters.Value<bool?>("horizontal") != true)
+                    mouse.Scroll(clicks);
+                break;
+            case "ActionListChanged":
+                _ = link.RefreshActionsAsync();
+                break;
+        }
+    }
+
+    private static string ShimPath()
+    {
+        var api = Path.Combine(HostDirectory(), "PluginApi.dll");
+        if (File.Exists(api))
+            return api;
+        return Path.Combine(AppContext.BaseDirectory, "Loupedeck.LinuxHost.dll");
+    }
+
+    private static string StandInDirectory()
+    {
+        var host = HostDirectory();
+        return host.Length > 0 ? host : Path.Combine(PluginsRoot, "_standins");
+    }
 
     private void StopAll()
     {

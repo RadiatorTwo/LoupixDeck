@@ -1,0 +1,6 @@
+<Project>
+  <!-- This host pins its own package versions. The repo's central versions do not apply here. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+</Project>

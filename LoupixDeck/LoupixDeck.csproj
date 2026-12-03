@@ -77,5 +77,18 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Loupedeck.LinuxHost\Loupedeck.LinuxHost.csproj" />
+    <!-- Builds the GPL-3 host. Its assembly is not referenced by this project. -->
+    <ProjectReference Include="..\Loupedeck.PluginHost\core\LoupedeckHost.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <SkipGetTargetFrameworkProperties>true</SkipGetTargetFrameworkProperties>
+    </ProjectReference>
   </ItemGroup>
+  <Target Name="CopyLoupedeckPluginHost" AfterTargets="Build">
+    <ItemGroup>
+      <_PlugHost Include="$(MSBuildThisFileDirectory)..\Loupedeck.PluginHost\core\bin\$(Configuration)\net10.0\**\*.*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_PlugHost)"
+          DestinationFiles="@(_PlugHost->'$(OutputPath)plugin-host\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+  </Target>
 </Project>
