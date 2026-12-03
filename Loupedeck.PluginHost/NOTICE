@@ -1,0 +1,8 @@
+These sources are the Loupedeck plugin host from loupedeckapp.
+
+They remain under the GNU General Public License, version 3. The license text is
+LICENSE in this directory. The rest of LoupixDeck is under the MIT license.
+This host is a separate program. LoupixDeck starts it; it is not compiled into
+the LoupixDeck assembly.
+
+Nothing in this directory is Logitech's.

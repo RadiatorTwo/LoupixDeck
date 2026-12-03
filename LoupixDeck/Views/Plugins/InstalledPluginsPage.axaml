@@ -151,6 +151,9 @@
                                 Content="{loc:Tr Settings_InstallFromZip}"
                                 Command="{Binding InstallFromZipCommand}" />
                         <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                Content="{loc:Tr Settings_InstallLoupedeckPlugin}"
+                                Command="{Binding InstallLoupedeckPluginCommand}" />
+                        <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                                 Content="{loc:Tr Settings_OpenPluginsFolder}"
                                 Command="{Binding OpenPluginsFolderCommand}" />
                     </StackPanel>

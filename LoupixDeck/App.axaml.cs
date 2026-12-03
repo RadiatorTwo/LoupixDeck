@@ -8,6 +8,7 @@ using LoupixDeck.Localization;
 using LoupixDeck.Models;
 using LoupixDeck.Registry;
 using LoupixDeck.Services;
+using LoupixDeck.Services.Commands;
 using LoupixDeck.Views;
 using LoupixDeck.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
@@ -269,6 +270,25 @@ public partial class App : Application
                 desktop.Shutdown();
                 return;
             }
+
+            // Loupedeck .lplug4 plugins the user installed. Node plugins connect in the
+            // background; when their actions arrive, every device's command list picks them up.
+            var loupedeckPlugins = root.GetRequiredService<Services.LoupedeckPlugins.ILoupedeckPluginHost>();
+            loupedeckPlugins.CatalogChanged += () =>
+            {
+                foreach (var device in registry.Hosts.ToList())
+                {
+                    try
+                    {
+                        device.Provider.GetRequiredService<ICommandRegistry>().Initialize();
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"[Loupedeck] command list was not refreshed: {ex.Message}");
+                    }
+                }
+            };
+            loupedeckPlugins.Start();
 
             // Arm runtime hot-plug now that the initial device set is up.
             StartHotPlug();
