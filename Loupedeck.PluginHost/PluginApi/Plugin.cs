@@ -66,13 +66,19 @@ namespace Loupedeck
 
         public virtual Boolean UninstallAdmin() { return true; }
 
+        public virtual Boolean IsApplicationInstalled()
+        {
+            var app = this.ClientApplication;
+            return app != null && app.IsInstalled();
+        }
+
         public PluginEvents PluginEvents { get; private set; }
 
         public KeyboardApi KeyboardApi { get; private set; }
 
         public INativeApi NativeApi { get; private set; }
 
-        public PluginLocalization Localization { get; private set; }
+        public PluginLocalizationEngine Localization { get; private set; }
 
         // For actions declared in a configuration file rather than as classes.
         public virtual PluginActionParameter[] GetActionParameterValues(String actionName) { return null; }
@@ -168,6 +174,11 @@ namespace Loupedeck
 
         public event EventHandler<ClientApplicationChangedEventArgs> ApplicationStopped;
 
+        // A second process of the same application, as well as the first.
+        public event EventHandler<ClientApplicationChangedEventArgs> ApplicationInstanceStarted;
+
+        public event EventHandler<ClientApplicationChangedEventArgs> ApplicationInstanceStopped;
+
         internal void RaiseStarted()
         {
             var h = this.ApplicationStarted;
@@ -210,18 +221,25 @@ namespace Loupedeck
         public void RaiseEvent(String name) { }
     }
 
-    public class PluginLocalization
+    public class PluginLocalizationEngine
     {
-        internal PluginLocalization() { }
+        internal PluginLocalizationEngine() { }
 
         public String CurrentLanguage { get; private set; }
 
         public Boolean SetCurrentLanguage(String languageId) { this.CurrentLanguage = languageId; return true; }
     }
 
+    public class PluginLocalization : PluginLocalizationEngine
+    {
+        internal PluginLocalization() { }
+    }
+
     public static class LocalizationEngine
     {
         public static String DefaultLanguage = "en-US";
+
+        public static String GetString(String key) { return key ?? ""; }
     }
 
     public class PluginInfo

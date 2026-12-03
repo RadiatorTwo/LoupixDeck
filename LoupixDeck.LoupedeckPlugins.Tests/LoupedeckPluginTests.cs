@@ -32,6 +32,13 @@ public class LoupedeckPluginTests
         Assert.Equal("", fields["pluginCapabilities"]);
         Assert.False(fields.ContainsKey("something"));
         Assert.Equal("index.mjs", LoupedeckPackage.EntryOf(fields, new HashSet<string> { "index.mjs" }));
+        var dotnet = new Dictionary<string, string>
+        {
+            ["pluginFileName"] = "WeatherPlugin.dll",
+            ["pluginFolderWin"] = "./bin/",
+            ["pluginFolderMac"] = @".\bin\",
+        };
+        Assert.Equal("bin/WeatherPlugin.dll", LoupedeckPackage.EntryOf(dotnet, new HashSet<string> { "bin/WeatherPlugin.dll" }));
     }
 
     [Fact]
@@ -120,6 +127,23 @@ public class LoupedeckPluginTests
         var target = (MethodReference)call.Operand;
         Assert.Equal("Loupedeck.LinuxHost.ProcessShim", target.DeclaringType.FullName);
         Assert.Equal("PluginApi", target.DeclaringType.Scope.Name);
+    }
+
+    [Fact]
+    public void AFrameworkPluginUsesTheMonoHost()
+    {
+        var root = NewRoot();
+        var dll = Path.Combine(root, "Plugin.dll");
+        File.WriteAllBytes(dll, System.Text.Encoding.ASCII.GetBytes("prefix .NETFramework,Version=v4.7.2 suffix"));
+        Directory.CreateDirectory(Path.Combine(root, "mono"));
+        File.WriteAllBytes(Path.Combine(root, "mono", "LoupedeckHost.exe"), [1]);
+        File.WriteAllBytes(Path.Combine(root, "mono", "WindowsInput.dll"), [1]);
+
+        var command = LoupedeckPluginLaunch.Decide("dotnet", dll, root, monoAvailable: true);
+
+        Assert.Equal("mono", command.FileName);
+        Assert.True(command.MonoRegistry);
+        Assert.Equal(Path.Combine(root, "mono"), LoupedeckPluginLaunch.StandIns(dll, root));
     }
 
     [Fact]

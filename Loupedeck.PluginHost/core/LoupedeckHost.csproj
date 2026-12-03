@@ -19,4 +19,7 @@
     <!-- Shipped beside plugins by the Loupedeck software; see SHARED in build.py. -->
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
   </ItemGroup>
+  <Target Name="BuildMonoHost" AfterTargets="Build">
+    <Exec Command="bash &quot;$(MSBuildThisFileDirectory)../build-mono.sh&quot; &quot;$(MSBuildThisFileDirectory)../mono&quot;" />
+  </Target>
 </Project>

@@ -63,26 +63,49 @@ public static class LoupedeckPackage
         if (runtime == "nodejs")
         {
             fields.TryGetValue("entryPoint", out var entry);
+            entry = Normalize(entry);
             return !string.IsNullOrEmpty(entry) && names.Contains(entry) ? entry : "";
         }
         if (runtime != "dotnet")
             return "";
 
         fields.TryGetValue("pluginFileName", out var dll);
+        dll = Normalize(dll);
         if (string.IsNullOrEmpty(dll))
             return "";
         foreach (var key in new[] { "pluginFolderLinux", "pluginFolderMac", "pluginFolderWin" })
         {
             if (!fields.TryGetValue(key, out var folder))
                 continue;
-            folder = folder.Trim().Replace('\\', '/').Trim('/');
-            if (folder.Length == 0 || folder == ".")
+            folder = Normalize(folder);
+            if (folder.Length == 0)
                 continue;
             var path = folder + "/" + dll;
             if (names.Contains(path))
                 return path;
         }
         return names.Contains(dll) ? dll : "";
+    }
+
+    /// <summary>Turns <c>./bin\win/</c> into <c>bin/win</c>. A <c>.</c> folder is the package root.</summary>
+    public static string Normalize(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return "";
+        var parts = new List<string>();
+        foreach (var part in path.Trim().Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (part == ".")
+                continue;
+            if (part == "..")
+            {
+                if (parts.Count > 0)
+                    parts.RemoveAt(parts.Count - 1);
+                continue;
+            }
+            parts.Add(part);
+        }
+        return string.Join('/', parts);
     }
 
     public static LoupedeckPackageInfo Describe(IReadOnlyDictionary<string, string> fields, string entry)

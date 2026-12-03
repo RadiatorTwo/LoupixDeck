@@ -189,6 +189,15 @@ namespace Loupedeck
             if (argument == null) throw new ArgumentNullException(argumentName);
             return argument;
         }
+
+        public static Object InvokeMethod(this Object obj, String methodName, Object[] args)
+        {
+            if (obj == null || String.IsNullOrEmpty(methodName))
+                return null;
+            var types = args == null ? Type.EmptyTypes : args.Select(a => a == null ? typeof(Object) : a.GetType()).ToArray();
+            var method = obj.GetType().GetMethod(methodName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, types, null);
+            return method == null ? null : method.Invoke(obj, args);
+        }
     }
 
     public static class IoHelpers
@@ -208,6 +217,47 @@ namespace Loupedeck
         public static Boolean FileExists(String path) { return File.Exists(path); }
 
         public static Boolean DirectoryExists(String path) { return Directory.Exists(path); }
+
+        public static Boolean DeleteFile(String path)
+        {
+            try
+            {
+                if (File.Exists(path)) File.Delete(path);
+                return true;
+            }
+            catch (Exception) { return false; }
+        }
+
+        public static Boolean DeleteDirectory(String path)
+        {
+            try
+            {
+                if (Directory.Exists(path)) Directory.Delete(path, true);
+                return true;
+            }
+            catch (Exception) { return false; }
+        }
+
+        public static String ReadTextFile(String path)
+        {
+            try { return File.Exists(path) ? File.ReadAllText(path) : null; }
+            catch (Exception) { return null; }
+        }
+    }
+
+    public enum Registry64Hive
+    {
+        ClassesRoot = 0,
+        CurrentUser = 1,
+        LocalMachine = 2,
+        Users = 3,
+        CurrentConfig = 4,
+    }
+
+    // 64-bit registry view. There is no registry here, so a read is empty.
+    public static class Registry64
+    {
+        public static Object ReadValue(Registry64Hive hive, String key, String name) { return null; }
     }
 
     // Diagnostic traces, message first (unlike PluginLogFile).
@@ -219,6 +269,7 @@ namespace Loupedeck
         public static void Warning(String text, Exception ex) { Host.Service.Log("warning " + text + " | " + ex.Message); }
         public static void Error(String text) { Host.Service.Log("error " + text); }
         public static void Error(String text, Exception ex) { Host.Service.Log("error " + text + " | " + ex.Message); }
+        public static void Error(Exception ex, String text) { Host.Service.Log("error " + text + " | " + (ex == null ? "" : ex.Message)); }
     }
 
     public static class StringExtensions
@@ -254,7 +305,12 @@ namespace Loupedeck
 
         public static String[] Split(this String s, String separator)
         {
-            return s == null ? new String[0] : s.Split(new[] { separator }, StringSplitOptions.None);
+            return Split(s, separator, StringSplitOptions.None);
+        }
+
+        public static String[] Split(this String s, String separator, StringSplitOptions options)
+        {
+            return s == null ? new String[0] : s.Split(new[] { separator }, options);
         }
 
         public static Double ParseDouble(this String s)

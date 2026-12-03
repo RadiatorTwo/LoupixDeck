@@ -1021,7 +1021,7 @@ Process matching is case-insensitive, and a trailing `.exe` is ignored. On Linux
 
 LoupixDeck v1.28.0 and later install integrations separately from the app. Open **Plugins** using its main-window header button. The separate window remains usable without a connected device. Its left rail switches between installed plugins and the Plugin Store and shows the installed count plus a badge when updates are pending.
 
-**Install Loupedeck plugin…** takes a `.lplug4` file you already have. That is a plugin from Loupedeck's own software, not an entry in this Plugin Store. A Node plugin's actions appear in the command list once it connects. A .NET plugin is run by a separate program that stays under GPL-3. Where that plugin opens a file or an address, or uses Windows input or audio libraries that have a stand-in, those calls are rewritten for this system. Keys and text the plugin sends go out through the same input path as the rest of the app.
+**Install Loupedeck plugin…** takes a `.lplug4` file you already have. That is a plugin from Loupedeck's own software, not an entry in this Plugin Store. A Node plugin's actions appear in the command list once it connects. A .NET plugin is run by a separate program that stays under GPL-3. A plugin built for .NET Framework runs under Mono when Mono is installed. Where that plugin opens a file or an address, or uses Windows input or audio libraries that have a stand-in, those calls are rewritten for this system. Keys and text the plugin sends go out through the same input path as the rest of the app.
 
 ### Plugin Store
 

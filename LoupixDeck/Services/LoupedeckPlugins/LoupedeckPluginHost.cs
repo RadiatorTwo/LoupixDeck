@@ -120,21 +120,14 @@ public sealed class LoupedeckPluginHost : ILoupedeckPluginHost
             return;
         }
 
-        var fileName = "node";
-        var leading = new List<string>();
-        if (info.Runtime == "dotnet")
+        var command = LoupedeckPluginLaunch.Decide(info.Runtime, entry, HostDirectory());
+        if (info.Runtime == "dotnet" && !File.Exists(command.Leading.Count > 0 ? command.Leading[0] : ""))
         {
-            var hostDll = Path.Combine(HostDirectory(), "LoupedeckHost.dll");
-            if (!File.Exists(hostDll))
-            {
-                Console.WriteLine($"[Loupedeck] {info.Name}: the .NET plugin host is not beside the app");
-                Publish(info, []);
-                return;
-            }
-            fileName = "dotnet";
-            leading.Add(hostDll);
+            Console.WriteLine($"[Loupedeck] {info.Name}: the .NET plugin host is not beside the app");
+            Publish(info, []);
+            return;
         }
-        else if (info.Runtime != "nodejs")
+        if (info.Runtime != "nodejs" && info.Runtime != "dotnet")
         {
             Publish(info, []);
             return;
@@ -145,15 +138,17 @@ public sealed class LoupedeckPluginHost : ILoupedeckPluginHost
         var process = new Process();
         process.StartInfo = new ProcessStartInfo
         {
-            FileName = fileName,
+            FileName = command.FileName,
             WorkingDirectory = Path.GetDirectoryName(entry) ?? directory,
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
-        foreach (var argument in leading)
+        foreach (var argument in command.Leading)
             process.StartInfo.ArgumentList.Add(argument);
         process.StartInfo.ArgumentList.Add(entry);
+        if (command.MonoRegistry)
+            process.StartInfo.Environment["MONO_REGISTRY_PATH"] = Path.Combine(directory, ".data", "registry");
         process.StartInfo.Environment["LPS_SERVER_URL"] = listener.Url;
         process.StartInfo.Environment["LPS_SESSION_TOKEN"] = token;
         process.StartInfo.Environment["LPS_PLUGIN_NAME"] = info.Name;

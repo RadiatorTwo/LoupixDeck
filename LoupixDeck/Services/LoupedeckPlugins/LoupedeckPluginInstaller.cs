@@ -66,8 +66,12 @@ public static class LoupedeckPluginInstaller
                     Directory.Delete(destination, recursive: true);
                 Directory.Move(staging, destination);
                 var info = LoupedeckPackage.Describe(fields, start);
+                var entryFile = Path.Combine(destination, info.Entry.Replace('/', Path.DirectorySeparatorChar));
+                var standIns = info.Runtime == "dotnet"
+                    ? LoupedeckPluginLaunch.StandIns(entryFile, standInDirectory)
+                    : standInDirectory;
                 var conversion = info.Runtime == "dotnet"
-                    ? LoupedeckPluginConverter.Apply(destination, shimAssemblyPath, standInDirectory)
+                    ? LoupedeckPluginConverter.Apply(destination, shimAssemblyPath, standIns)
                     : new LoupedeckConversion();
                 return new LoupedeckInstallResult
                 {

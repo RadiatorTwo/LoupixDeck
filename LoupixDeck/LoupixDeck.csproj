@@ -90,5 +90,10 @@
     <Copy SourceFiles="@(_PlugHost)"
           DestinationFiles="@(_PlugHost->'$(OutputPath)plugin-host\%(RecursiveDir)%(Filename)%(Extension)')"
           SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <_MonoHost Include="$(MSBuildThisFileDirectory)..\Loupedeck.PluginHost\mono\*.dll" />
+      <_MonoHost Include="$(MSBuildThisFileDirectory)..\Loupedeck.PluginHost\mono\*.exe" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_MonoHost)" DestinationFolder="$(OutputPath)plugin-host\mono\" SkipUnchangedFiles="true" />
   </Target>
 </Project>
