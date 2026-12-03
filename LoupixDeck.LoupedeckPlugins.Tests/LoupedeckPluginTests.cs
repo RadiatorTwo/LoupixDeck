@@ -130,6 +130,21 @@ public class LoupedeckPluginTests
     }
 
     [Fact]
+    public void APackageIconIsThePngForThatAction()
+    {
+        var root = NewRoot();
+        Directory.CreateDirectory(Path.Combine(root, "actionicons"));
+        File.WriteAllText(Path.Combine(root, "actionicons", "Weather.Commands.WeatherCommand___Locations.svg"),
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"><rect width=\"16\" height=\"16\" fill=\"#3366ff\"/></svg>");
+
+        var png = LoupedeckPluginIcon.ForPackage(root, "Weather.Commands.WeatherCommand|Locations");
+
+        Assert.NotNull(png);
+        Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, png.Take(4));
+        Assert.Null(LoupedeckPluginIcon.Source(root, "missing"));
+    }
+
+    [Fact]
     public void AFrameworkPluginUsesTheMonoHost()
     {
         var root = NewRoot();

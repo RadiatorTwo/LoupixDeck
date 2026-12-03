@@ -33,6 +33,9 @@ public interface ILoupedeckPluginHost
     Task ExecuteAsync(string plugin, string action, int? clicks);
 
     string Label(string plugin, string action);
+
+    /// <summary>PNG for the action: a picture the plugin sent, or the package's own icon.</summary>
+    byte[] Icon(string plugin, string action);
 }
 
 /// <summary>
@@ -106,6 +109,17 @@ public sealed class LoupedeckPluginHost : ILoupedeckPluginHost
         return running?.Link?.Label(action) ?? "";
     }
 
+    public byte[] Icon(string plugin, string action)
+    {
+        Running running;
+        lock (_gate)
+            _running.TryGetValue(plugin, out running);
+        var supplied = running?.Link?.Image(action);
+        if (supplied is { Length: > 0 })
+            return supplied;
+        return LoupedeckPluginIcon.ForPackage(running?.Directory ?? Path.Combine(PluginsRoot, plugin), action);
+    }
+
     private async Task RunDirectoryAsync(string directory, int attempt)
     {
         var info = ReadInstalled(directory);
@@ -156,7 +170,7 @@ public sealed class LoupedeckPluginHost : ILoupedeckPluginHost
         process.StartInfo.Environment["LPS_PLUGIN_DATA_DIRECTORY"] = Path.Combine(directory, ".data");
         process.EnableRaisingEvents = true;
 
-        var running = new Running();
+        var running = new Running { Directory = directory };
         process.Exited += (_, _) =>
         {
             if (running.Stopped || attempt >= 3)
@@ -334,6 +348,7 @@ public sealed class LoupedeckPluginHost : ILoupedeckPluginHost
 
     private sealed class Running
     {
+        public string Directory { get; init; }
         public Process Process { get; set; }
         public LoupedeckPluginLink Link { get; set; }
         public bool Stopped { get; set; }

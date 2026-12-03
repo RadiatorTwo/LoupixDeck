@@ -101,6 +101,7 @@ public sealed class LoupedeckPluginLink
     private readonly CancellationToken _cancellation;
     private readonly Dictionary<int, TaskCompletionSource<JObject>> _waiting = new();
     private readonly Dictionary<string, string> _labels = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, byte[]> _images = new(StringComparer.Ordinal);
     private readonly object _gate = new();
     private readonly SemaphoreSlim _send = new(1, 1);
     private int _nextId;
@@ -126,6 +127,12 @@ public sealed class LoupedeckPluginLink
             return _labels.TryGetValue(action, out var text) ? text : "";
     }
 
+    public byte[] Image(string action)
+    {
+        lock (_gate)
+            return _images.TryGetValue(action, out var bytes) ? bytes : null;
+    }
+
     public static async Task<LoupedeckPluginLink> AcceptAsync(
         WebSocket socket, string token, string pluginName, CancellationToken cancellationToken)
     {
@@ -140,6 +147,7 @@ public sealed class LoupedeckPluginLink
         var list = await link.SendAsync("GetActionList", new JObject { ["pluginName"] = pluginName });
         link._actions = ReadActions(list["data"] as JObject);
         _ = link.AskForText();
+        _ = link.AskForImages();
         return link;
     }
 
@@ -174,6 +182,12 @@ public sealed class LoupedeckPluginLink
             await RememberText(action.Name);
     }
 
+    private async Task AskForImages()
+    {
+        foreach (var action in _actions)
+            await RememberImage(action.Name);
+    }
+
     private async Task RememberText(string action)
     {
         try
@@ -192,6 +206,46 @@ public sealed class LoupedeckPluginLink
         }
         catch (Exception ex) when (ex is IOException or WebSocketException or OperationCanceledException or TimeoutException)
         {
+        }
+    }
+
+    private async Task RememberImage(string action)
+    {
+        try
+        {
+            var response = await SendAsync("GetActionImage", new JObject
+            {
+                ["pluginName"] = _pluginName,
+                ["actionName"] = action,
+            });
+            var bytes = ImageBytes(response["data"]);
+            if (bytes == null || bytes.Length == 0)
+                return;
+            lock (_gate)
+                _images[action] = bytes;
+        }
+        catch (Exception ex) when (ex is IOException or WebSocketException or OperationCanceledException or TimeoutException)
+        {
+        }
+    }
+
+    private static byte[] ImageBytes(JToken data)
+    {
+        if (data is JObject obj)
+            data = obj["image"] ?? obj["data"] ?? obj["base64"];
+        var text = data?.Type == JTokenType.String ? data.Value<string>() : null;
+        if (string.IsNullOrEmpty(text))
+            return null;
+        var payload = text.StartsWith("data:", StringComparison.OrdinalIgnoreCase)
+            ? text[(text.IndexOf(',') + 1)..]
+            : text;
+        try
+        {
+            return Convert.FromBase64String(payload);
+        }
+        catch (FormatException)
+        {
+            return null;
         }
     }
 
