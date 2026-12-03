@@ -236,7 +236,11 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
     /// picker does not offer. Null does not rewrite the dial.
     /// </summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SelectedDialFeelTip))]
     public partial DialFeelOption SelectedDialFeel { get; set; }
+
+    /// <summary>Hover text for the Turn choice. A dial whose numbers match no preset keeps the general hint.</summary>
+    public string SelectedDialFeelTip => SelectedDialFeel?.Tip ?? Loc.Tr("RotaryButton_TurnFeelHint");
 
     private bool _syncingFeel;
 
@@ -610,7 +614,7 @@ public sealed record StripLookOption(StripSegmentLook Look, string Label)
 /// One turn preset in the rotary editor. A stored combination that matches none of these leaves
 /// the picker empty and is left as it is.
 /// </summary>
-public sealed record DialFeelOption(int DetentsPerStep, int StepsPerDetent, bool Accelerate, string Label)
+public sealed record DialFeelOption(int DetentsPerStep, int StepsPerDetent, bool Accelerate, string Label, string Tip)
 {
     public override string ToString() => Label;
 
@@ -622,11 +626,11 @@ public sealed record DialFeelOption(int DetentsPerStep, int StepsPerDetent, bool
     /// <summary>Every preset, labelled in the UI language.</summary>
     public static IReadOnlyList<DialFeelOption> All() =>
     [
-        new(1, 1, false, Loc.Tr("RotaryButton_FeelOriginal")),
-        new(2, 1, false, Loc.Tr("RotaryButton_FeelSlow2")),
-        new(3, 1, false, Loc.Tr("RotaryButton_FeelSlow3")),
-        new(1, 2, false, Loc.Tr("RotaryButton_FeelFast2")),
-        new(1, 3, false, Loc.Tr("RotaryButton_FeelFast3")),
-        new(1, 1, true, Loc.Tr("RotaryButton_FeelAccel"))
+        new(1, 1, false, Loc.Tr("RotaryButton_FeelOriginal"), Loc.Tr("RotaryButton_FeelOriginalTip")),
+        new(2, 1, false, Loc.Tr("RotaryButton_FeelSlow2"), Loc.Tr("RotaryButton_FeelSlow2Tip")),
+        new(3, 1, false, Loc.Tr("RotaryButton_FeelSlow3"), Loc.Tr("RotaryButton_FeelSlow3Tip")),
+        new(1, 2, false, Loc.Tr("RotaryButton_FeelFast2"), Loc.Tr("RotaryButton_FeelFast2Tip")),
+        new(1, 3, false, Loc.Tr("RotaryButton_FeelFast3"), Loc.Tr("RotaryButton_FeelFast3Tip")),
+        new(1, 1, true, Loc.Tr("RotaryButton_FeelAccel"), Loc.Tr("RotaryButton_FeelAccelTip"))
     ];
 }

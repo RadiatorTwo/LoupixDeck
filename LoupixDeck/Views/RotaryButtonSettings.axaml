@@ -315,7 +315,15 @@
                 <ComboBox MinWidth="140"
                           ItemsSource="{Binding DialFeelOptions}"
                           SelectedItem="{Binding SelectedDialFeel, Mode=TwoWay}"
-                          ToolTip.Tip="{loc:Tr RotaryButton_TurnFeelHint}" />
+                          ToolTip.Tip="{Binding SelectedDialFeelTip}">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate DataType="vm:DialFeelOption">
+                            <Border Background="Transparent" ToolTip.Tip="{Binding Tip}">
+                                <TextBlock Text="{Binding Label}" />
+                            </Border>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
                 <CheckBox Content="{loc:Tr RotaryButton_InvertTurn}"
                           IsChecked="{Binding ButtonData.InvertTurn}"
                           VerticalAlignment="Center"
