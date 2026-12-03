@@ -21,7 +21,7 @@ namespace LoupixDeck.WaylandFocus;
 /// -contentproc, see <see cref="WorkerMarkers"/>) are dropped in favor
 /// of the main process.
 /// <para>
-/// Compositors that expose PIDs (sway, niri, hyprland) skip all of this —
+/// Compositors that expose PIDs (sway, niri, hyprland, KDE) skip all of this —
 /// they resolve exactly. COSMIC's protocol does not expose PIDs, so this
 /// layered approach is the best-effort equivalent.
 /// </para>

@@ -1246,6 +1246,7 @@ public partial class LoupedeckLiveSController(
         config.CurrentTouchButtonPage.Selected = true;
 
         config.PropertyChanged += ConfigOnPropertyChanged;
+        WatchFnProfile();
 
         deviceService.Device.DitherFramebuffer = config.DitheringEnabled;
         await TryDeviceIo("setting the brightness",
@@ -1290,7 +1291,7 @@ public partial class LoupedeckLiveSController(
         foreach (var button in config.SimpleButtons)
         {
             if (button == null) continue;
-            await device.SetButtonColor(button.Id, button.ButtonColor);
+            await device.SetButtonColor(button.Id, ShownLed(button));
         }
     }
 
@@ -2209,6 +2210,10 @@ public partial class LoupedeckLiveSController(
         if (e.EventType != Constants.ButtonEventType.BUTTON_DOWN)
             CompleteButtonPress(e.ButtonId);
 
+        // A release has to land even when the down was a wake or a takeover, or a hold sticks.
+        if (e.EventType == Constants.ButtonEventType.BUTTON_UP && TryConsumeFn(e.ButtonId, down: false))
+            return;
+
         using var _routerScope = router.Enter(serviceProvider);
 
         // Any hardware input resets the screensaver idle timer; when it stops a running
@@ -2266,14 +2271,21 @@ public partial class LoupedeckLiveSController(
             return;
         }
 
+        // After exclusive mode and folders, so a plugin that owns the keys still receives them.
+        if (TryConsumeFn(e.ButtonId, down: true))
+            return;
+
         // Null until the active profile's buttons are built (bring-up, or a profile activated
         // before its set exists), and hardware presses can arrive in that window.
         var button = config.SimpleButtons?.FirstOrDefault(b => b != null && b.Id == e.ButtonId);
         if (button != null)
         {
             if (_isDeviceOff && !button.EnableWhenOff) return;
-            var wrapped = config.CurrentRotaryButtonPage?.SimpleButtonWrap?.Apply(button.Command) ?? button.Command;
-            DispatchWithPress(e.ButtonId, () => FireSimpleButtonCommand(button, wrapped));
+            CommandBinding alternate = button.ActiveState?.FnCommand;
+            bool shifted = FnSelects(alternate);
+            CommandBinding chosen = shifted ? alternate : button.Command;
+            var wrapped = config.CurrentRotaryButtonPage?.SimpleButtonWrap?.Apply(chosen) ?? chosen;
+            DispatchWithPress(e.ButtonId, () => FireSimpleButtonCommand(button, wrapped, advance: !shifted));
             return;
         }
 
@@ -2282,7 +2294,7 @@ public partial class LoupedeckLiveSController(
         if (resolved == null) return;
         var (page, rotary) = resolved.Value;
         if (_isDeviceOff && !rotary.EnableWhenOff) return;
-        var cmd = RotaryPressCommand(rotary);
+        var cmd = Shifted(RotaryPressCommand(rotary), rotary.FnCommand);
         if (cmd == null) return;
 
         var wrappedRotary = page?.KnobPressWrap?.Apply(cmd) ?? cmd;
@@ -2370,9 +2382,11 @@ public partial class LoupedeckLiveSController(
     /// for the command to finish (#186). External buttons never transition automatically; their
     /// state is driven by a plugin.
     /// </summary>
-    private void FireSimpleButtonCommand(SimpleButton button, CommandBinding wrapped)
+    private void FireSimpleButtonCommand(SimpleButton button, CommandBinding wrapped, bool advance = true)
     {
-        if (button.Mode == ButtonStateMode.Local)
+        // The shifted command replaces the press. Advancing the state as well would change
+        // which command the next plain press runs.
+        if (advance && button.Mode == ButtonStateMode.Local)
             ApplyStateTransition(button, button.ActiveState);
 
         lock (_runningSimpleButtons)
@@ -2434,9 +2448,12 @@ public partial class LoupedeckLiveSController(
     /// </summary>
     private void FireTouchButtonCommand(TouchButton button)
     {
-        var wrapped = config.CurrentTouchButtonPage.TouchButtonWrap?.Apply(button.Command) ?? button.Command;
+        CommandBinding alternate = button.ActiveState?.FnCommand;
+        bool shifted = FnSelects(alternate);
+        CommandBinding command = shifted ? alternate : button.Command;
+        var wrapped = config.CurrentTouchButtonPage.TouchButtonWrap?.Apply(command) ?? command;
 
-        if (button.Mode == ButtonStateMode.Local)
+        if (!shifted && button.Mode == ButtonStateMode.Local)
             ApplyStateTransition(button, button.ActiveState);
 
         _ = Task.Run(async () =>
@@ -2859,7 +2876,6 @@ public partial class LoupedeckLiveSController(
         if (resolved == null) return;
         var (page, btn) = resolved.Value;
         if (_isDeviceOff && !btn.EnableWhenOff) return;
-
         if (!_dialFeel.TryGetValue(idx, out DialFeelState feelState))
             _dialFeel[idx] = feelState = new DialFeelState();
         int ticks = DialFeel.Apply(e.Delta, btn.InvertTurn, btn.DetentsPerStep, btn.StepsPerDetent,
@@ -2867,7 +2883,9 @@ public partial class LoupedeckLiveSController(
         if (ticks == 0) return;
 
         var leftTurn = ticks < 0;
-        var command = leftTurn ? btn.RotaryLeftCommand : btn.RotaryRightCommand;
+        CommandBinding left = Shifted(btn.RotaryLeftCommand, btn.FnRotaryLeftCommand);
+        CommandBinding right = Shifted(btn.RotaryRightCommand, btn.FnRotaryRightCommand);
+        var command = leftTurn ? left : right;
 
         // An adjustment command covers both directions on its own (the tick delta carries
         // the sign), so binding it to one slot is enough: the empty opposite slot borrows
@@ -2875,7 +2893,7 @@ public partial class LoupedeckLiveSController(
         // command assigned to one direction keeps turning the other way into a no-op.
         if (CommandBinding.IsNullOrEmpty(command))
         {
-            var opposite = leftTurn ? btn.RotaryRightCommand : btn.RotaryLeftCommand;
+            var opposite = leftTurn ? right : left;
             if (!commandService.IsAdjustmentCommand(opposite)) return;
             command = opposite;
         }
@@ -3834,6 +3852,7 @@ public partial class LoupedeckLiveSController(
     {
         // The workspace being left may own a macro that is waiting for its trigger to come up (#185).
         ReleaseAllPresses();
+        ReleaseFnLayer();
 
         ResetSimpleButtonsForWorkspaceChange();
 
@@ -3872,6 +3891,7 @@ public partial class LoupedeckLiveSController(
                 await RedrawSideStrips();
 
             // Undo in the main window starts from what the workspace holds now (issue #622).
+            RefreshFnPresentation();
             history.TakeBaseline();
         }
         finally
@@ -4091,6 +4111,9 @@ public partial class LoupedeckLiveSController(
     /// </summary>
     public async Task ApplyActiveProfileButtons()
     {
+        // A profile switch opens another workspace, so the shift ends before the new keys are painted.
+        ReleaseFnLayer();
+
         foreach (SimpleButton button in _wiredSimpleButtons ?? [])
         {
             if (button != null)
@@ -4100,6 +4123,7 @@ public partial class LoupedeckLiveSController(
         SimpleButton[] buttons = await BuildSimpleButtons();
         config.SimpleButtons = buttons;
         _wiredSimpleButtons = buttons;
+        RefreshFnPresentation();
     }
 
     private async Task<SimpleButton[]> BuildSimpleButtons()
@@ -4107,10 +4131,10 @@ public partial class LoupedeckLiveSController(
         var device = deviceService.Device;
 
         // The Loupedeck CT has 8 round + 12 named square buttons (20 total, sized via
-        // its own Buttons[] in LoupedeckCtDevice) — give the 8 round ones the same
-        // numeric-page-selector defaults as Razer/Live. The keyboard key toggles the
-        // desktop on-screen keyboard. The other named keys stay blank. A saved binding
-        // is kept either way.
+        // its own Buttons[] in LoupedeckCtDevice). The round ones match the Razer/Live
+        // page selectors. Home, Undo, Save and Enter follow their printed legend. The
+        // keyboard key toggles the desktop on-screen keyboard. Fn and A–E stay blank.
+        // A key already stored on the profile is kept.
         if (device is LoupedeckDevice.Device.LoupedeckCtDevice)
         {
             var ctDefaults = new (Constants.ButtonType Id, string Cmd)[]
@@ -4123,18 +4147,18 @@ public partial class LoupedeckLiveSController(
                 (Constants.ButtonType.BUTTON5, "System.GotoPage(6)"),
                 (Constants.ButtonType.BUTTON6, "System.GotoPage(7)"),
                 (Constants.ButtonType.BUTTON7, "System.NextPage"),
-                (Constants.ButtonType.CT_HOME, null),
-                (Constants.ButtonType.CT_UNDO, null),
-                (Constants.ButtonType.CT_KEYBOARD, "System.OnScreenKeyboard"),
-                (Constants.ButtonType.CT_ENTER, null),
-                (Constants.ButtonType.CT_SAVE, null),
-                (Constants.ButtonType.CT_FN_L, null),
-                (Constants.ButtonType.CT_A, null),
-                (Constants.ButtonType.CT_B, null),
-                (Constants.ButtonType.CT_C, null),
-                (Constants.ButtonType.CT_D, null),
-                (Constants.ButtonType.CT_FN_R, null),
-                (Constants.ButtonType.CT_E, null)
+                (Constants.ButtonType.CT_HOME, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_HOME)),
+                (Constants.ButtonType.CT_UNDO, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_UNDO)),
+                (Constants.ButtonType.CT_KEYBOARD, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_KEYBOARD)),
+                (Constants.ButtonType.CT_ENTER, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_ENTER)),
+                (Constants.ButtonType.CT_SAVE, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_SAVE)),
+                (Constants.ButtonType.CT_FN_L, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_FN_L)),
+                (Constants.ButtonType.CT_A, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_A)),
+                (Constants.ButtonType.CT_B, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_B)),
+                (Constants.ButtonType.CT_C, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_C)),
+                (Constants.ButtonType.CT_D, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_D)),
+                (Constants.ButtonType.CT_FN_R, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_FN_R)),
+                (Constants.ButtonType.CT_E, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_E))
             };
 
             var ctCount = device.Buttons?.Length ?? 0;
@@ -4186,7 +4210,7 @@ public partial class LoupedeckLiveSController(
 
     /// <summary>
     /// Colour a newly created LED button starts at: blue for one that comes with a default command,
-    /// dark for one that does nothing yet (the Live S BUTTON4-7 and the CT's named keys), so an
+    /// dark for one that does nothing yet (the Live S BUTTON4-7 and a blank CT key), so an
     /// untouched device does not light up buttons that are not wired to anything. This only reaches
     /// buttons <see cref="CreateSimpleButton"/> creates from scratch — a button restored from the
     /// config always keeps its saved colour, so an existing file looks exactly as it did.
@@ -4256,7 +4280,7 @@ public partial class LoupedeckLiveSController(
         if (!_isDeviceOff)
         {
             await TryDeviceIo($"setting the colour of button {id}",
-                () => deviceService.Device.SetButtonColor(id, button.ButtonColor));
+                () => deviceService.Device.SetButtonColor(id, ShownLed(button)));
         }
 
         return button;
@@ -4298,8 +4322,7 @@ public partial class LoupedeckLiveSController(
         // async void: an unhandled transport failure here would tear the process down.
         // While the device is off the LED keeps its off-state look, dimmed or dark (#522).
         await TryDeviceIo($"setting the colour of button {button.Id}",
-            () => deviceService.Device.SetButtonColor(button.Id,
-                _isDeviceOff ? LedColourWhileOff(button) : button.ButtonColor));
+            () => deviceService.Device.SetButtonColor(button.Id, ShownLed(button)));
     }
 
     /// <summary>
@@ -4347,6 +4370,7 @@ public partial class LoupedeckLiveSController(
                 try { history.Capture(); }
                 catch (Exception ex) { Console.WriteLine($"Recording the undo step failed: {ex.Message}"); }
                 configService.SaveConfig(config, _configPath);
+                RefreshFnPresentation();
             });
 
             // Snapshot referenced asset paths on the UI thread, then perform

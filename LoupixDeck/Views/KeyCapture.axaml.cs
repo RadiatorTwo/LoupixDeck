@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using LoupixDeck.Models;
+using LoupixDeck.Utils;
 using LoupixDeck.ViewModels;
 using LoupixDeck.ViewModels.Base;
 
@@ -55,5 +56,11 @@ public partial class KeyCapture : Window
             vm.HandleKeyUp(e.Key);
 
         e.Handled = true;
+    }
+
+    private void OnPresetClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: DesktopShortcut preset } && DataContext is KeyCaptureViewModel vm)
+            vm.ApplyPreset(preset);
     }
 }

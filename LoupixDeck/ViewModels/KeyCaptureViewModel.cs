@@ -1,6 +1,7 @@
 using System.Windows.Input;
 using Avalonia.Input;
 using CommunityToolkit.Mvvm.Input;
+using LoupixDeck.Localization;
 using LoupixDeck.Models;
 using LoupixDeck.Utils;
 using LoupixDeck.ViewModels.Base;
@@ -71,6 +72,12 @@ public sealed class KeyCaptureViewModel : DialogViewModelBase<KeyCaptureRequest,
 
     public bool IsSequence => Mode == KeyCaptureMode.Sequence;
 
+    /// <summary>Everyday chords, then shortcuts already set on this computer.</summary>
+    public IReadOnlyList<DesktopShortcut> Presets { get; private set; } = [];
+
+    /// <summary>The list is for one chord. A sequence or a modifier-only capture does not use it.</summary>
+    public bool HasPresets => Mode == KeyCaptureMode.Combination && Presets.Count > 0;
+
     /// <summary>What the dialog shows: the locked chords plus the one currently being held.</summary>
     public string DisplayText
     {
@@ -130,7 +137,75 @@ public sealed class KeyCaptureViewModel : DialogViewModelBase<KeyCaptureRequest,
         OnPropertyChanged(nameof(IsSequence));
         OnPropertyChanged(nameof(DialogTitle));
         OnPropertyChanged(nameof(Prompt));
+        SetPresets(CommonPresets());
         Refresh();
+
+        // Only a single combination shows the list, so only that reads this computer's shortcuts.
+        if (Mode == KeyCaptureMode.Combination)
+            _ = AddMachinePresetsAsync();
+    }
+
+    /// <summary>Fills the combination from a row in <see cref="Presets"/>. Save still confirms it.</summary>
+    public void ApplyPreset(DesktopShortcut preset)
+    {
+        if (preset == null || string.IsNullOrWhiteSpace(preset.Combo) || Mode != KeyCaptureMode.Combination)
+            return;
+
+        _held.Clear();
+        _order.Clear();
+        _building = false;
+        _chord = null;
+        _captured = preset.Combo;
+        Refresh();
+    }
+
+    private void SetPresets(IReadOnlyList<DesktopShortcut> presets)
+    {
+        Presets = presets;
+        OnPropertyChanged(nameof(Presets));
+        OnPropertyChanged(nameof(HasPresets));
+    }
+
+    private static List<DesktopShortcut> CommonPresets()
+    {
+        List<DesktopShortcut> presets = new();
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+        foreach ((string labelKey, string combo) in DesktopShortcutCatalog.Common)
+        {
+            if (seen.Add(combo))
+                presets.Add(new DesktopShortcut(Loc.Tr(labelKey), combo));
+        }
+
+        return presets;
+    }
+
+    /// <summary>
+    /// Appends this computer's shortcuts below the everyday chords once they are read. The dialog
+    /// opens with the everyday chords at once. Initialize runs on the UI thread, so the
+    /// continuation does too.
+    /// </summary>
+    private async Task AddMachinePresetsAsync()
+    {
+        try
+        {
+            IReadOnlyList<DesktopShortcut> machine = await DesktopShortcutCatalog.ReadMachineAsync();
+            if (machine.Count == 0)
+                return;
+
+            List<DesktopShortcut> presets = new(Presets);
+            HashSet<string> seen = new(presets.Select(preset => preset.Combo), StringComparer.OrdinalIgnoreCase);
+            foreach (DesktopShortcut shortcut in machine)
+            {
+                if (shortcut != null && seen.Add(shortcut.Combo))
+                    presets.Add(shortcut);
+            }
+
+            SetPresets(presets);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[Shortcuts] Could not list desktop shortcuts: {ex.Message}");
+        }
     }
 
     /// <summary>

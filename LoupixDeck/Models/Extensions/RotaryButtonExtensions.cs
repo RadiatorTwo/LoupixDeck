@@ -46,8 +46,11 @@ public static class RotaryButtonExtensions
     /// <summary>True when no gesture of this dial is bound to anything.</summary>
     public static bool IsEmpty(this RotaryButton dial) =>
         CommandBinding.IsNullOrEmpty(dial?.RotaryLeftCommand) &&
+        CommandBinding.IsNullOrEmpty(dial?.FnRotaryLeftCommand) &&
         CommandBinding.IsNullOrEmpty(dial?.RotaryRightCommand) &&
-        CommandBinding.IsNullOrEmpty(dial?.Command);
+        CommandBinding.IsNullOrEmpty(dial?.FnRotaryRightCommand) &&
+        CommandBinding.IsNullOrEmpty(dial?.Command) &&
+        CommandBinding.IsNullOrEmpty(dial?.FnCommand);
 
     /// <summary>The gestures in the order they are shown to the user.</summary>
     public static IReadOnlyList<RotaryAction> Gestures { get; } =

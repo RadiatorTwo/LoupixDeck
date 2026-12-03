@@ -17,6 +17,26 @@ public partial class LoupedeckButton
     [JsonIgnore]
     public partial bool IsSelected { get; set; }
 
+    /// <summary>True when this control stores an fn binding. Drawn as a marker. Not saved.</summary>
+    [ObservableProperty]
+    [JsonIgnore]
+    public partial bool HasFnBinding { get; set; }
+
+    /// <summary>True while this empty fn key is the modifier and the shift is on. Not saved.</summary>
+    [ObservableProperty]
+    [JsonIgnore]
+    public partial bool FnEngaged { get; set; }
+
+    /// <summary>True while the shift is on and this control's next press or turn is the fn binding.</summary>
+    [ObservableProperty]
+    [JsonIgnore]
+    public partial bool ShowFnFace { get; set; }
+
+    /// <summary>Short name of the fn binding shown over the control while <see cref="ShowFnFace"/> is set.</summary>
+    [ObservableProperty]
+    [JsonIgnore]
+    public partial string FnFaceText { get; set; }
+
     public bool IgnoreRefresh {
         get;
         set;

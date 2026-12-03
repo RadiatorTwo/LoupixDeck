@@ -753,6 +753,7 @@ public partial class LoupedeckLiveSController
         if (page is not { StripMode: StripMode.FreeDraw }) return false;
 
         int segment = StripSegmentAt(tapY);
+        // shortcut: this list has no fn binding. Add one when a free-draw segment needs a second command.
         var command = page.GetStripSegmentCommand(segment);
         if (!CommandBinding.IsNullOrEmpty(command))
             FireStripSegmentCommand(side, segment, command);
@@ -771,7 +772,7 @@ public partial class LoupedeckLiveSController
 
         int segment = StripSegmentAt(tapY);
         RotaryButton dial = page.RotaryButtons?.ElementAtOrDefault(segment);
-        CommandBinding command = dial?.StripTapCommand;
+        CommandBinding command = dial == null ? null : Shifted(dial.StripTapCommand, dial.FnStripTapCommand);
         if (CommandBinding.IsNullOrEmpty(command)) return false;
 
         // Like a dial press: while the device is off only a dial marked EnableWhenOff acts. The tap

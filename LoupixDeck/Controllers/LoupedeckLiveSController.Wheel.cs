@@ -598,7 +598,7 @@ public partial class LoupedeckLiveSController
             return;
         }
 
-        var command = RotaryPressCommand(wheel);
+        var command = Shifted(RotaryPressCommand(wheel), wheel.FnCommand);
         if (command == null) return;
 
         FireAndForget(command, ButtonTargets.RotaryEncoder, index);
@@ -616,10 +616,11 @@ public partial class LoupedeckLiveSController
         if (index < 0 || index >= segments.Count) return;
 
         var segment = segments[index];
-        if (CommandBinding.IsNullOrEmpty(segment.Command)) return;
+        CommandBinding command = Shifted(segment.Command, segment.FnCommand);
+        if (CommandBinding.IsNullOrEmpty(command)) return;
 
         WheelSegmentRegistry.Set(segment.RuntimeKey, wheel.SegmentInfo(index));
-        FireAndForget(segment.Command, ButtonTargets.RotaryEncoder, Device.WheelRotaryIndex,
+        FireAndForget(command, ButtonTargets.RotaryEncoder, Device.WheelRotaryIndex,
             buttonKey: segment.RuntimeKey);
     }
 }

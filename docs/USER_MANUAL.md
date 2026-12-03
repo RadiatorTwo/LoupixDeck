@@ -272,7 +272,7 @@ After assigning an app from the picker or Apps panel, edit its `Launch Applicati
 
 `Process Name` identifies the application to find. The picker fills it with the program behind a Steam/Epic link, a desktop entry's executable, or a Flatpak id. It also resolves launcher scripts and symlinks where possible. You can correct it if the guessed name does not match the running app. Leaving it empty asks LoupixDeck to derive the name when the button runs; launcher URIs may need an explicit name. If no name can be derived, the target is launched without a single-instance check.
 
-Window activation works on Windows and macOS. On Linux it uses compositor support on Hyprland, sway, niri, COSMIC, and KDE Plasma Wayland, or X11/XWayland. GNOME Wayland uses the **Activate Window By Title** GNOME Shell extension; Device Doctor can offer to install or enable it, or re-enable user extensions. The most recently used matching window is raised. When a running app is found but the session cannot focus its window, LoupixDeck leaves it running without launching another copy. If the process has no window, for example a tray-only app, the launcher can run again to ask that app to show itself. GNOME and KDE window activation here is separate from their Profile Rules focus-monitor support, which still falls back to `xprop`.
+Window activation works on Windows and macOS. On Linux it uses compositor support on Hyprland, sway, niri, COSMIC, and KDE Plasma Wayland, or X11/XWayland. GNOME Wayland uses the **Activate Window By Title** GNOME Shell extension; Device Doctor can offer to install or enable it, or re-enable user extensions. The most recently used matching window is raised. When a running app is found but the session cannot focus its window, LoupixDeck leaves it running without launching another copy. If the process has no window, for example a tray-only app, the launcher can run again to ask that app to show itself. GNOME window activation here is separate from Profile Rules, which still fall back to `xprop` on GNOME. On KDE Plasma Wayland, Profile Rules read the focused window from KWin.
 
 ## Profiles and Workspaces
 
@@ -691,6 +691,8 @@ The `Macros` group contains input commands that can run directly from any compat
 
 Use the record button beside the relevant parameter to capture a key combination, a sequence of combinations, or the modifier keys for `Keyboard + Mouse`. In sequence recording, press the chords one after another; `Undo Last` removes the most recent chord before you save. Key sequences insert a short gap between steps, and ordinary combinations are held briefly so applications can recognise them reliably. Mouse buttons X1 and X2 work with the normal Windows and Linux input backends and with the optional Windows Interception backend.
 
+While recording one combination, the dialog also lists shortcuts. Everyday chords such as Copy and Save are written with `CtrlOrCmd`, so the same profile works on Windows, Linux, and macOS. Below those, the dialog lists shortcuts already set on this computer: KDE Plasma reads its global shortcuts, Windows reads a hotkey stored in a Desktop or Start menu shortcut, and macOS reads the All Applications menu shortcuts. Choosing a row fills the combination; Save still confirms it.
+
 ## Rotary Controls
 
 Single-click a rotary control to select it. Double-click it to open its editor.
@@ -787,7 +789,9 @@ Copy/paste carries the split and its artwork; clearing a wheel mode removes them
 
 Physical buttons are edited similarly to touch buttons, but without the touch-screen layer editor. Double-click a physical button in the main window, then assign one or more commands.
 
-On a new Loupedeck CT profile the keyboard key runs `On-screen keyboard`. An existing profile keeps that key's current command, including none. The command shows or hides the desktop's own keyboard. On Linux it uses a standalone keyboard when one is installed (`wvkbd-mobintl`, `onboard`, or `florence`), because that appears as a window. Otherwise it toggles KDE Plasma's virtual keyboard, which shows when a text field is focused and only if Plasma has a keyboard backend. On Windows it toggles the On-Screen Keyboard. On macOS it toggles Keyboard Viewer. The same command can be assigned to any other control.
+On a new Loupedeck CT profile, Home opens that profile's Home workspace, Undo sends Ctrl+Z (Command+Z on macOS), Save sends Ctrl+S (Command+S on macOS), and Enter sends Enter. The keyboard key runs `On-screen keyboard`. Fn and A–E stay empty until you assign them. A profile that already has one of those keys keeps the saved command, including none. The on-screen keyboard command shows or hides the desktop's own keyboard. On Linux it uses a standalone keyboard when one is installed (`wvkbd-mobintl`, `onboard`, or `florence`), because that appears as a window. Otherwise it toggles KDE Plasma's virtual keyboard, which shows when a text field is focused and only if Plasma has a keyboard backend. On Windows it toggles the On-Screen Keyboard. On macOS it toggles Keyboard Viewer. The same command can be assigned to any other control.
+
+On a Loupedeck CT, either fn key shifts the other controls while it has no command of its own. Hold, the default, runs a control's fn binding only while fn is down. Latch, chosen in that fn key's editor, keeps the shift on until fn is pressed again. The fn key is drawn lit while the shift is on, and each shifted control shows the command the next press runs. A control that stores an fn binding is marked. Changing workspace turns the shift off. An fn key that already has its own command keeps that command and does not shift. Edit fn binding, in a control's editor, sets the shifted sequence for a key, a knob (turn, press, and strip tap), a physical button, or a wheel segment. Commands on a free-draw side strip's segments stay as they are.
 
 On Loupedeck Live, Loupedeck CT, and Razer Stream Controller, the settings-window title uses the round-button number printed on the hardware. This is a display label; saved assignments and internal button indices are unchanged.
 
@@ -967,9 +971,9 @@ Options include:
 - FPS limit.
 - Loop continuously (Video source).
 
-A **video** screensaver needs `ffmpeg` on your system `PATH`. If LoupixDeck cannot find it, the settings page shows a warning.
+A **video** screensaver plays a clip you already have. LoupixDeck uses the `ffmpeg` package to take frames from that clip, and from a video wallpaper. Install `ffmpeg` and leave the `ffmpeg` command on your system `PATH`. If it is missing, the settings page shows a warning and the video does not play. A plugin is not required for your own clip.
 
-A **plugin** screensaver does not need `ffmpeg` — the plugin renders the frames itself. Notes:
+A **plugin** screensaver does not need `ffmpeg`. The plugin draws the frames itself. Choose it only when an installed plugin provides an animation. Notes:
 
 - The FPS limit only applies when the plugin does not declare a frame rate of its own.
 - If the selected plugin is disabled or uninstalled, no screensaver plays and the normal page stays on screen. Selecting an available plugin again restores it.
@@ -1011,7 +1015,7 @@ When you switch profile or workspace by hand, LoupixDeck pauses automatic switch
 
 Companion page targets belong to the selected workspace and are applied after the master changes context. A companion does not evaluate a separate copy of the master's rules. If a saved target no longer exists, the rule editor marks it so you can choose another page or remove the target.
 
-Process matching is case-insensitive, and a trailing `.exe` is ignored. On Linux, foreground process names reported by the kernel can be truncated after 15 characters; current releases also match a longer configured name when its first 15 characters equal that reported value. On Wayland, when no process can be matched to the focused window, the reported name falls back to the application's Wayland identifier — an `app_id` such as `org.gnome.Nautilus` — and the rule matches that identifier instead of a process name. Profile Rules need a foreground-window source: X11 or XWayland through `xprop`, or a supported Wayland compositor (COSMIC, sway, niri, Hyprland) through its native focus tracking.
+Process matching is case-insensitive, and a trailing `.exe` is ignored. On Linux, foreground process names reported by the kernel can be truncated after 15 characters; current releases also match a longer configured name when its first 15 characters equal that reported value. On Wayland, when no process can be matched to the focused window, the reported name falls back to the application's Wayland identifier — an `app_id` such as `org.gnome.Nautilus` — and the rule matches that identifier instead of a process name. Profile Rules need a foreground-window source: X11 or XWayland through `xprop`, or a supported Wayland compositor (COSMIC, sway, niri, Hyprland, KDE Plasma) through its native focus tracking.
 
 ## Plugins and Integrations
 
@@ -1409,7 +1413,7 @@ Custom folders are created and arranged from the right-side **Folders** panel in
 - Choose `Video` or `Plugin` as the source.
 - Select a video/GIF or an installed plugin provider.
 - Set idle timeout and FPS limit; looping applies to video sources.
-- Install `ffmpeg` only when using a video source.
+- Install the `ffmpeg` package only for a video source. It takes frames from the clip. A plugin is not required for a clip you already have.
 
 ### Plugin Store
 
@@ -1529,7 +1533,7 @@ Recording needs read access to `/dev/input/event*`. The installer attempts to ha
 ### Screensaver does not play
 
 - Check the selected **Source** in `Settings > Screensaver`.
-- For a video source: install `ffmpeg` and make sure it is on `PATH`.
+- For a video source: install the `ffmpeg` package and make sure `ffmpeg` is on `PATH`. It takes frames from the clip. A plugin is not required for a clip you already have.
 - Try a lower FPS limit.
 - Test with a simple local video file.
 - For a plugin source: open the Plugins window, make sure the plugin is still installed and enabled for the current device, and check that it is selected in the screensaver picker.
@@ -1545,8 +1549,8 @@ Recording needs read access to `/dev/input/event*`. The installer attempts to ha
 ### Profile Rules do not work on Linux
 
 - Run `Settings > Diagnostics` and check the detected compositor and active focus monitor.
-- Native Wayland focus tracking supports COSMIC, sway, niri, and Hyprland, including native Wayland windows. Its connection reconnects after a compositor restart.
-- GNOME, KDE, and sessions where native tracking cannot connect fall back to `xprop`; only X11/XWayland windows can trigger rules through that backend. Install `xprop` when the diagnostics identify it as the active backend.
+- Native Wayland focus tracking supports COSMIC, sway, niri, Hyprland, and KDE Plasma, including native Wayland windows. Its connection reconnects after a compositor restart. KDE Plasma reports the focused window from a KWin script.
+- GNOME, and sessions where native tracking cannot connect, fall back to `xprop`; only X11/XWayland windows can trigger rules through that backend. Install `xprop` when the diagnostics identify it as the active backend.
 - If a focused app has no matched process name, use its reported Wayland `app_id` in the rule. Check the matching process/title and priority settings too.
 
 ### Wrong profile or workspace keeps opening

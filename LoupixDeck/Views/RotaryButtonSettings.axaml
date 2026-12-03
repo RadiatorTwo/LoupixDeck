@@ -297,6 +297,11 @@
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8"
                             HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <CheckBox Content="{loc:Tr Fn_EditBinding}"
+                              IsChecked="{Binding EditingFn}"
+                              IsVisible="{Binding SupportsFn}"
+                              ToolTip.Tip="{loc:Tr Fn_EditBindingHint}"
+                              VerticalAlignment="Center" />
                     <TextBlock Text="{loc:Tr RotaryButton_StripLabel}" VerticalAlignment="Center" />
                     <TextBox Width="200"
                              Text="{Binding ButtonData.DisplayText, Mode=TwoWay}"

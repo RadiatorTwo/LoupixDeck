@@ -5,9 +5,9 @@ namespace LoupixDeck.Services.ActiveWindow;
 
 /// <summary>
 /// Tracks the foreground window on pure Wayland sessions by consuming the
-/// compositor's own focus IPC (COSMIC, sway, niri, Hyprland) through the
+/// compositor's own focus IPC (COSMIC, sway, niri, Hyprland, KDE Plasma) through the
 /// <c>LoupixDeck.WaylandFocus</c> library. Where the compositor exposes a
-/// PID (sway, niri, Hyprland) the owning process is read exactly from
+/// PID (sway, niri, Hyprland, KDE) the owning process is read exactly from
 /// /proc; COSMIC's protocol withholds PIDs, so the owning process is
 /// recovered from the app_id via a layered /proc + .desktop-file match.
 /// Either way <see cref="ActiveWindowInfo.ProcessName"/> keeps the same
@@ -17,7 +17,7 @@ namespace LoupixDeck.Services.ActiveWindow;
 /// they reach the pipeline.
 ///
 /// Registration only selects this monitor after compositor detection already
-/// succeeded (GNOME/KDE never start it); the paths below cover what detection
+/// succeeded (GNOME never starts it); the paths below cover what detection
 /// cannot see — a stale socket, or a compositor without the focus protocol.
 /// <see cref="FocusStreamRunner"/> keeps the stream alive across a
 /// compositor restart — a logged reconnect with a capped backoff; setup

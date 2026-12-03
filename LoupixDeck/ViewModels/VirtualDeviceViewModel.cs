@@ -292,6 +292,7 @@ public sealed partial class VirtualDeviceViewModel : ViewModelBase, IDisposable
             else if (NamedLabel(type) is { } label)
             {
                 VirtualControlViewModel control = new(VirtualControlKind.Named, CodeOf(type), label);
+                _leds[control.Code] = control;
                 (IsLeftNamed(type) ? NamedButtonsLeft : NamedButtonsRight).Add(control);
             }
         }
@@ -383,7 +384,12 @@ public sealed partial class VirtualDeviceViewModel : ViewModelBase, IDisposable
 
         Color? color = _state.GetLed(key);
         Dispatcher.UIThread.Post(() =>
-            control.Fill = color is { } c ? new SolidColorBrush(c) : Brushes.DimGray);
+        {
+            if (color is { } c)
+                control.Fill = new SolidColorBrush(c);
+            else if (control.Kind == VirtualControlKind.Round)
+                control.Fill = Brushes.DimGray;
+        });
     }
 
     private void OnBrightnessChanged()
