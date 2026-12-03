@@ -4131,10 +4131,10 @@ public partial class LoupedeckLiveSController(
         var device = deviceService.Device;
 
         // The Loupedeck CT has 8 round + 12 named square buttons (20 total, sized via
-        // its own Buttons[] in LoupedeckCtDevice) — give the 8 round ones the same
-        // numeric-page-selector defaults as Razer/Live. The keyboard key toggles the
-        // desktop on-screen keyboard. The other named keys stay blank. A saved binding
-        // is kept either way.
+        // its own Buttons[] in LoupedeckCtDevice). The round ones match the Razer/Live
+        // page selectors. Home, Undo, Save and Enter follow their printed legend. The
+        // keyboard key toggles the desktop on-screen keyboard. Fn and A–E stay blank.
+        // A key already stored on the profile is kept.
         if (device is LoupedeckDevice.Device.LoupedeckCtDevice)
         {
             var ctDefaults = new (Constants.ButtonType Id, string Cmd)[]
@@ -4147,18 +4147,18 @@ public partial class LoupedeckLiveSController(
                 (Constants.ButtonType.BUTTON5, "System.GotoPage(6)"),
                 (Constants.ButtonType.BUTTON6, "System.GotoPage(7)"),
                 (Constants.ButtonType.BUTTON7, "System.NextPage"),
-                (Constants.ButtonType.CT_HOME, null),
-                (Constants.ButtonType.CT_UNDO, null),
-                (Constants.ButtonType.CT_KEYBOARD, "System.OnScreenKeyboard"),
-                (Constants.ButtonType.CT_ENTER, null),
-                (Constants.ButtonType.CT_SAVE, null),
-                (Constants.ButtonType.CT_FN_L, null),
-                (Constants.ButtonType.CT_A, null),
-                (Constants.ButtonType.CT_B, null),
-                (Constants.ButtonType.CT_C, null),
-                (Constants.ButtonType.CT_D, null),
-                (Constants.ButtonType.CT_FN_R, null),
-                (Constants.ButtonType.CT_E, null)
+                (Constants.ButtonType.CT_HOME, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_HOME)),
+                (Constants.ButtonType.CT_UNDO, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_UNDO)),
+                (Constants.ButtonType.CT_KEYBOARD, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_KEYBOARD)),
+                (Constants.ButtonType.CT_ENTER, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_ENTER)),
+                (Constants.ButtonType.CT_SAVE, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_SAVE)),
+                (Constants.ButtonType.CT_FN_L, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_FN_L)),
+                (Constants.ButtonType.CT_A, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_A)),
+                (Constants.ButtonType.CT_B, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_B)),
+                (Constants.ButtonType.CT_C, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_C)),
+                (Constants.ButtonType.CT_D, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_D)),
+                (Constants.ButtonType.CT_FN_R, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_FN_R)),
+                (Constants.ButtonType.CT_E, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_E))
             };
 
             var ctCount = device.Buttons?.Length ?? 0;
@@ -4210,7 +4210,7 @@ public partial class LoupedeckLiveSController(
 
     /// <summary>
     /// Colour a newly created LED button starts at: blue for one that comes with a default command,
-    /// dark for one that does nothing yet (the Live S BUTTON4-7 and the CT's named keys), so an
+    /// dark for one that does nothing yet (the Live S BUTTON4-7 and a blank CT key), so an
     /// untouched device does not light up buttons that are not wired to anything. This only reaches
     /// buttons <see cref="CreateSimpleButton"/> creates from scratch — a button restored from the
     /// config always keeps its saved colour, so an existing file looks exactly as it did.
