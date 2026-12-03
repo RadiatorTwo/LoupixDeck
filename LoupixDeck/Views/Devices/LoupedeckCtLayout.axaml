@@ -42,6 +42,16 @@
                         <Ellipse Name="HighlightRing" Margin="3" StrokeThickness="3"
                                  Stroke="Transparent" IsHitTestVisible="False"
                                  Classes.selected="{Binding ((models:LoupedeckButton)CommandParameter).IsSelected, RelativeSource={RelativeSource TemplatedParent}, FallbackValue=False}" />
+                        <Ellipse Width="8" Height="8" Margin="6" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                 Fill="#FFE0B040" IsHitTestVisible="False"
+                                 IsVisible="{Binding ((models:LoupedeckButton)CommandParameter).HasFnBinding, RelativeSource={RelativeSource TemplatedParent}, FallbackValue=False}" />
+                        <Border HorizontalAlignment="Stretch" VerticalAlignment="Bottom" Margin="4,0,4,4"
+                                Background="#CC1A1A1A" CornerRadius="4" Padding="3,0" IsHitTestVisible="False"
+                                IsVisible="{Binding ((models:LoupedeckButton)CommandParameter).ShowFnFace, RelativeSource={RelativeSource TemplatedParent}, FallbackValue=False}">
+                            <TextBlock FontSize="10" Foreground="White" HorizontalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"
+                                       Text="{Binding ((models:LoupedeckButton)CommandParameter).FnFaceText, RelativeSource={RelativeSource TemplatedParent}}" />
+                        </Border>
                     </Grid>
                 </ControlTemplate>
             </Setter>
@@ -70,6 +80,16 @@
                         <Ellipse Name="HighlightRing" Margin="3" StrokeThickness="3"
                                  Stroke="Transparent" IsHitTestVisible="False"
                                  Classes.selected="{Binding ((models:LoupedeckButton)CommandParameter).IsSelected, RelativeSource={RelativeSource TemplatedParent}, FallbackValue=False}" />
+                        <Ellipse Width="8" Height="8" Margin="6" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                 Fill="#FFE0B040" IsHitTestVisible="False"
+                                 IsVisible="{Binding ((models:LoupedeckButton)CommandParameter).HasFnBinding, RelativeSource={RelativeSource TemplatedParent}, FallbackValue=False}" />
+                        <Border HorizontalAlignment="Stretch" VerticalAlignment="Bottom" Margin="4,0,4,4"
+                                Background="#CC1A1A1A" CornerRadius="4" Padding="3,0" IsHitTestVisible="False"
+                                IsVisible="{Binding ((models:LoupedeckButton)CommandParameter).ShowFnFace, RelativeSource={RelativeSource TemplatedParent}, FallbackValue=False}">
+                            <TextBlock FontSize="10" Foreground="White" HorizontalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"
+                                       Text="{Binding ((models:LoupedeckButton)CommandParameter).FnFaceText, RelativeSource={RelativeSource TemplatedParent}}" />
+                        </Border>
                     </Grid>
                 </ControlTemplate>
             </Setter>
@@ -100,7 +120,18 @@
                         <Border Name="HighlightBorder" Margin="7" CornerRadius="6"
                                 BorderThickness="3" BorderBrush="Transparent"
                                 IsHitTestVisible="False"
-                                Classes.selected="{Binding ((models:LoupedeckButton)CommandParameter).IsSelected, RelativeSource={RelativeSource TemplatedParent}, FallbackValue=False}" />
+                                Classes.selected="{Binding ((models:LoupedeckButton)CommandParameter).IsSelected, RelativeSource={RelativeSource TemplatedParent}, FallbackValue=False}"
+                                Classes.fn="{Binding ((models:LoupedeckButton)CommandParameter).FnEngaged, RelativeSource={RelativeSource TemplatedParent}, FallbackValue=False}" />
+                        <Ellipse Width="8" Height="8" Margin="10" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                 Fill="#FFE0B040" IsHitTestVisible="False"
+                                 IsVisible="{Binding ((models:LoupedeckButton)CommandParameter).HasFnBinding, RelativeSource={RelativeSource TemplatedParent}, FallbackValue=False}" />
+                        <Border HorizontalAlignment="Stretch" VerticalAlignment="Bottom" Margin="10,0,10,10"
+                                Background="#CC1A1A1A" CornerRadius="4" Padding="3,0" IsHitTestVisible="False"
+                                IsVisible="{Binding ((models:LoupedeckButton)CommandParameter).ShowFnFace, RelativeSource={RelativeSource TemplatedParent}, FallbackValue=False}">
+                            <TextBlock FontSize="10" Foreground="White" HorizontalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"
+                                       Text="{Binding ((models:LoupedeckButton)CommandParameter).FnFaceText, RelativeSource={RelativeSource TemplatedParent}}" />
+                        </Border>
                     </Grid>
                 </ControlTemplate>
             </Setter>
@@ -110,6 +141,9 @@
         </Style>
         <Style Selector="Button.LedSquare /template/ Border#HighlightBorder.selected">
             <Setter Property="BorderBrush" Value="{StaticResource PageActiveBorderBrush}" />
+        </Style>
+        <Style Selector="Button.LedSquare /template/ Border#HighlightBorder.fn">
+            <Setter Property="BorderBrush" Value="White" />
         </Style>
 
         <Style Selector="Button[Tag=Touch]">
@@ -142,6 +176,17 @@
                                  Stroke="#99000000" StrokeThickness="1.5"
                                  IsHitTestVisible="False"
                                  IsVisible="{Binding ((models:TouchButton)CommandParameter).ShowsCommandHint, RelativeSource={RelativeSource TemplatedParent}, FallbackValue=False}" />
+                        <Ellipse Width="8" Height="8" Margin="13,13,0,0"
+                                 HorizontalAlignment="Left" VerticalAlignment="Top"
+                                 Fill="#FFE0B040" IsHitTestVisible="False"
+                                 IsVisible="{Binding ((models:LoupedeckButton)CommandParameter).HasFnBinding, RelativeSource={RelativeSource TemplatedParent}, FallbackValue=False}" />
+                        <Border HorizontalAlignment="Stretch" VerticalAlignment="Bottom" Margin="8,0,8,8"
+                                Background="#CC1A1A1A" CornerRadius="4" Padding="3,0" IsHitTestVisible="False"
+                                IsVisible="{Binding ((models:LoupedeckButton)CommandParameter).ShowFnFace, RelativeSource={RelativeSource TemplatedParent}, FallbackValue=False}">
+                            <TextBlock FontSize="10" Foreground="White" HorizontalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"
+                                       Text="{Binding ((models:LoupedeckButton)CommandParameter).FnFaceText, RelativeSource={RelativeSource TemplatedParent}}" />
+                        </Border>
                     </Grid>
                 </ControlTemplate>
             </Setter>

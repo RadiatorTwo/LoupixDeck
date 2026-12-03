@@ -68,7 +68,10 @@ public static class FolderReferenceCleaner
         {
             foreach (TouchButton button in layout.TouchButtons)
                 foreach (ButtonState state in button?.States ?? [])
+                {
                     Collect(state?.Command);
+                    Collect(state?.FnCommand);
+                }
             Collect(layout.TouchButtonWrap?.PreCommands);
             Collect(layout.TouchButtonWrap?.PostCommands);
         }
@@ -80,9 +83,13 @@ public static class FolderReferenceCleaner
             foreach (RotaryButton button in page?.RotaryButtons ?? [])
             {
                 Collect(button?.Command);
+                Collect(button?.FnCommand);
                 Collect(button?.RotaryLeftCommand);
+                Collect(button?.FnRotaryLeftCommand);
                 Collect(button?.RotaryRightCommand);
+                Collect(button?.FnRotaryRightCommand);
                 Collect(button?.StripTapCommand);
+                Collect(button?.FnStripTapCommand);
             }
 
             foreach (CommandBinding command in page?.StripSegmentCommands ?? [])
@@ -97,7 +104,10 @@ public static class FolderReferenceCleaner
 
         foreach (SimpleButton button in ledButtons ?? [])
             foreach (ButtonState state in button?.States ?? [])
+            {
                 Collect(state?.Command);
+                Collect(state?.FnCommand);
+            }
 
         return dangling.Count == 0 ? 0 : Clean(workspace, dangling, ledButtons);
     }
@@ -111,7 +121,8 @@ public static class FolderReferenceCleaner
         if (button?.States == null || reject == null) return false;
 
         HashSet<Guid> rejected = [.. button.States
-            .SelectMany(static s => FolderCommand.ReferencedFolders(s?.Command))
+            .SelectMany(static s => FolderCommand.ReferencedFolders(s?.Command)
+                .Concat(FolderCommand.ReferencedFolders(s?.FnCommand)))
             .Where(reject)];
         if (rejected.Count == 0) return false;
 
@@ -131,7 +142,19 @@ public static class FolderReferenceCleaner
         bool changed = false;
         foreach (ButtonState state in button.States)
         {
-            if (state == null || !FolderCommand.ReferencedFolders(state.Command).Any(folderIds.Contains)) continue;
+            if (state == null) continue;
+            bool primaryHit = FolderCommand.ReferencedFolders(state.Command).Any(folderIds.Contains);
+            bool fnHit = FolderCommand.ReferencedFolders(state.FnCommand).Any(folderIds.Contains);
+            if (!primaryHit && !fnHit) continue;
+
+            if (fnHit)
+            {
+                CommandBinding fnRemaining = FolderCommand.RemoveReferences(state.FnCommand, folderIds);
+                state.FnCommand = CommandBinding.IsNullOrEmpty(fnRemaining) ? null : fnRemaining;
+                changed = true;
+            }
+
+            if (!primaryHit) continue;
 
             CommandBinding remaining = FolderCommand.RemoveReferences(state.Command, folderIds);
             if (CommandBinding.IsNullOrEmpty(remaining) && button.States.Count == 1)
@@ -162,15 +185,23 @@ public static class FolderReferenceCleaner
             bool touched = false;
 
             CommandBinding command = Strip(button.Command, folderIds, ref touched);
+            CommandBinding fnPress = Strip(button.FnCommand, folderIds, ref touched);
             CommandBinding left = Strip(button.RotaryLeftCommand, folderIds, ref touched);
+            CommandBinding fnLeft = Strip(button.FnRotaryLeftCommand, folderIds, ref touched);
             CommandBinding right = Strip(button.RotaryRightCommand, folderIds, ref touched);
+            CommandBinding fnRight = Strip(button.FnRotaryRightCommand, folderIds, ref touched);
             CommandBinding stripTap = Strip(button.StripTapCommand, folderIds, ref touched);
+            CommandBinding fnTap = Strip(button.FnStripTapCommand, folderIds, ref touched);
             if (!touched) continue;
 
             button.Command = command;
+            button.FnCommand = CommandBinding.IsNullOrEmpty(fnPress) ? null : fnPress;
             button.RotaryLeftCommand = left ?? CommandBinding.Empty;
+            button.FnRotaryLeftCommand = CommandBinding.IsNullOrEmpty(fnLeft) ? null : fnLeft;
             button.RotaryRightCommand = right ?? CommandBinding.Empty;
+            button.FnRotaryRightCommand = CommandBinding.IsNullOrEmpty(fnRight) ? null : fnRight;
             button.StripTapCommand = CommandBinding.IsNullOrEmpty(stripTap) ? null : stripTap;
+            button.FnStripTapCommand = CommandBinding.IsNullOrEmpty(fnTap) ? null : fnTap;
             button.Refresh();
             changed++;
         }

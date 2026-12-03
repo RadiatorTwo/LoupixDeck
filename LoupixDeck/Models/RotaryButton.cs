@@ -97,6 +97,26 @@ public partial class RotaryButton(int index, CommandBinding rotaryLeftCommand, C
     }
 
     /// <summary>
+    /// Press sequence run instead of <see cref="LoupedeckButton.Command"/> while fn is on.
+    /// Null keeps the normal press. Omitted when null, so older dials load unchanged.
+    /// </summary>
+    [ObservableProperty]
+    [JsonProperty("FnCommand", NullValueHandling = NullValueHandling.Ignore)]
+    public partial CommandBinding FnCommand { get; set; }
+
+    /// <summary>Turn-left sequence run instead of <see cref="RotaryLeftCommand"/> while fn is on.
+    /// Null keeps the normal turn. Omitted when null.</summary>
+    [ObservableProperty]
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public partial CommandBinding FnRotaryLeftCommand { get; set; }
+
+    /// <summary>Turn-right sequence run instead of <see cref="RotaryRightCommand"/> while fn is on.
+    /// Null keeps the normal turn. Omitted when null.</summary>
+    [ObservableProperty]
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public partial CommandBinding FnRotaryRightCommand { get; set; }
+
+    /// <summary>
     /// <see cref="TouchButton.Index"/> of a wheel's <see cref="Canvas"/>. Not a grid slot; it only
     /// identifies the canvas in snapshots and logs.
     /// </summary>
@@ -213,6 +233,14 @@ public partial class RotaryButton(int index, CommandBinding rotaryLeftCommand, C
     [ObservableProperty]
     [JsonProperty("StripTapCommand", NullValueHandling = NullValueHandling.Ignore)]
     public partial CommandBinding StripTapCommand { get; set; }
+
+    /// <summary>
+    /// Strip-tap sequence run instead of <see cref="StripTapCommand"/> while fn is on.
+    /// Null keeps the normal tap. Omitted when null.
+    /// </summary>
+    [ObservableProperty]
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public partial CommandBinding FnStripTapCommand { get; set; }
 
     // ───────── Split wheel screen (PluginSdk #30) ─────────
 

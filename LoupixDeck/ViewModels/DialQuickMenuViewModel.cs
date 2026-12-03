@@ -142,7 +142,9 @@ public sealed class DialQuickMenuViewModel
         dial.SetCommand(gesture, string.Empty);
 
         // A strip tap command still runs from the labelled segment, so its label stays.
-        if (dial.IsEmpty() && CommandBinding.IsNullOrEmpty(dial.StripTapCommand))
+        if (dial.IsEmpty()
+            && CommandBinding.IsNullOrEmpty(dial.StripTapCommand)
+            && CommandBinding.IsNullOrEmpty(dial.FnStripTapCommand))
             dial.DisplayText = string.Empty;
     }
 

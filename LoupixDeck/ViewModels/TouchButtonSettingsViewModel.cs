@@ -146,6 +146,7 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
     private readonly Services.Animation.IAnimatedImageCache _animatedImageCache;
     private readonly Services.AppLauncher.IAppIconExtractor _appIcons;
     private readonly LoupedeckConfig _config;
+    private readonly Registry.DeviceRegistry.DeviceInfo _deviceInfo;
 
     /// <summary>
     /// Smallest working margin (canvas px) kept around the frame on every side, so a
@@ -442,6 +443,7 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
             OnPropertyChanged(nameof(IsSegmentCommandMode));
             OnPropertyChanged(nameof(CanAddIndicator));
             OnPropertyChanged(nameof(ShowCommandArea));
+            OnPropertyChanged(nameof(ShowFnBinding));
 
             // A tab that disappears under the selection would leave the panel blank.
             if (!ShowCommandArea && RightTabIndex is CommandsTabIndex or AppsTabIndex)
@@ -497,6 +499,7 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
         OnPropertyChanged(nameof(ShowStatesSection));
         OnPropertyChanged(nameof(ShowButtonSection));
         OnPropertyChanged(nameof(ShowCommandArea));
+        OnPropertyChanged(nameof(ShowFnBinding));
         OnPropertyChanged(nameof(ShowParametersTab));
         OnPropertyChanged(nameof(CanAddIndicator));
         OnPropertyChanged(nameof(CanAddAnimation));
@@ -652,11 +655,25 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
         }
         else
         {
+            bool fn = EditingFn;
             var slot = new CommandSequenceSlot(
-                Loc.Tr("Slot_CommandSequence"), _commandBuilder, _commandRegistry, _commandLock, _dialogService,
-                () => ButtonData.Command,
-                v => ButtonData.Command = CommandBinding.IsNullOrEmpty(v) ? null : v, _parameterOptions);
-            slot.CommandInserted += OnMainCommandInserted;
+                Loc.Tr(fn ? "Fn_Mark" : "Slot_CommandSequence"), _commandBuilder, _commandRegistry, _commandLock, _dialogService,
+                () => fn
+                    ? ButtonData.ActiveState?.FnCommand ?? CommandBinding.Empty
+                    : ButtonData.Command,
+                v =>
+                {
+                    if (fn)
+                    {
+                        if (ButtonData.ActiveState != null)
+                            ButtonData.ActiveState.FnCommand = CommandBinding.IsNullOrEmpty(v) ? null : v;
+                        History?.NotifyChanged();
+                    }
+                    else
+                        ButtonData.Command = CommandBinding.IsNullOrEmpty(v) ? null : v;
+                }, _parameterOptions);
+            if (!fn)
+                slot.CommandInserted += OnMainCommandInserted;
             slot.Commands.CollectionChanged += (_, _) => RefreshParameterSegments();
             CommandSlots.Add(slot);
         }
@@ -698,6 +715,7 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
         OnPropertyChanged(nameof(TextSources));
         OnPropertyChanged(nameof(ShowButtonSection));
         OnPropertyChanged(nameof(ShowCommandArea));
+        OnPropertyChanged(nameof(ShowFnBinding));
     }
 
     private RotaryButton _wheel;
@@ -742,6 +760,7 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
         OnPropertyChanged(nameof(ShowStatesSection));
         OnPropertyChanged(nameof(ShowButtonSection));
         OnPropertyChanged(nameof(ShowCommandArea));
+        OnPropertyChanged(nameof(ShowFnBinding));
         OnPropertyChanged(nameof(ShowParametersTab));
         OnPropertyChanged(nameof(ButtonLabel));
         OnPropertyChanged(nameof(TextSources));
@@ -1572,6 +1591,19 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
     /// and for a Segmented or PluginOverride strip, which runs no user command.</summary>
     public bool ShowCommandArea => !IsWheelCanvas && !IsDialLabelCanvas && (!IsStripCanvas || IsSegmentCommandMode);
 
+    /// <summary>True for a key on a Loupedeck CT. Strips and the wheel canvas do not shift.</summary>
+    public bool ShowFnBinding =>
+        SupportsFn && !IsWheelCanvas && !IsDialLabelCanvas && !IsStripCanvas;
+
+    /// <summary>The fn layer is a Loupedeck CT feature.</summary>
+    public bool SupportsFn => _deviceInfo?.DeviceType == typeof(LoupixDeck.LoupedeckDevice.Device.LoupedeckCtDevice);
+
+    /// <summary>When true, the command strip edits the fn binding instead of the normal one.</summary>
+    [ObservableProperty]
+    public partial bool EditingFn { get; set; }
+
+    partial void OnEditingFnChanged(bool value) => BuildCommandSlots();
+
     private const int CommandsTabIndex = 1;
     private const int AppsTabIndex = 2;
 
@@ -1838,6 +1870,7 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
         IButtonTemplateService buttonTemplates,
         AppPickerViewModel appList,
         ILayerClipboardService layerClipboard,
+        Registry.DeviceRegistry.DeviceInfo deviceInfo,
         IButtonStateService buttonStates = null,
         Services.Commands.ICommandParameterOptions parameterOptions = null)
     {
@@ -1860,6 +1893,7 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
         _animatedImageCache = animatedImageCache;
         _appIcons = appIcons;
         _config = config;
+        _deviceInfo = deviceInfo;
 
         // A grid touch button is edited at the device's own key size — natively, with no
         // scaling step between the editor canvas and the framebuffer. The strip canvas
