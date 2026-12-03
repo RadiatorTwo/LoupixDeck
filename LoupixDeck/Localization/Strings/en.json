@@ -1090,7 +1090,7 @@
   "Settings_SwitchProfilesAndWorkspacesBased": "Switch profiles and workspaces based on the active application",
   "Settings_System": "System",
   "Settings_Target": "Target",
-  "Settings_TheHighestPriorityMatchingRule": "The highest-priority matching rule activates its profile and workspace. Process names match case-insensitively; a trailing \".exe\" is ignored. On Linux this needs an X11 / XWayland session and 'xprop'.",
+  "Settings_TheHighestPriorityMatchingRule": "The highest-priority matching rule activates its profile and workspace. Process names match case-insensitively; a trailing \".exe\" is ignored. On Linux, Profile Rules read the focused window natively on COSMIC, sway, niri, Hyprland, and KDE Plasma. X11, XWayland, and GNOME use 'xprop'.",
   "Settings_TheHighestPriorityMatchingRule2": "The highest-priority matching rule wins; ties are broken by list order. Leave 'Profile' empty to keep the current profile, and 'Workspace' empty to open the profile's Home workspace. A manual profile/workspace switch pauses automatic switching until you change apps.",
   "Settings_TheInterceptionDriverIsThird": "The Interception driver is third-party software by Francisco Lopes (github.com/oblitum/Interception). It is free for non-commercial use only — commercial use requires a separate license from its author.",
   "Settings_TheInterceptionKernelDriverLets": "The Interception kernel driver lets keyboard and mouse macros reach apps that read raw input (games / anti-cheat), which the default SendInput method cannot. The driver is downloaded from the official GitHub release and is not bundled. Installing or removing it requires a reboot.",
