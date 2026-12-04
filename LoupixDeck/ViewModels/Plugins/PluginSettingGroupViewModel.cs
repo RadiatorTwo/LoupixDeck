@@ -47,6 +47,8 @@ public sealed class PluginSettingGroupViewModel(string key, string title, string
 
     public ObservableCollection<PluginSettingRowViewModel> Rows { get; } = [];
 
+    public bool HasRows => Rows.Count > 0;
+
     /// <summary>The buttons of this card and what they reported; null when it has none.</summary>
     public PluginConnectionViewModel Buttons { get; set; }
 
