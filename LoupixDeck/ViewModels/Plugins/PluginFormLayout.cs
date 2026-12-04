@@ -16,8 +16,8 @@ public sealed record FormSection(
 public sealed record FormLayout(IReadOnlyList<FormSection> Sections, IReadOnlyList<PluginSettingAction> HeaderActions);
 
 /// <summary>
-/// Splits what a plugin declares on its settings page into cards. Every heading opens a card,
-/// even one without fields (a plugin can use a heading for a thing it manages and give it only
+/// Splits what a plugin declares on its settings page into cards. Every heading opens a card
+/// that has fields, buttons or a status (a plugin can use a heading for a thing it manages and give it only
 /// buttons). A button goes into the card its <see cref="PluginSettingAction.Section"/> names;
 /// a button without one, or naming no heading, goes to the top of the page.
 /// </summary>
@@ -59,6 +59,9 @@ public static class PluginFormLayout
                 ? new FormSection("", null, null, PluginSettingStatus.None, g.Fields, [])
                 : new FormSection(g.Heading.Key, g.Heading.Label, g.Heading.Description, g.Heading.Status, g.Fields,
                     bySection.TryGetValue(g.Heading.Key, out List<PluginSettingAction> own) ? own : []))
+            // A heading with nothing under it stays hidden, as it always was; it shows once it
+            // has a field, a button or a status.
+            .Where(s => s.Fields.Count > 0 || s.Actions.Count > 0 || s.Status != PluginSettingStatus.None)
             .ToList();
 
         return new FormLayout(sections, header);

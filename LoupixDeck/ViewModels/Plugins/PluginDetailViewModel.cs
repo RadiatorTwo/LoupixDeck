@@ -260,25 +260,29 @@ public sealed partial class PluginDetailViewModel : ViewModelBase
         BuildForm();
 
         foreach ((string section, string text, bool failed) in messages)
+            PlaceMessage(section, text, failed);
+    }
+
+    /// <summary>Shows a message in the card of <paramref name="section"/>, or at the top when that card is gone.</summary>
+    private void PlaceMessage(string section, string text, bool failed)
+    {
+        string target = PluginFormLayout.CarryTarget(section, _sections);
+        PluginConnectionViewModel card = target == null
+            ? Connection
+            : Groups.FirstOrDefault(group => group.Key == target)?.Buttons;
+        if (card == null && target == null && IsLoaded && _page != null)
         {
-            string target = PluginFormLayout.CarryTarget(section, _sections);
-            PluginConnectionViewModel card = target == null
-                ? Connection
-                : Groups.FirstOrDefault(group => group.Key == target)?.Buttons;
-            if (card == null && target == null && IsLoaded && _page != null)
-            {
-                // The top has no buttons of its own; give the message a surface anyway.
-                Connection = new PluginConnectionViewModel { ShowTitle = false };
-                RaiseFormState();
-                card = Connection;
-            }
-
-            if (card == null)
-                continue;
-
-            card.ResultText = text;
-            card.IsFailure = failed;
+            // The top has no buttons of its own; give the message a surface anyway.
+            Connection = new PluginConnectionViewModel { ShowTitle = false };
+            RaiseFormState();
+            card = Connection;
         }
+
+        if (card == null)
+            return;
+
+        card.ResultText = text;
+        card.IsFailure = failed;
     }
 
     private IReadOnlyList<FormSection> _sections = [];
@@ -347,6 +351,15 @@ public sealed partial class PluginDetailViewModel : ViewModelBase
                 },
                 afterInvoke: () =>
                 {
+                    // While another button still runs, a rebuild would replace that button with
+                    // an enabled one; the message goes to its card now, and the last button to
+                    // finish rebuilds the page.
+                    if (IsActionRunning)
+                    {
+                        PlaceMessage(section, card.ResultText, card.IsFailure);
+                        return Task.CompletedTask;
+                    }
+
                     // A plugin may swap its schema or its buttons as a result, so the page is
                     // rebuilt; the message the action just produced moves to the new card.
                     RebuildKeeping((section, card.ResultText, card.IsFailure));

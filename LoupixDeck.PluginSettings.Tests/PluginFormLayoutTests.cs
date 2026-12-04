@@ -16,7 +16,7 @@ public class PluginFormLayoutTests
     [Fact]
     public void HeadingWithoutFieldsIsASection()
     {
-        FormLayout layout = PluginFormLayout.Arrange([Heading("a")], []);
+        FormLayout layout = PluginFormLayout.Arrange([Heading("a")], [Action("Restart", "a")]);
 
         FormSection section = Assert.Single(layout.Sections);
         Assert.Equal("a", section.Key);
@@ -26,7 +26,7 @@ public class PluginFormLayoutTests
     [Fact]
     public void LeadingFieldsGetUntitledSection()
     {
-        FormLayout withField = PluginFormLayout.Arrange([Text("x"), Heading("a")], []);
+        FormLayout withField = PluginFormLayout.Arrange([Text("x"), Heading("a"), Text("y")], []);
         Assert.Equal(["", "a"], withField.Sections.Select(s => s.Key));
         Assert.Equal("x", Assert.Single(withField.Sections[0].Fields).Key);
 
@@ -78,7 +78,7 @@ public class PluginFormLayoutTests
     [Fact]
     public void CarryTargetKeepsExistingSection()
     {
-        FormLayout layout = PluginFormLayout.Arrange([Heading("a")], []);
+        FormLayout layout = PluginFormLayout.Arrange([Heading("a", PluginSettingStatus.Ok)], []);
 
         Assert.Equal("a", PluginFormLayout.CarryTarget("a", layout.Sections));
     }
@@ -97,5 +97,23 @@ public class PluginFormLayoutTests
         FormLayout layout = PluginFormLayout.Arrange([Heading("a")], []);
 
         Assert.Null(PluginFormLayout.CarryTarget(null, layout.Sections));
+    }
+
+    [Fact]
+    public void EmptyHeadingStaysHidden()
+    {
+        FormLayout layout = PluginFormLayout.Arrange([Heading("empty"), Heading("a"), Text("x")], []);
+
+        Assert.Equal(["a"], layout.Sections.Select(s => s.Key));
+    }
+
+    [Fact]
+    public void HeadingWithOnlyStatusOrButtonsIsShown()
+    {
+        PluginSettingAction restart = Action("Restart", "b");
+
+        FormLayout layout = PluginFormLayout.Arrange([Heading("a", PluginSettingStatus.Ok), Heading("b")], [restart]);
+
+        Assert.Equal(["a", "b"], layout.Sections.Select(s => s.Key));
     }
 }
