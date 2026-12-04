@@ -950,7 +950,9 @@ public class PluginManager : IPluginManager
             SetAvailable,
             RequestMenuRefresh,
             ExecuteCall,
-            Vibrate);
+            Vibrate,
+            // Same device choice as Vibrate below.
+            new PluginInput(manifest.Id, () => ResolveEnablingDevice(manifest.Id)));
 
         // Same device choice as exclusive mode: the pressed button's device during a command,
         // the enabling device for a call from the plugin's own thread.

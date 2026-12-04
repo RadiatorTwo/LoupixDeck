@@ -55,7 +55,8 @@ public sealed class PluginHost : IPluginHost
         Action<bool> setAvailable = null,
         Action requestMenuRefresh = null,
         Action<string, IReadOnlyList<string>> executeCall = null,
-        Func<HapticPattern, bool> vibrate = null)
+        Func<HapticPattern, bool> vibrate = null,
+        IPluginInput input = null)
     {
         _pluginId = pluginId;
         Logger = logger;
@@ -80,6 +81,8 @@ public sealed class PluginHost : IPluginHost
         _requestMenuRefresh = requestMenuRefresh;
         _executeCall = executeCall;
         _vibrate = vibrate;
+        // Without a device to resolve, every call reports that input is unavailable.
+        Input = input ?? new PluginInput(pluginId, () => null);
     }
 
     public IPluginLogger Logger { get; }
@@ -148,6 +151,8 @@ public sealed class PluginHost : IPluginHost
     public void RequestMenuRefresh() => _requestMenuRefresh?.Invoke();
 
     public bool Vibrate(HapticPattern pattern) => _vibrate?.Invoke(pattern) ?? false;
+
+    public IPluginInput Input { get; }
 
     public bool OpenBrowser(string url)
     {
