@@ -39,6 +39,25 @@ public abstract class FileDialogHelper
     }
 
     /// <summary>
+    /// Picks any file, parented to the active window. Returns the local path, an empty string if
+    /// cancelled or the file has no local path, or null when there is no window.
+    /// </summary>
+    public static async Task<string> OpenAnyFileDialog(string title)
+    {
+        Window parent = WindowHelper.GetActiveWindow();
+        if (parent == null) return null;
+
+        IReadOnlyList<IStorageFile> files = await parent.StorageProvider.OpenFilePickerAsync(
+            new FilePickerOpenOptions
+            {
+                Title = title,
+                AllowMultiple = false
+            });
+
+        return files.Count == 0 ? string.Empty : files[0].TryGetLocalPath() ?? string.Empty;
+    }
+
+    /// <summary>
     /// Picks a folder, parented to the active window so it opens above a modal dialog. Returns the
     /// local path, an empty string if cancelled or the folder has no local path, or null when there
     /// is no window.

@@ -40,6 +40,7 @@
         <DataTemplate x:Key="CommandParameterTemplate" DataType="{x:Type vm:CommandParameter}">
             <Grid ColumnDefinitions="120,*" Margin="0,0,0,4">
                 <TextBlock Grid.Column="0"
+                           IsVisible="{Binding ShowLabel}"
                            Classes="editor-label"
                            Text="{Binding DisplayName}"
                            VerticalAlignment="Center"
@@ -67,6 +68,8 @@
                 <CheckBox Grid.Column="1"
                           IsChecked="{Binding BoolValue, Mode=TwoWay}"
                           IsVisible="{Binding IsBool}" />
+                <controls:ParameterFormView Grid.Column="0" Grid.ColumnSpan="2"
+                                            IsVisible="{Binding HasForm}" />
             </Grid>
         </DataTemplate>
 

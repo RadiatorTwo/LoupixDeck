@@ -38,6 +38,14 @@ public class CommandInfo
     /// <summary>Id of the plugin that declared this command, so its texts are translated from the
     /// plugin's own strings files. Null for core commands.</summary>
     public string OwnerPluginId { get; set; }
+
+    /// <summary>
+    /// Describes the form of a form parameter (<see cref="ParameterDescriptor.IsForm"/>) for the given
+    /// values. The second argument names the field the user just changed, or is null when the editor
+    /// opens. Never throws; returns null when the command has no form or did not answer in time.
+    /// Null for commands without a form parameter.
+    /// </summary>
+    public Func<ParameterFormRequest, string, Task<ParameterForm>> FormProvider { get; set; }
 }
 
 /// <summary>One state a command declares, mirroring the SDK's ButtonStateDescriptor.</summary>

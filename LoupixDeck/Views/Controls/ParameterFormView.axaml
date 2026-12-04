@@ -1,0 +1,97 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:LoupixDeck.ViewModels"
+             x:Class="LoupixDeck.Views.Controls.ParameterFormView"
+             x:DataType="vm:CommandParameter">
+    <!-- The fields of a form parameter, as the plugin describes them. One row per field, laid out
+         like the plain parameter rows around it. -->
+    <ItemsControl ItemsSource="{Binding Fields}">
+        <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="{x:Type vm:ParameterFormField}">
+                <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto" Margin="0,0,0,4">
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
+                        <TextBlock Classes="editor-label" Text="{Binding Label}" TextTrimming="CharacterEllipsis"
+                                   ToolTip.Tip="{Binding Label}" />
+                        <TextBlock Classes="editor-label" Text=" *" IsVisible="{Binding Required}" />
+                    </StackPanel>
+
+                    <TextBox Grid.Column="1"
+                             Text="{Binding DisplayValue, Mode=TwoWay}"
+                             PlaceholderText="{Binding Placeholder}"
+                             IsEnabled="{Binding Enabled}"
+                             IsVisible="{Binding IsText}" />
+
+                    <NumericUpDown Grid.Column="1"
+                                   Value="{Binding NumberValue, Mode=TwoWay}"
+                                   Minimum="{Binding MinimumDecimal}"
+                                   Maximum="{Binding MaximumDecimal}"
+                                   Increment="{Binding StepDecimal}"
+                                   FormatString="{Binding NumberFormat}"
+                                   IsEnabled="{Binding Enabled}"
+                                   IsVisible="{Binding IsNumber}" />
+
+                    <ComboBox Grid.Column="1"
+                              HorizontalAlignment="Stretch"
+                              ItemsSource="{Binding Choices}"
+                              SelectedItem="{Binding SelectedChoice, Mode=TwoWay}"
+                              PlaceholderText="{Binding Placeholder}"
+                              IsEnabled="{Binding Enabled}"
+                              IsVisible="{Binding IsChoice}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Label}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+
+                    <CheckBox Grid.Column="1"
+                              IsChecked="{Binding BoolValue, Mode=TwoWay}"
+                              IsEnabled="{Binding Enabled}"
+                              IsVisible="{Binding IsCheck}" />
+
+                    <Grid Grid.Column="1" ColumnDefinitions="*,Auto" IsVisible="{Binding IsSlider}">
+                        <Slider Grid.Column="0"
+                                Value="{Binding SliderValue, Mode=TwoWay}"
+                                Minimum="{Binding Minimum}"
+                                Maximum="{Binding Maximum}"
+                                SmallChange="{Binding Step}"
+                                TickFrequency="{Binding Step}"
+                                IsSnapToTickEnabled="True"
+                                IsEnabled="{Binding Enabled}" />
+                        <TextBlock Grid.Column="1" Classes="editor-label" MinWidth="36" Margin="8,0,0,0"
+                                   VerticalAlignment="Center" TextAlignment="Right" Text="{Binding Value}" />
+                    </Grid>
+
+                    <!-- A key, a file or a folder can be typed or picked. -->
+                    <TextBox Grid.Column="1"
+                             Text="{Binding DisplayValue, Mode=TwoWay}"
+                             PlaceholderText="{Binding Placeholder}"
+                             IsEnabled="{Binding Enabled}"
+                             IsVisible="{Binding IsKey}">
+                        <TextBox.InnerRightContent>
+                            <Button Classes="chip-action" Margin="0,0,4,0"
+                                    FontFamily="{StaticResource MdiFont}" Content="&#xF030C;"
+                                    Command="{Binding RecordKeyCommand}"
+                                    ToolTip.Tip="{Binding RecordHint}" />
+                        </TextBox.InnerRightContent>
+                    </TextBox>
+                    <TextBox Grid.Column="1"
+                             Text="{Binding Value, Mode=TwoWay}"
+                             PlaceholderText="{Binding Placeholder}"
+                             IsEnabled="{Binding Enabled}"
+                             IsVisible="{Binding IsPath}">
+                        <TextBox.InnerRightContent>
+                            <Button Classes="chip-action" Margin="0,0,4,0"
+                                    FontFamily="{StaticResource MdiFont}" Content="&#xF0770;"
+                                    Command="{Binding BrowseCommand}"
+                                    ToolTip.Tip="{Binding BrowseHint}" />
+                        </TextBox.InnerRightContent>
+                    </TextBox>
+
+                    <TextBlock Grid.Row="1" Grid.Column="1" Classes="hint" TextWrapping="Wrap" Margin="0,2,0,0"
+                               Text="{Binding Description}" IsVisible="{Binding HasDescription}" />
+                </Grid>
+            </DataTemplate>
+        </ItemsControl.ItemTemplate>
+    </ItemsControl>
+</UserControl>

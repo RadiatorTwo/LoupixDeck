@@ -66,6 +66,36 @@ public class PluginCommandProvider : ICommandProvider
                && enabled.Any(id => string.Equals(id, pluginId, StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>How long the editor waits for a plugin to describe a form.</summary>
+    private static readonly TimeSpan FormTimeout = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Asks the command for its form off the UI thread. A failure or a plugin that does not answer
+    /// in time yields null, so the editor keeps the form it shows.
+    /// </summary>
+    private static Func<ParameterFormRequest, string, Task<ParameterForm>> FormProvider(
+        IParameterFormCommand command, IPluginHost host) => async (request, fieldName) =>
+    {
+        string commandName = command.Descriptor.CommandName;
+        try
+        {
+            Task<ParameterForm> task = Task.Run(() => fieldName == null
+                ? command.GetForm(request)
+                : command.FormValueChanged(request, fieldName));
+            return await task.WaitAsync(FormTimeout);
+        }
+        catch (TimeoutException)
+        {
+            host?.Logger?.Warn($"Form of '{commandName}' did not answer within {FormTimeout.TotalSeconds:0} s");
+            return null;
+        }
+        catch (Exception ex)
+        {
+            host?.Logger?.Error($"Form of '{commandName}' failed", ex);
+            return null;
+        }
+    };
+
     private static RegisteredCommand Adapt(IPluginCommand command, IPluginHost host, string pluginId)
     {
         var descriptor = command.Descriptor;
@@ -79,13 +109,14 @@ public class PluginCommandProvider : ICommandProvider
             Description = descriptor.Description,
             ParameterTemplate = descriptor.ParameterTemplate,
             Parameters = descriptor.Parameters
-                .Select(p => new ParameterDescriptor(p.Name, p.ParameterType, p.DefaultValue))
+                .Select(p => new ParameterDescriptor(p.Name, p.ParameterType, p.DefaultValue, isForm: p.IsForm))
                 .ToList(),
             States = descriptor.States
                 .Select(state => new CommandStateInfo(state.Name, state.Description, state.Layout))
                 .ToList(),
             ButtonLayout = descriptor.ButtonLayout,
-            OwnerPluginId = pluginId
+            OwnerPluginId = pluginId,
+            FormProvider = command is IParameterFormCommand formCommand ? FormProvider(formCommand, host) : null
         };
 
         Func<string[], ButtonTargets, int?, string, Task> execute = async (parameters, target, sourceIndex, buttonKey) =>
