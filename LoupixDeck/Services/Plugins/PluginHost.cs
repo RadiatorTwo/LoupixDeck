@@ -29,6 +29,7 @@ public sealed class PluginHost : IPluginHost
     private readonly Action<string> _refreshButtonStates;
     private readonly Action<bool> _setAvailable;
     private readonly Action _requestMenuRefresh;
+    private readonly Action _requestSettingsRefresh;
     private readonly Action<string, IReadOnlyList<string>> _executeCall;
     private readonly Func<HapticPattern, bool> _vibrate;
 
@@ -56,7 +57,8 @@ public sealed class PluginHost : IPluginHost
         Action requestMenuRefresh = null,
         Action<string, IReadOnlyList<string>> executeCall = null,
         Func<HapticPattern, bool> vibrate = null,
-        IPluginInput input = null)
+        IPluginInput input = null,
+        Action requestSettingsRefresh = null)
     {
         _pluginId = pluginId;
         Logger = logger;
@@ -79,6 +81,7 @@ public sealed class PluginHost : IPluginHost
         _refreshButtonStates = refreshButtonStates;
         _setAvailable = setAvailable;
         _requestMenuRefresh = requestMenuRefresh;
+        _requestSettingsRefresh = requestSettingsRefresh;
         _executeCall = executeCall;
         _vibrate = vibrate;
         // Without a device to resolve, every call reports that input is unavailable.
@@ -149,6 +152,8 @@ public sealed class PluginHost : IPluginHost
     public void SetAvailable(bool available) => _setAvailable?.Invoke(available);
 
     public void RequestMenuRefresh() => _requestMenuRefresh?.Invoke();
+
+    public void RequestSettingsRefresh() => _requestSettingsRefresh?.Invoke();
 
     public bool Vibrate(HapticPattern pattern) => _vibrate?.Invoke(pattern) ?? false;
 
