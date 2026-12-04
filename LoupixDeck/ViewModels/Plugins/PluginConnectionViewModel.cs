@@ -18,6 +18,15 @@ public sealed partial class PluginConnectionViewModel : ViewModelBase
 {
     public ObservableCollection<PluginActionRowViewModel> Actions { get; } = [];
 
+    /// <summary>
+    /// Whether this is the page's own card with its "Connection" title. That is the look a plugin
+    /// gets whose buttons all belong to the page; once a plugin puts buttons into its own cards,
+    /// the page's remaining buttons sit in a plain bar at the top instead.
+    /// </summary>
+    public bool ShowTitle { get; init; } = true;
+
+    public bool IsBar => !ShowTitle;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasResult))]
     public partial string ResultText { get; set; }
@@ -72,11 +81,28 @@ public sealed partial class PluginActionRowViewModel(PluginSettingAction action,
             // the same order the form has always used.
             await beforeInvoke();
 
+            LocalizationManager loc = LocalizationManager.Instance;
+            if (!string.IsNullOrWhiteSpace(action.Confirm) &&
+                !await ConfirmDialogHelper.AskYesNoAsync(WindowHelper.GetActiveWindow(), Label,
+                    loc.TrText(action.Confirm, pluginId)))
+                return;
+
+            string file = null;
+            bool pickFile = action.PickFile != null && action.InvokeWithFile != null;
+            if (pickFile)
+            {
+                PluginFilePick pick = action.PickFile;
+                file = await FileDialogHelper.OpenFileDialog(loc.TrText(pick.Title, pluginId),
+                    loc.TrText(pick.FilterName, pluginId), pick.Extensions);
+                if (string.IsNullOrEmpty(file))
+                    return;
+            }
+
             string result;
             bool failed = false;
             try
             {
-                result = await action.Invoke();
+                result = pickFile ? await action.InvokeWithFile(file) : await action.Invoke();
             }
             catch (Exception ex)
             {

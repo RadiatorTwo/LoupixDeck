@@ -74,4 +74,28 @@ public class PluginFormLayoutTests
 
         Assert.Equal(PluginSettingStatus.Warning, layout.Sections[0].Status);
     }
+
+    [Fact]
+    public void CarryTargetKeepsExistingSection()
+    {
+        FormLayout layout = PluginFormLayout.Arrange([Heading("a")], []);
+
+        Assert.Equal("a", PluginFormLayout.CarryTarget("a", layout.Sections));
+    }
+
+    [Fact]
+    public void CarryTargetFallsBackToHeader()
+    {
+        FormLayout layout = PluginFormLayout.Arrange([Heading("b")], []);
+
+        Assert.Null(PluginFormLayout.CarryTarget("a", layout.Sections));
+    }
+
+    [Fact]
+    public void CarryTargetHeaderStaysHeader()
+    {
+        FormLayout layout = PluginFormLayout.Arrange([Heading("a")], []);
+
+        Assert.Null(PluginFormLayout.CarryTarget(null, layout.Sections));
+    }
 }

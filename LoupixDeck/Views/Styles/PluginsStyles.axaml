@@ -93,6 +93,9 @@
     <Style Selector="Border.status-dot.warn">
         <Setter Property="Background" Value="{DynamicResource StatusDotWarn}" />
     </Style>
+    <Style Selector="Border.status-dot.error">
+        <Setter Property="Background" Value="{DynamicResource AppTextDestructive}" />
+    </Style>
     <Style Selector="Border.status-dot.off">
         <Setter Property="Background" Value="{DynamicResource StatusDotInactive}" />
     </Style>

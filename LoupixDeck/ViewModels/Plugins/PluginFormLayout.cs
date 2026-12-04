@@ -63,4 +63,12 @@ public static class PluginFormLayout
 
         return new FormLayout(sections, header);
     }
+
+    /// <summary>
+    /// Where the message of a button pressed in <paramref name="pressedSection"/> goes once the
+    /// page has been rebuilt: the same card if it still exists, otherwise (null) the top of the
+    /// page — e.g. after a "Remove" took its own card away.
+    /// </summary>
+    public static string CarryTarget(string pressedSection, IReadOnlyList<FormSection> rebuilt) =>
+        pressedSection != null && rebuilt.Any(s => s.Key == pressedSection) ? pressedSection : null;
 }

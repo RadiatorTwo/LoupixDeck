@@ -58,7 +58,49 @@
                            HorizontalAlignment="Left" />
             </StackPanel>
         </DataTemplate>
+
+        <!-- A plugin's buttons and what they reported: the page's "Connection" card, or a plain
+             right-aligned bar at the top of the page and at the foot of a heading's card. -->
+        <DataTemplate DataType="vmp:PluginConnectionViewModel">
+            <Border Classes.card="{Binding ShowTitle}" Margin="0">
+                <StackPanel Spacing="12">
+                    <TextBlock Classes="card-title" Margin="0" Text="{loc:Tr Plugins_Connection}"
+                               IsVisible="{Binding ShowTitle}" />
+                    <!-- A plugin's answer can be a sentence, so it gets a row
+                         of its own and wraps instead of squeezing the title. -->
+                    <Border Classes="pill" HorizontalAlignment="Left"
+                            CornerRadius="6" Padding="12,8" MaxWidth="560"
+                            IsVisible="{Binding HasResult}"
+                            Classes.neutral="{Binding !IsFailure}"
+                            Classes.warn="{Binding IsFailure}">
+                        <TextBlock Text="{Binding ResultText}" TextWrapping="Wrap"
+                                   FontWeight="Normal" />
+                    </Border>
+                    <ItemsControl ItemsSource="{Binding Actions}" Classes.bar="{Binding IsBar}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vmp:PluginActionRowViewModel">
+                                <Button Margin="0,0,8,0" MinWidth="130"
+                                        Content="{Binding Label}"
+                                        IsEnabled="{Binding IsIdle}"
+                                        Command="{Binding RunCommand}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
     </UserControl.DataTemplates>
+
+    <UserControl.Styles>
+        <Style Selector="ItemsControl.bar">
+            <Setter Property="HorizontalAlignment" Value="Right" />
+        </Style>
+    </UserControl.Styles>
 
     <Grid ColumnDefinitions="292,*">
 
@@ -233,59 +275,34 @@
                                IsVisible="{Binding Detail.HasNoSettings}"
                                Text="{loc:Tr Plugins_NoSettings}" />
 
-                    <!-- Connection: the surface where a settings action reports back. -->
+                    <!-- The page's own buttons: the "Connection" card of a plugin whose buttons all
+                         belong to the page, or a plain bar at the top once its cards carry their own. -->
                     <ContentControl Margin="0,18,0,0" Content="{Binding Detail.Connection}"
-                                    IsVisible="{Binding Detail.HasConnection}">
-                        <ContentControl.ContentTemplate>
-                            <DataTemplate x:DataType="vmp:PluginConnectionViewModel">
-                                <Border Classes="card" Margin="0">
-                                    <StackPanel Spacing="12">
-                                        <TextBlock Classes="card-title" Margin="0"
-                                                   Text="{loc:Tr Plugins_Connection}" />
-                                        <!-- A plugin's answer can be a sentence, so it gets a row
-                                             of its own and wraps instead of squeezing the title. -->
-                                        <Border Classes="pill" HorizontalAlignment="Left"
-                                                CornerRadius="6" Padding="12,8" MaxWidth="560"
-                                                IsVisible="{Binding HasResult}"
-                                                Classes.neutral="{Binding !IsFailure}"
-                                                Classes.warn="{Binding IsFailure}">
-                                            <TextBlock Text="{Binding ResultText}" TextWrapping="Wrap"
-                                                       FontWeight="Normal" />
-                                        </Border>
-                                        <ItemsControl ItemsSource="{Binding Actions}">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate x:DataType="vmp:PluginActionRowViewModel">
-                                                    <Button Margin="0,0,8,0" MinWidth="130"
-                                                            Content="{Binding Label}"
-                                                            IsEnabled="{Binding IsIdle}"
-                                                            Command="{Binding RunCommand}" />
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                            <ItemsControl.ItemsPanel>
-                                                <ItemsPanelTemplate>
-                                                    <WrapPanel />
-                                                </ItemsPanelTemplate>
-                                            </ItemsControl.ItemsPanel>
-                                        </ItemsControl>
-                                    </StackPanel>
-                                </Border>
-                            </DataTemplate>
-                        </ContentControl.ContentTemplate>
-                    </ContentControl>
+                                    IsVisible="{Binding Detail.HasConnection}" />
 
-                    <!-- Generated form, one card per declared heading. -->
+                    <!-- Generated form, one card per declared heading, with that heading's buttons. -->
                     <ItemsControl ItemsSource="{Binding Detail.Groups}" Margin="0,16,0,0">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vmp:PluginSettingGroupViewModel">
                                 <Border Classes="card" Margin="0,0,0,16">
                                     <StackPanel>
-                                        <TextBlock Classes="card-title" Text="{Binding Title}"
-                                                   IsVisible="{Binding HasTitle}" />
+                                        <StackPanel Orientation="Horizontal" Spacing="8"
+                                                    IsVisible="{Binding HasTitle}">
+                                            <Border Classes="status-dot" Margin="0,0,0,10"
+                                                    Classes.ok="{Binding IsStatusOk}"
+                                                    Classes.warn="{Binding IsStatusWarning}"
+                                                    Classes.error="{Binding IsStatusError}"
+                                                    ToolTip.Tip="{Binding StatusText}"
+                                                    IsVisible="{Binding HasStatus}" />
+                                            <TextBlock Classes="card-title" Text="{Binding Title}" />
+                                        </StackPanel>
                                         <TextBlock Classes="hint" FontSize="12" Margin="0,0,0,12"
                                                    MaxWidth="560" HorizontalAlignment="Left"
                                                    Text="{Binding Description}"
                                                    IsVisible="{Binding HasDescription}" />
                                         <ItemsControl ItemsSource="{Binding Rows}" />
+                                        <ContentControl Content="{Binding Buttons}"
+                                                        IsVisible="{Binding HasButtons}" />
                                     </StackPanel>
                                 </Border>
                             </DataTemplate>
