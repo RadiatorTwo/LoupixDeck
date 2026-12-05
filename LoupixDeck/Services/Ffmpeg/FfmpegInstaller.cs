@@ -27,11 +27,11 @@ public enum FfmpegInstallOutcome
 
 /// <summary>
 /// Installs ffmpeg when the user asks for it (issue #737). LoupixDeck does not ship ffmpeg; this
-/// only starts an install the user requested. It tries the system's package manager first
-/// (winget, Homebrew, or apt/dnf/pacman/zypper through pkexec), and on Windows and Linux falls back
-/// to an LGPL static build from BtbN/FFmpeg-Builds, unpacked into
-/// <see cref="FfmpegDetector.InstallDirectory"/>. The fallback also covers read-only systems such as
-/// SteamOS and a Flatpak, where no package can be installed.
+/// only starts an install the user requested. On Windows it downloads an LGPL static build from
+/// BtbN/FFmpeg-Builds and unpacks it into <see cref="FfmpegDetector.InstallDirectory"/>. On Linux
+/// it tries the package manager first (apt/dnf/pacman/zypper through pkexec) and falls back to the
+/// same download, which also covers read-only systems such as SteamOS and a Flatpak. On macOS it
+/// uses Homebrew.
 /// </summary>
 public static class FfmpegInstaller
 {
@@ -49,14 +49,7 @@ public static class FfmpegInstaller
     {
         try
         {
-            if (OperatingSystem.IsWindows())
-            {
-                if (await TryWingetAsync(status, cancellationToken))
-                {
-                    return FfmpegInstallOutcome.Installed;
-                }
-            }
-            else if (OperatingSystem.IsMacOS())
+            if (OperatingSystem.IsMacOS())
             {
                 // No static build for macOS in the LGPL set we use, so Homebrew is the only route.
                 return await InstallWithHomebrewAsync(status, cancellationToken);
@@ -83,23 +76,6 @@ public static class FfmpegInstaller
             Console.WriteLine($"{LogPrefix} failed: {ex.Message}");
             return FfmpegInstallOutcome.Failed;
         }
-    }
-
-    private static async Task<bool> TryWingetAsync(IProgress<string> status, CancellationToken cancellationToken)
-    {
-        status?.Report(Loc.Tr("Ffmpeg_StatusInstallingWith", "winget"));
-        int exitCode = await RunAsync("winget",
-            ["install", "--id", "Gyan.FFmpeg", "--exact", "--silent", "--disable-interactivity",
-             "--accept-source-agreements", "--accept-package-agreements"],
-            cancellationToken);
-
-        // winget also exits non-zero for "already installed"; whether ffmpeg is there now is what counts.
-        if (exitCode == -1)
-        {
-            return false;
-        }
-
-        return FfmpegDetector.Refresh();
     }
 
     private static async Task<FfmpegInstallOutcome> InstallWithHomebrewAsync(IProgress<string> status,
