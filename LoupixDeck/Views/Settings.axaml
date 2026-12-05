@@ -1291,6 +1291,16 @@
                         </Border>
                     </Grid>
 
+                    <!-- CT centre wheel pages (issues #743/#744); only devices with a wheel. -->
+                    <Border Classes="card" IsVisible="{Binding HasWheel}">
+                        <StackPanel>
+                            <TextBlock Classes="card-title" Text="{loc:Tr Settings_WheelPages}" />
+                            <CheckBox Content="{loc:Tr Settings_IndependentWheelPages}"
+                                      IsChecked="{Binding IndependentWheelPages, Mode=TwoWay}"
+                                      ToolTip.Tip="{loc:Tr Settings_IndependentWheelPagesHint}" />
+                        </StackPanel>
+                    </Border>
+
                     <Border Classes="card">
                         <StackPanel>
                             <TextBlock Classes="card-title" Text="{loc:Tr Settings_PageSwitching}" />

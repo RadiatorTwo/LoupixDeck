@@ -665,8 +665,48 @@ public partial class SettingsViewModel : DialogViewModelBase<DialogResult>
             SyncRotaryPageOptions();
             SyncFallbackPageOptions();
             RefreshInheritedWallpapers();
+            OnPropertyChanged(nameof(IndependentWheelPages));
             foreach (var row in ProfileRows) row.RefreshFlags();
         });
+
+    /// <summary>Whether the device has the CT's centre wheel, which the wheel-page settings are for.</summary>
+    public bool HasWheel => _deviceService?.Device?.HasWheel ?? false;
+
+    /// <summary>
+    /// Whether the active workspace's wheel has pages of its own instead of following the touch
+    /// pages (issue #744). Switching it on for the first time starts the wheel's own pages as a copy
+    /// of the current touch page's, so the wheel keeps showing what it showed.
+    /// </summary>
+    public bool IndependentWheelPages
+    {
+        get => Config?.ActiveWorkspace?.IndependentWheelPages ?? false;
+        set
+        {
+            Workspace workspace = Config?.ActiveWorkspace;
+            if (workspace == null || workspace.IndependentWheelPages == value) return;
+
+            if (value && IsUnused(workspace.WheelPages) && workspace.CurrentPageLayout is { } page)
+            {
+                workspace.WheelPages.WheelModes = page.WheelModes.Select(CopyWheelMode).ToList();
+                workspace.WheelPages.WheelModeIndex = page.WheelModeIndex;
+            }
+
+            workspace.IndependentWheelPages = value;
+            OnPropertyChanged();
+            _controller.ReloadWheel();
+            _controller.SaveConfig();
+        }
+    }
+
+    private static bool IsUnused(WheelPageSet set) =>
+        set.WheelModes.Count <= 1 && ButtonSnapshot.IsEmpty(set.Wheel);
+
+    private static RotaryButton CopyWheelMode(RotaryButton source)
+    {
+        RotaryButton copy = TouchButtonPage.NewWheelMode();
+        ButtonSnapshot.Apply(ButtonSnapshot.Capture(source), copy);
+        return copy;
+    }
 
     // Pages whose wallpaper changes are watched, because an edit can change what the pages after
     // them inherit.

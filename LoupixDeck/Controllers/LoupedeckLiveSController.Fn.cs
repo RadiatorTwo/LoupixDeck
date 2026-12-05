@@ -215,6 +215,14 @@ public partial class LoupedeckLiveSController
             }
         }
 
+        // The CT wheel's own pages, when the workspace has them (#744).
+        foreach (RotaryButton wheel in config.ActiveWorkspace?.WheelPages?.WheelModes ?? [])
+        {
+            if (wheel == null) continue;
+            ApplyMark(wheel, active, FnPresentation.RotaryHasBinding(wheel),
+                FnPresentation.RotaryFace(wheel, CommandLabel), false);
+        }
+
         MarkRotaries(config.LeftRotaryButtonPages, active);
         MarkRotaries(config.RightRotaryButtonPages, active);
         MarkRotaries(config.RotaryButtonPages, active);

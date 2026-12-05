@@ -10,8 +10,9 @@ namespace LoupixDeck.Controllers;
 /// <summary>
 /// The Loupedeck CT's centre wheel: the large dial with its own round 240×240 touchscreen.
 /// It behaves like a seventh rotary (global index <see cref="Device.WheelRotaryIndex"/>) whose
-/// binding lives on the current touch page (<see cref="Models.TouchButtonPage.Wheel"/>), so it
-/// follows page, workspace and profile switches without a paging model of its own.
+/// binding lives on the current wheel host (<see cref="LoupedeckConfig.CurrentWheelHost"/>): the
+/// current touch page, or the workspace's own wheel pages when they are independent of the touch
+/// pages (issue #744). Either way it follows workspace and profile switches.
 /// <para>
 /// Turning it arrives as ordinary KNOB_ROTATE frames and goes through <see cref="OnRotate"/>.
 /// It has no press button code: pushing the wheel shows up as touches on its screen, so a short,
@@ -19,7 +20,7 @@ namespace LoupixDeck.Controllers;
 /// (left = next, matching the slide direction of the touch-page transition).
 /// </para>
 /// <para>
-/// A page can hold several wheel modes (<see cref="Models.TouchButtonPage.WheelModes"/>). A vertical
+/// A host can hold several wheel modes (<see cref="IWheelModeHost.WheelModes"/>). A vertical
 /// swipe opens the mode menu on the wheel screen and moves its highlight; turning the wheel scrolls
 /// it too, a tap switches to the highlighted mode, and it closes by itself after a few idle seconds
 /// without changing anything.
@@ -496,6 +497,14 @@ public partial class LoupedeckLiveSController
         if (page == null || page.WheelModes.Count == 0) return;
         page.WheelModeIndex = ((index % page.WheelModes.Count) + page.WheelModes.Count) % page.WheelModes.Count;
         SaveConfig();
+        _ = RedrawWheel();
+        WheelModeChanged?.Invoke();
+    }
+
+    /// <inheritdoc/>
+    public void ReloadWheel()
+    {
+        CloseWheelMenu(redraw: false);
         _ = RedrawWheel();
         WheelModeChanged?.Invoke();
     }

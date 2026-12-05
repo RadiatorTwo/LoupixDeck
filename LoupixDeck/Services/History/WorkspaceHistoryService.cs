@@ -266,6 +266,8 @@ public sealed class WorkspaceHistoryService(LoupedeckConfig config, IServiceProv
 
         // The JSON converters bypass the handlers that make a layer edit repaint its button, the
         // same as after loading the config.
+        foreach (RotaryButton mode in workspace.WheelPages.WheelModes)
+            mode?.RewireAfterLoad();
         foreach (TouchButtonPage page in workspace.EnumerateTouchLayouts())
         {
             foreach (RotaryButton mode in page.WheelModes ?? [])

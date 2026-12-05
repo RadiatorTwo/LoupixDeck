@@ -161,6 +161,13 @@ public interface IDeviceController
     event Action WheelModeChanged;
 
     /// <summary>
+    /// Repaints the wheel after its owner changed (wheel pages switched between the touch pages and
+    /// the workspace's own set) and raises <see cref="WheelModeChanged"/>, so everything reading the
+    /// active wheel mode picks up the new one.
+    /// </summary>
+    void ReloadWheel();
+
+    /// <summary>
     /// Re-renders and pushes the wheel screen for a single animation frame through the same
     /// coalescing gate as every other wheel repaint. Skipped while the wheel menu is open; the
     /// repaint itself is skipped while the device is off or something else owns the display.

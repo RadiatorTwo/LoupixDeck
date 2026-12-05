@@ -82,6 +82,9 @@ public static class PortablePayloadNormalizer
         foreach (RotaryButtonPage page in workspace.RightRotaryButtonPages ?? [])
             Normalize(page, rotaryButtonCount, sideRotaryButtonCount);
 
+        foreach (RotaryButton mode in workspace.WheelPages.WheelModes)
+            mode?.RewireAfterLoad();
+
         int pageCount = workspace.TouchButtonPages?.Count ?? 0;
         workspace.StartupTouchPageIndex = pageCount > 0
             ? Math.Clamp(workspace.StartupTouchPageIndex, 0, pageCount - 1)

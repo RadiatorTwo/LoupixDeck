@@ -56,7 +56,7 @@ public sealed class StarterProfileBuilder(DeviceShape shape, bool isWindows, ISt
     /// <summary>Adds a workspace. The first one becomes the profile's home workspace.</summary>
     public Workspace AddWorkspace(Profile profile, string name)
     {
-        Workspace workspace = new() { Name = name };
+        Workspace workspace = new() { Name = name, IndependentWheelPages = true };
         profile.Workspaces.Add(workspace);
 
         if (profile.Workspaces.Count == 1)
