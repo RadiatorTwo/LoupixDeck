@@ -1012,7 +1012,6 @@
   "Settings_FPSLimit": "Límite de FPS",
   "Settings_FallbackProfile": "Perfil de reserva",
   "Settings_Feedback": "Respuesta",
-  "Settings_FfmpegWasNotFoundOn": "No se encontró ffmpeg en el PATH. Instala el paquete ffmpeg para obtener fotogramas de un clip de salvapantallas o de fondo. No hace falta un plugin para un clip que ya tengas.",
   "Settings_FillsTheWholeDisplayAfter": "Llena toda la pantalla cuando el dispositivo está inactivo — un vídeo/GIF o una animación de un plugin. Se detiene con cualquier entrada.",
   "Settings_Firmware": "Firmware",
   "Settings_FirstKeyCentreX": "Centro de la primera tecla X",
@@ -1720,9 +1719,11 @@
   "Ffmpeg_StatusFailed": "No se pudo instalar ffmpeg. Instálalo tú mismo o indica la ruta a un ejecutable de ffmpeg en los ajustes del salvapantallas.",
   "Ffmpeg_StatusOpenedInstructions": "No se encontró Homebrew, así que la página de descarga de ffmpeg está abierta en el navegador. Instala ffmpeg desde allí y pulsa Instalar ffmpeg de nuevo para buscarlo.",
   "Ffmpeg_ChooseExecutable": "Elegir el ejecutable de ffmpeg",
-  "Ffmpeg_Path": "ffmpeg",
   "Ffmpeg_PathAutomatic": "Automático",
   "Ffmpeg_Browse": "Examinar…",
   "Ffmpeg_InUse": "En uso: {0}",
-  "Ffmpeg_NotFound": "No se encontró ffmpeg."
+  "Ffmpeg_NotFound": "No se encontró ffmpeg, así que no se puede reproducir un clip de vídeo. Instálalo aquí o indica la ruta a un ffmpeg que ya tengas.",
+  "Ffmpeg_Title": "ffmpeg",
+  "Ffmpeg_CardHint": "Un clip de vídeo se reproduce con ffmpeg. LoupixDeck no lo incluye: usa la ruta indicada aquí, después uno que haya descargado y después el del PATH.",
+  "Ffmpeg_CustomPath": "Ruta propia"
 }

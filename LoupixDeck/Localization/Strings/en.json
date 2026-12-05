@@ -1012,7 +1012,6 @@
   "Settings_FPSLimit": "FPS limit",
   "Settings_FallbackProfile": "Fallback profile",
   "Settings_Feedback": "Feedback",
-  "Settings_FfmpegWasNotFoundOn": "ffmpeg was not found on PATH. Install the ffmpeg package so LoupixDeck can take frames from a video screensaver or wallpaper clip. A plugin is not required for a clip you already have.",
   "Settings_FillsTheWholeDisplayAfter": "Fills the whole display after the device is idle — either a video/GIF or a plugin-provided animation. Stops on any input.",
   "Settings_Firmware": "Firmware",
   "Settings_FirstKeyCentreX": "First key centre X",
@@ -1720,9 +1719,11 @@
   "Ffmpeg_StatusFailed": "ffmpeg could not be installed. Install it yourself, or set the path to an ffmpeg executable in the screensaver settings.",
   "Ffmpeg_StatusOpenedInstructions": "Homebrew was not found, so the ffmpeg download page is open in your browser. Install ffmpeg from there, then press Install ffmpeg again to look for it.",
   "Ffmpeg_ChooseExecutable": "Choose the ffmpeg executable",
-  "Ffmpeg_Path": "ffmpeg",
   "Ffmpeg_PathAutomatic": "Automatic",
   "Ffmpeg_Browse": "Browse…",
   "Ffmpeg_InUse": "In use: {0}",
-  "Ffmpeg_NotFound": "No ffmpeg found."
+  "Ffmpeg_NotFound": "ffmpeg was not found, so a video clip cannot play. Install it here, or set the path to an ffmpeg you already have.",
+  "Ffmpeg_Title": "ffmpeg",
+  "Ffmpeg_CardHint": "A video clip is played through ffmpeg. LoupixDeck does not include it: it uses the path set here, then one it downloaded itself, then the one on PATH.",
+  "Ffmpeg_CustomPath": "Own path"
 }

@@ -329,14 +329,6 @@ public partial class SettingsViewModel : DialogViewModelBase<DialogResult>
         if (IsInterceptionSupported)
             _ = Task.Run(RefreshInterceptionStatus);
 
-        // Ffmpeg probes off the UI thread and reports back; drives the screensaver "ffmpeg missing"
-        // hint, and hides it again once the Install button has done its job.
-        Ffmpeg.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(FfmpegSetupViewModel.IsAvailable))
-                FfmpegAvailable = Ffmpeg.IsAvailable;
-        };
-
         Version = $"v{System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "?"}";
 
         SelectedLanguage = LocalizationManager.AvailableLanguages
@@ -1273,29 +1265,6 @@ public partial class SettingsViewModel : DialogViewModelBase<DialogResult>
     /// <summary>ffmpeg probe, Install button and the hand-set ffmpeg path (issue #737).</summary>
     public FfmpegSetupViewModel Ffmpeg { get; } = new();
 
-    /// <summary>Whether ffmpeg was found. Defaults to true (assume present) and is
-    /// corrected by the async probe, so the "missing" hint only shows once we're sure.</summary>
-    private bool _ffmpegAvailable = true;
-    public bool FfmpegAvailable
-    {
-        get => _ffmpegAvailable;
-        private set
-        {
-            if (SetProperty(ref _ffmpegAvailable, value))
-            {
-                OnPropertyChanged(nameof(FfmpegMissing));
-                OnPropertyChanged(nameof(ShowFfmpegHint));
-            }
-        }
-    }
-
-    /// <summary>Inverse of <see cref="FfmpegAvailable"/> for the settings hint visibility.</summary>
-    public bool FfmpegMissing => !FfmpegAvailable;
-
-    /// <summary>The ffmpeg hint only matters for the video source — a plugin screensaver renders
-    /// its own frames and needs no external decoder (issue #124).</summary>
-    public bool ShowFfmpegHint => FfmpegMissing && IsVideoScreensaver;
-
     /// <summary>The selectable screensaver sources, in display order.</summary>
     public IReadOnlyList<ScreensaverSourceKind> ScreensaverSourceOptions { get; } =
         [ScreensaverSourceKind.Video, ScreensaverSourceKind.Plugin];
@@ -1314,7 +1283,6 @@ public partial class SettingsViewModel : DialogViewModelBase<DialogResult>
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsVideoScreensaver));
             OnPropertyChanged(nameof(IsPluginScreensaver));
-            OnPropertyChanged(nameof(ShowFfmpegHint));
         }
     }
 
