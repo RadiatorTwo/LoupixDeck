@@ -9,6 +9,9 @@ using LoupixDeck.Utils;
 
 namespace LoupixDeck.Services.Ffmpeg;
 
+/// <summary>A status line of a running install, and how far a download got (0..1); null while that is unknown.</summary>
+public readonly record struct FfmpegInstallProgress(string Text, double? Fraction);
+
 /// <summary>How an install attempt ended.</summary>
 public enum FfmpegInstallOutcome
 {
@@ -45,7 +48,7 @@ public static class FfmpegInstaller
 
     private const string LogPrefix = "[FfmpegInstall]";
 
-    public static async Task<FfmpegInstallOutcome> InstallAsync(IProgress<string> status, CancellationToken cancellationToken)
+    public static async Task<FfmpegInstallOutcome> InstallAsync(IProgress<FfmpegInstallProgress> status, CancellationToken cancellationToken)
     {
         try
         {
@@ -78,7 +81,7 @@ public static class FfmpegInstaller
         }
     }
 
-    private static async Task<FfmpegInstallOutcome> InstallWithHomebrewAsync(IProgress<string> status,
+    private static async Task<FfmpegInstallOutcome> InstallWithHomebrewAsync(IProgress<FfmpegInstallProgress> status,
         CancellationToken cancellationToken)
     {
         string brew = new[] { "/opt/homebrew/bin/brew", "/usr/local/bin/brew" }.FirstOrDefault(File.Exists);
@@ -88,7 +91,7 @@ public static class FfmpegInstaller
             return FfmpegInstallOutcome.OpenedInstructions;
         }
 
-        status?.Report(Loc.Tr("Ffmpeg_StatusInstallingWith", "Homebrew"));
+        status?.Report(new FfmpegInstallProgress(Loc.Tr("Ffmpeg_StatusInstallingWith", "Homebrew"), null));
         await RunAsync(brew, ["install", "ffmpeg"], cancellationToken);
         return FfmpegDetector.Refresh() ? FfmpegInstallOutcome.Installed : FfmpegInstallOutcome.Failed;
     }
@@ -97,7 +100,7 @@ public static class FfmpegInstaller
     /// Installs the distribution package through pkexec. Null means "not possible here, or it did
     /// not work": the caller then downloads a static build.
     /// </summary>
-    private static async Task<FfmpegInstallOutcome?> TryLinuxPackageManagerAsync(IProgress<string> status,
+    private static async Task<FfmpegInstallOutcome?> TryLinuxPackageManagerAsync(IProgress<FfmpegInstallProgress> status,
         CancellationToken cancellationToken)
     {
         if (IsReadOnlyLinux())
@@ -126,7 +129,7 @@ public static class FfmpegInstaller
             return null;
         }
 
-        status?.Report(Loc.Tr("Ffmpeg_StatusInstallingWith", Path.GetFileName(command.Value.tool)));
+        status?.Report(new FfmpegInstallProgress(Loc.Tr("Ffmpeg_StatusInstallingWith", Path.GetFileName(command.Value.tool)), null));
 
         // pkexec clears the environment; apt needs to be told not to ask questions.
         List<string> arguments = Path.GetFileName(command.Value.tool) == "apt-get"
@@ -162,7 +165,7 @@ public static class FfmpegInstaller
         }
     }
 
-    private static async Task<bool> DownloadStaticBuildAsync(IProgress<string> status, CancellationToken cancellationToken)
+    private static async Task<bool> DownloadStaticBuildAsync(IProgress<FfmpegInstallProgress> status, CancellationToken cancellationToken)
     {
         string platform = (OperatingSystem.IsWindows(), RuntimeInformation.OSArchitecture) switch
         {
@@ -178,7 +181,7 @@ public static class FfmpegInstaller
             return false;
         }
 
-        status?.Report(Loc.Tr("Ffmpeg_StatusLookingForBuild"));
+        status?.Report(new FfmpegInstallProgress(Loc.Tr("Ffmpeg_StatusLookingForBuild"), null));
         string json = await FileDownloader.DownloadStringAsync(BuildsApiUrl, cancellationToken);
         (string name, string url, string sha256)? asset = PickAsset(json, platform);
         if (asset is null)
@@ -193,8 +196,8 @@ public static class FfmpegInstaller
         {
             string archive = Path.Combine(workDir, asset.Value.name);
             Console.WriteLine($"{LogPrefix} downloading {asset.Value.url}");
-            Progress<double> progress = new(fraction =>
-                status?.Report(Loc.Tr("Ffmpeg_StatusDownloading", (int)(fraction * 100))));
+            string downloading = Loc.Tr("Ffmpeg_StatusDownloading");
+            Progress<double> progress = new(fraction => status?.Report(new FfmpegInstallProgress(downloading, fraction)));
             await FileDownloader.DownloadAsync(asset.Value.url, archive, progress, cancellationToken);
 
             if (asset.Value.sha256 is { } expected)
@@ -207,7 +210,7 @@ public static class FfmpegInstaller
                 }
             }
 
-            status?.Report(Loc.Tr("Ffmpeg_StatusUnpacking"));
+            status?.Report(new FfmpegInstallProgress(Loc.Tr("Ffmpeg_StatusUnpacking"), null));
             string extracted = Path.Combine(workDir, "x");
             Directory.CreateDirectory(extracted);
             if (archive.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))

@@ -1712,7 +1712,7 @@
   "Ffmpeg_StatusStarting": "Starting the install…",
   "Ffmpeg_StatusInstallingWith": "Installing ffmpeg with {0}. This can take a few minutes…",
   "Ffmpeg_StatusLookingForBuild": "Looking for an ffmpeg build to download…",
-  "Ffmpeg_StatusDownloading": "Downloading ffmpeg… {0} %",
+  "Ffmpeg_StatusDownloading": "Downloading ffmpeg…",
   "Ffmpeg_StatusUnpacking": "Unpacking ffmpeg…",
   "Ffmpeg_StatusInstalled": "ffmpeg is installed and ready.",
   "Ffmpeg_StatusCancelled": "The install was cancelled.",

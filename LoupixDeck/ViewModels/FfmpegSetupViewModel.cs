@@ -56,6 +56,17 @@ public sealed partial class FfmpegSetupViewModel : ObservableObject
 
     public bool HasStatus => !string.IsNullOrEmpty(StatusText);
 
+    /// <summary>Download progress in percent, for the progress bar.</summary>
+    [ObservableProperty]
+    public partial double ProgressPercent { get; set; }
+
+    /// <summary>True while a download reports its size; the bar runs indeterminate otherwise.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsProgressUnknown))]
+    public partial bool IsProgressKnown { get; set; }
+
+    public bool IsProgressUnknown => !IsProgressKnown;
+
     /// <summary>
     /// Path to an ffmpeg executable (or its folder) set by hand. Empty means automatic. Stored in
     /// <c>ui-settings.json</c>, since it belongs to the machine and not to a device.
@@ -84,7 +95,12 @@ public sealed partial class FfmpegSetupViewModel : ObservableObject
         StatusText = Loc.Tr("Ffmpeg_StatusStarting");
         try
         {
-            Progress<string> progress = new(text => StatusText = text);
+            Progress<FfmpegInstallProgress> progress = new(report =>
+            {
+                StatusText = report.Text;
+                ProgressPercent = (report.Fraction ?? 0) * 100;
+                IsProgressKnown = report.Fraction is not null;
+            });
             FfmpegInstallOutcome outcome = await Task.Run(() => FfmpegInstaller.InstallAsync(progress, CancellationToken.None));
             ApplyProbe(await Task.Run(() => FfmpegDetector.ResolvedPath));
 
@@ -100,6 +116,8 @@ public sealed partial class FfmpegSetupViewModel : ObservableObject
         finally
         {
             IsBusy = false;
+            IsProgressKnown = false;
+            ProgressPercent = 0;
         }
     }
 

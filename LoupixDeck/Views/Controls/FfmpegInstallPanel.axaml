@@ -9,8 +9,11 @@
     <StackPanel Spacing="6">
         <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding IsMissing}">
             <Button Content="{loc:Tr Ffmpeg_Install}" Command="{Binding InstallCommand}" />
-            <ProgressBar IsIndeterminate="True" Width="120" VerticalAlignment="Center"
-                         IsVisible="{Binding IsBusy}" />
+            <ProgressBar Width="200" VerticalAlignment="Center" Maximum="100"
+                         IsVisible="{Binding IsBusy}"
+                         IsIndeterminate="{Binding IsProgressUnknown}"
+                         ShowProgressText="{Binding IsProgressKnown}"
+                         Value="{Binding ProgressPercent}" />
         </StackPanel>
         <TextBlock Classes="hint" TextWrapping="Wrap"
                    IsVisible="{Binding HasStatus}"
