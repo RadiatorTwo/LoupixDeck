@@ -77,17 +77,13 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
         _geometry = geometry ?? DeviceGeometry.Default;
         HasSideStrips = deviceService?.Device?.HasSideStrips ?? false;
 
-        // Probe off the UI thread — the first probe can block briefly. Drives the "ffmpeg missing"
-        // hint, exactly as the screensaver settings do.
-        Task.Run(() =>
+        // Ffmpeg probes off the UI thread and reports back. Drives the "ffmpeg missing" hint,
+        // exactly as the screensaver settings do.
+        Ffmpeg.PropertyChanged += (_, e) =>
         {
-            var available = FfmpegDetector.IsAvailable();
-            Dispatcher.UIThread.Post(() =>
-            {
-                _ffmpegAvailable = available;
+            if (e.PropertyName == nameof(FfmpegSetupViewModel.IsAvailable))
                 OnPropertyChanged(nameof(ShowFfmpegHint));
-            });
-        });
+        };
     }
 
     public override void Initialize(TouchButtonPage parameter)
@@ -345,12 +341,12 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
     /// </summary>
     public bool ShowImageAdjustments => !HasActiveVideo;
 
-    /// <summary>Whether ffmpeg was found on PATH. Assumed present until the probe answers, so the
-    /// hint never flashes on a machine that has it.</summary>
-    private bool _ffmpegAvailable = true;
+    /// <summary>ffmpeg probe and Install button (issue #737). Assumes ffmpeg is present until the
+    /// probe answers, so the hint never flashes on a machine that has it.</summary>
+    public FfmpegSetupViewModel Ffmpeg { get; } = new();
 
     /// <summary>Shown only where a clip can actually be selected.</summary>
-    public bool ShowFfmpegHint => !_ffmpegAvailable && SupportsVideo;
+    public bool ShowFfmpegHint => Ffmpeg.IsMissing && SupportsVideo;
 
     public int VideoFps
     {

@@ -390,7 +390,7 @@ public class PlayVideoCommand(IDeviceService deviceService, IExclusiveModeServic
 
             ffmpeg = Process.Start(new ProcessStartInfo
             {
-                FileName = "ffmpeg",
+                FileName = FfmpegDetector.FfmpegPath,
                 // No -re: the consumer paces playback. -r {fps} gives constant-rate
                 // output, so frame i corresponds to video time i/fps.
                 Arguments = $"-i \"{path}\" -f rawvideo -r {fps} -pix_fmt bgra -vf scale={w}:{h} -",

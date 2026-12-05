@@ -329,13 +329,13 @@ public partial class SettingsViewModel : DialogViewModelBase<DialogResult>
         if (IsInterceptionSupported)
             _ = Task.Run(RefreshInterceptionStatus);
 
-        // Probe ffmpeg availability off the UI thread (the first probe can block briefly);
-        // drives the screensaver "ffmpeg missing" hint.
-        _ = Task.Run(() =>
+        // The ffmpeg probe answers later and an install can change it; both decide whether the
+        // screensaver switches can be turned on.
+        Ffmpeg.PropertyChanged += (_, e) =>
         {
-            var available = FfmpegDetector.IsAvailable();
-            Dispatcher.UIThread.Post(() => FfmpegAvailable = available);
-        });
+            if (e.PropertyName == nameof(FfmpegSetupViewModel.IsAvailable))
+                OnPropertyChanged(nameof(CanStartScreensaver));
+        };
 
         Version = $"v{System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "?"}";
 
@@ -1270,28 +1270,8 @@ public partial class SettingsViewModel : DialogViewModelBase<DialogResult>
 
     // ───────── Screensaver ─────────
 
-    /// <summary>Whether ffmpeg was found on PATH. Defaults to true (assume present) and is
-    /// corrected by the async probe, so the "missing" hint only shows once we're sure.</summary>
-    private bool _ffmpegAvailable = true;
-    public bool FfmpegAvailable
-    {
-        get => _ffmpegAvailable;
-        private set
-        {
-            if (SetProperty(ref _ffmpegAvailable, value))
-            {
-                OnPropertyChanged(nameof(FfmpegMissing));
-                OnPropertyChanged(nameof(ShowFfmpegHint));
-            }
-        }
-    }
-
-    /// <summary>Inverse of <see cref="FfmpegAvailable"/> for the settings hint visibility.</summary>
-    public bool FfmpegMissing => !FfmpegAvailable;
-
-    /// <summary>The ffmpeg hint only matters for the video source — a plugin screensaver renders
-    /// its own frames and needs no external decoder (issue #124).</summary>
-    public bool ShowFfmpegHint => FfmpegMissing && IsVideoScreensaver;
+    /// <summary>ffmpeg probe, Install button and the hand-set ffmpeg path (issue #737).</summary>
+    public FfmpegSetupViewModel Ffmpeg { get; } = new();
 
     /// <summary>The selectable screensaver sources, in display order.</summary>
     public IReadOnlyList<ScreensaverSourceKind> ScreensaverSourceOptions { get; } =
@@ -1311,11 +1291,15 @@ public partial class SettingsViewModel : DialogViewModelBase<DialogResult>
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsVideoScreensaver));
             OnPropertyChanged(nameof(IsPluginScreensaver));
-            OnPropertyChanged(nameof(ShowFfmpegHint));
+            OnPropertyChanged(nameof(CanStartScreensaver));
         }
     }
 
     public bool IsVideoScreensaver => Config.ScreensaverSource == ScreensaverSourceKind.Video;
+
+    /// <summary>False while the video source is selected and no ffmpeg was found: the clip could not
+    /// play, so the screensaver switches cannot be turned on (issue #737). A plugin source needs no ffmpeg.</summary>
+    public bool CanStartScreensaver => !IsVideoScreensaver || Ffmpeg.IsAvailable;
     public bool IsPluginScreensaver => Config.ScreensaverSource == ScreensaverSourceKind.Plugin;
 
     /// <summary>Screensaver providers contributed by the currently loaded plugins. Read live from

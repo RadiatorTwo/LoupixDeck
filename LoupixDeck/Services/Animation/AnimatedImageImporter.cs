@@ -156,7 +156,7 @@ public sealed class AnimatedImageImporter : IAnimatedImageImporter
         {
             process = Process.Start(new ProcessStartInfo
             {
-                FileName = "ffmpeg",
+                FileName = FfmpegDetector.FfmpegPath,
                 Arguments = args,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
