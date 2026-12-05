@@ -35,7 +35,7 @@ public static class VideoPosterFrame
             // short read cannot be mistaken for a valid frame.
             using var ffmpeg = Process.Start(new ProcessStartInfo
             {
-                FileName = "ffmpeg",
+                FileName = FfmpegDetector.FfmpegPath,
                 Arguments = $"-v error -i \"{path}\" -frames:v 1 " +
                             $"-vf scale={width}:{height} -f image2pipe -vcodec png -",
                 RedirectStandardOutput = true,

@@ -245,7 +245,7 @@ public sealed class VideoFrameStream : IDisposable
         {
             _ffmpeg = Process.Start(new ProcessStartInfo
             {
-                FileName = "ffmpeg",
+                FileName = FfmpegDetector.FfmpegPath,
                 Arguments = args,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
@@ -362,7 +362,7 @@ public sealed class VideoFrameStream : IDisposable
         {
             using var probe = Process.Start(new ProcessStartInfo
             {
-                FileName = "ffprobe",
+                FileName = FfmpegDetector.FfprobePath,
                 Arguments =
                     $"-v error -show_entries format=duration -of default=nw=1:nk=1 \"{_absoluteVideoPath}\"",
                 RedirectStandardOutput = true,
