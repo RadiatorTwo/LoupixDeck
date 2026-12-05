@@ -41,6 +41,19 @@ public partial class RotaryButton(int index, CommandBinding rotaryLeftCommand, C
 
     public bool ShouldSerializeInvertTurn() => InvertTurn;
 
+    /// <summary>
+    /// Background of the Loupedeck CT's wheel screen while this wheel mode shows: a generated
+    /// gradient or an image, like a touch page's wallpaper (issue #743). Only the wheel uses it.
+    /// Written only when set, so side dials and files saved before this existed keep their JSON.
+    /// </summary>
+    public WallpaperSlot WheelBackground
+    {
+        get => field ??= new WallpaperSlot();
+        set => SetProperty(ref field, value ?? new WallpaperSlot());
+    }
+
+    public bool ShouldSerializeWheelBackground() => WheelBackground.HasStill;
+
     /// <summary>Detents that must arrive before one step is dispatched. 1 keeps every click.</summary>
     public int DetentsPerStep
     {

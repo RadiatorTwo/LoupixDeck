@@ -121,7 +121,7 @@ public sealed class WheelAnimationManager : IWheelAnimationManager, IDisposable
 
         // Only a device with a wheel screen has a canvas to animate.
         TouchButton[] canvases = _controller is { WheelScreenSize: > 0 }
-            ? _pageManager.CurrentTouchButtonPage?.Wheel?.VisibleCanvases().Select(v => v.Canvas).ToArray() ?? []
+            ? _pageManager.CurrentWheelHost?.Wheel?.VisibleCanvases().Select(v => v.Canvas).ToArray() ?? []
             : [];
 
         SubscribeCanvases(canvases);

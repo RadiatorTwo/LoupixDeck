@@ -3827,13 +3827,17 @@ public static class BitmapHelper
         ArgumentNullException.ThrowIfNull(wheel);
         ArgumentNullException.ThrowIfNull(canvas);
 
+        // Baked before the render gate is taken, like the touch keys resolve their wallpaper.
+        SKBitmap background = GetOrBakeSlot(wheel.WheelBackground, size, size);
+
         // Recorded, so the on-screen view can draw the wheel sharp at its own size (#251).
         using var recording = new RecordedRender(size, size);
 
         lock (SkiaRenderGate.Sync)
         {
             var skCanvas = recording.Canvas;
-            skCanvas.Clear(canvas.BackgroundEnabled ? canvas.BackColor.ToSKColor() : SKColors.Black);
+            DrawWheelBackground(skCanvas, background, wheel.WheelBackground.Opacity,
+                canvas.BackgroundEnabled ? canvas.BackColor.ToSKColor() : SKColors.Black, size);
             DrawLayers(skCanvas, canvas.Layers, size, size, new DialRenderContext(wheel.DisplayText, value));
             return recording.Finish();
         }
@@ -4025,6 +4029,7 @@ public static class BitmapHelper
         var segments = wheel.ActiveSegments();
         var shared = wheel.SplitCanvas;
         var dial = new DialRenderContext(wheel.DisplayText, value);
+        SKBitmap background = GetOrBakeSlot(wheel.WheelBackground, size, size);
 
         // Recorded, so the on-screen view can draw the wheel sharp at its own size (#251).
         using var recording = new RecordedRender(size, size);
@@ -4032,7 +4037,8 @@ public static class BitmapHelper
         lock (SkiaRenderGate.Sync)
         {
             var canvas = recording.Canvas;
-            canvas.Clear(shared is { BackgroundEnabled: true } ? shared.BackColor.ToSKColor() : SKColors.Black);
+            DrawWheelBackground(canvas, background, wheel.WheelBackground.Opacity,
+                shared is { BackgroundEnabled: true } ? shared.BackColor.ToSKColor() : SKColors.Black, size);
             if (shared != null)
                 DrawLayers(canvas, shared.Layers.Where(l => l is { BehindSegments: true }), size, size, dial);
 
@@ -4059,6 +4065,30 @@ public static class BitmapHelper
             if (shared != null)
                 DrawLayers(canvas, shared.Layers.Where(l => l is { BehindSegments: false }), size, size, dial);
             return recording.Finish();
+        }
+    }
+
+    /// <summary>
+    /// Paints the wheel screen's background: the wheel mode's own background (issue #743), baked to
+    /// the screen, with its dim on top, or <paramref name="fallback"/> when the mode has none. The
+    /// mode's background wins over the background colour of its canvas, which defaults to black and
+    /// would otherwise hide it.
+    /// </summary>
+    private static void DrawWheelBackground(SKCanvas canvas, SKBitmap background, double opacity,
+        SKColor fallback, int size)
+    {
+        if (background == null)
+        {
+            canvas.Clear(fallback);
+            return;
+        }
+
+        canvas.Clear(SKColors.Black);
+        canvas.DrawBitmap(background, new SKRect(0, 0, size, size));
+        if (opacity > 0)
+        {
+            using var dim = new SKPaint { Color = new SKColor(0, 0, 0, (byte)(255 * opacity)) };
+            canvas.DrawRect(0, 0, size, size, dim);
         }
     }
 
@@ -4100,13 +4130,15 @@ public static class BitmapHelper
     /// </summary>
     public static SKBitmap RenderWheelScreen(RotaryButton wheel, LoupixDeck.PluginSdk.AdjustmentValue? value, int size)
     {
+        SKBitmap background = GetOrBakeSlot(wheel?.WheelBackground, size, size);
+
         // Recorded, so the on-screen view can draw the wheel sharp at its own size (#251).
         using var recording = new RecordedRender(size, size);
 
         lock (SkiaRenderGate.Sync)
         {
             var canvas = recording.Canvas;
-            canvas.Clear(SKColors.Black);
+            DrawWheelBackground(canvas, background, wheel?.WheelBackground.Opacity ?? 0, SKColors.Black, size);
 
             var label = wheel?.DisplayText;
             bool hasLabel = !string.IsNullOrWhiteSpace(label);

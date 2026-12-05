@@ -134,6 +134,8 @@ public static class ButtonSnapshot
                         rotary.StepsPerDetent = 1;
                     if (!snapshot.ContainsKey("Accelerate"))
                         rotary.Accelerate = false;
+                    if (!snapshot.ContainsKey("WheelBackground"))
+                        rotary.WheelBackground.Clear();
                     rotary.RewireAfterLoad();
                     break;
             }
@@ -196,7 +198,8 @@ public static class ButtonSnapshot
                        && !rotary.InvertTurn
                        && rotary.DetentsPerStep == 1
                        && rotary.StepsPerDetent == 1
-                       && !rotary.Accelerate;
+                       && !rotary.Accelerate
+                       && !rotary.WheelBackground.HasStill;
 
             default:
                 return button == null;

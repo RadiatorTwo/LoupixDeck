@@ -26,6 +26,7 @@ public partial class Workspace : ObservableObject
         RightRotaryButtonPages = new();
         TouchButtonPages = new();
         Folders = new();
+        WheelPages = new();
     }
 
     /// <summary>Stable identity used by commands and context rules to target this workspace.</summary>
@@ -189,6 +190,55 @@ public partial class Workspace : ObservableObject
          CurrentTouchPageIndex < TouchButtonPages.Count)
             ? TouchButtonPages[CurrentTouchPageIndex]
             : null;
+
+    // --- CT centre wheel pages (issue #744) ------------------------------------
+
+    /// <summary>
+    /// Whether the CT centre wheel has pages of its own (<see cref="WheelPages"/>) instead of the
+    /// wheel modes of each touch page. Off when absent, so a file written before this existed keeps
+    /// its wheel on the touch pages; workspaces created since start with it on.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CurrentWheelHost))]
+    public partial bool IndependentWheelPages { get; set; }
+
+    public bool ShouldSerializeIndependentWheelPages() => IndependentWheelPages;
+
+    /// <summary>
+    /// The wheel's own pages, used while <see cref="IndependentWheelPages"/> is on. Kept when the
+    /// switch goes off, so switching back restores them.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CurrentWheelHost))]
+    public partial WheelPageSet WheelPages { get; set; }
+
+    partial void OnWheelPagesChanged(WheelPageSet value)
+    {
+        // A file without the set (or with null) still gets one.
+        if (value == null) WheelPages = new();
+    }
+
+    // Written while in use or holding something, so an untouched set adds nothing to the file.
+    public bool ShouldSerializeWheelPages() =>
+        IndependentWheelPages || WheelPages.WheelModes.Count > 1 || !Services.ButtonSnapshot.IsEmpty(WheelPages.Wheel);
+
+    /// <summary>
+    /// Owner of the CT centre wheel's pages: the workspace's own <see cref="WheelPages"/>, or the
+    /// touch layout on screen, so the wheel follows the touch pages.
+    /// </summary>
+    [JsonIgnore]
+    public IWheelModeHost CurrentWheelHost => IndependentWheelPages ? WheelPages : CurrentTouchButtonPage;
+
+    /// <inheritdoc/>
+    protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+
+        // The wheel host is derived from the touch layout; every path that moves the layout
+        // (page index, folder open/close, page list edits) ends in this notification.
+        if (e.PropertyName == nameof(CurrentTouchButtonPage) && !IndependentWheelPages)
+            base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(CurrentWheelHost)));
+    }
 
     /// <summary>"current / total" label for the touch pager (1-based).</summary>
     [JsonIgnore]

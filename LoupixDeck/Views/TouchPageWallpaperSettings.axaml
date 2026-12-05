@@ -67,8 +67,20 @@
                             <TextBlock Classes="label" Text="{loc:Tr Wallpaper_Left}" FontSize="11" HorizontalAlignment="Center" />
                         </StackPanel>
 
+                        <!-- CT wheel mode background (issue #743): the round wheel screen. -->
+                        <StackPanel Spacing="4" IsVisible="{Binding IsWheel}">
+                            <Button Classes="region selected"
+                                    Command="{Binding SelectMainCommand}"
+                                    Width="200" Height="200" CornerRadius="100">
+                                <Border Width="196" Height="196" CornerRadius="98" ClipToBounds="True">
+                                    <Image Source="{Binding MainPreview}" Stretch="Uniform" />
+                                </Border>
+                            </Button>
+                            <TextBlock Classes="label" Text="{loc:Tr Wallpaper_Wheel}" FontSize="11" HorizontalAlignment="Center" />
+                        </StackPanel>
+
                         <!-- Main wallpaper -->
-                        <StackPanel Spacing="4">
+                        <StackPanel Spacing="4" IsVisible="{Binding !IsWheel}">
                             <Button Classes="region" Classes.selected="{Binding IsMainSelected}"
                                     Command="{Binding SelectMainCommand}"
                                     Width="356" Height="200">

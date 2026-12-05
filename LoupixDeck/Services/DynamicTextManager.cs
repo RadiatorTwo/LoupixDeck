@@ -311,7 +311,7 @@ public sealed class DynamicTextManager : IDynamicTextManager, IDisposable
     private void AddWheelEntries(List<Entry> entries)
     {
         RotaryButton wheel = _controller is { WheelScreenSize: > 0 }
-            ? _pageManager.CurrentTouchButtonPage?.Wheel
+            ? _pageManager.CurrentWheelHost?.Wheel
             : null;
         var visible = wheel?.VisibleCanvases() ?? [];
         var canvases = visible.Select(v => v.Canvas).ToArray();

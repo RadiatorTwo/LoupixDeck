@@ -1657,7 +1657,7 @@ public partial class MainWindowViewModel : ViewModelBase
     /// without side strips.</summary>
     private async Task RefreshRotarySide(RotaryButton rotary)
     {
-        if (ReferenceEquals(rotary, LoupedeckController.Config.CurrentTouchButtonPage?.Wheel))
+        if (ReferenceEquals(rotary, LoupedeckController.Config.CurrentWheelHost?.Wheel))
         {
             await LoupedeckController.RefreshWheel();
             return;
@@ -2378,7 +2378,7 @@ public partial class MainWindowViewModel : ViewModelBase
     /// </summary>
     private async Task EditWheelCanvas_Click()
     {
-        var wheel = LoupedeckController.Config.CurrentTouchButtonPage?.Wheel;
+        var wheel = LoupedeckController.Config.CurrentWheelHost?.Wheel;
         int size = LoupedeckController.WheelScreenSize;
         if (wheel == null || size <= 0) return;
 

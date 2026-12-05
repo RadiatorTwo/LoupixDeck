@@ -342,7 +342,7 @@ public partial class LoupedeckConfig : ObservableObject
 
         if (Profiles.Count == 0)
         {
-            var workspace = new Workspace { Name = "Home" };
+            var workspace = new Workspace { Name = "Home", IndependentWheelPages = true };
             var profile = new Profile { Name = "Default", HomeWorkspaceId = workspace.Id };
             profile.Workspaces.Add(workspace);
             Profiles.Add(profile);
@@ -401,6 +401,7 @@ public partial class LoupedeckConfig : ObservableObject
         OnPropertyChanged(nameof(LeftRotaryButtonPages));
         OnPropertyChanged(nameof(RightRotaryButtonPages));
         OnPropertyChanged(nameof(CurrentTouchButtonPage));
+        OnPropertyChanged(nameof(CurrentWheelHost));
         OnPropertyChanged(nameof(CurrentRotaryButtonPage));
         OnPropertyChanged(nameof(CurrentLeftRotaryButtonPage));
         OnPropertyChanged(nameof(CurrentRightRotaryButtonPage));
@@ -480,6 +481,10 @@ public partial class LoupedeckConfig : ObservableObject
 
     [JsonIgnore]
     public TouchButtonPage CurrentTouchButtonPage => ActiveWorkspace?.CurrentTouchButtonPage;
+
+    /// <summary>Owner of the CT centre wheel's pages in the active workspace.</summary>
+    [JsonIgnore]
+    public IWheelModeHost CurrentWheelHost => ActiveWorkspace?.CurrentWheelHost;
 
     /// <summary>The open-folder path of the active workspace (issue #249); empty on a page.</summary>
     [JsonIgnore]

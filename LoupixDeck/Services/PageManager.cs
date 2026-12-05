@@ -18,6 +18,9 @@ public interface IPageManager
     ObservableCollection<RotaryButtonPage> RotaryButtonPages { get; }
     RotaryButtonPage CurrentRotaryButtonPage { get; }
     TouchButtonPage CurrentTouchButtonPage { get; }
+
+    /// <summary>Owner of the CT centre wheel's pages in the active workspace.</summary>
+    IWheelModeHost CurrentWheelHost { get; }
     SimpleButton[] SimpleButtons { get; }
 
     /// <summary>True when the active device pages its dial columns independently (side strips).</summary>
@@ -228,6 +231,8 @@ public class PageManager : IPageManager
     public ObservableCollection<RotaryButtonPage> RotaryButtonPages => _config.RotaryButtonPages;
     public RotaryButtonPage CurrentRotaryButtonPage => _config.CurrentRotaryButtonPage;
     public TouchButtonPage CurrentTouchButtonPage => _config.CurrentTouchButtonPage;
+
+    public IWheelModeHost CurrentWheelHost => _config.CurrentWheelHost;
     public SimpleButton[] SimpleButtons => _config.SimpleButtons;
 
     public bool HasIndependentRotarySides => _deviceService.Device?.HasSideStrips ?? false;

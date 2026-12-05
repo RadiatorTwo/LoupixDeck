@@ -28,7 +28,16 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
     private const string WallpapersSubFolder = "wallpapers";
 
     private readonly IAssetService _assetService;
-    private TouchButtonPage _targetPage;
+
+    // The slots being edited: a touch page's three, or the CT wheel mode's background alone.
+    private WallpaperSlot _main;
+    private WallpaperSlot _left;
+    private WallpaperSlot _right;
+    private string _name;
+
+    // Size the main slot is baked at: the device panel, or the square wheel screen.
+    private int _mainWidth;
+    private int _mainHeight;
 
     // Snapshots of every slot for Cancel — restore the page's persisted state.
     private WallpaperSlot _mainSnapshot;
@@ -75,7 +84,10 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
     {
         _assetService = assetService;
         _geometry = geometry ?? DeviceGeometry.Default;
-        HasSideStrips = deviceService?.Device?.HasSideStrips ?? false;
+        _hasSideStripDisplays = deviceService?.Device?.HasSideStrips ?? false;
+        HasSideStrips = _hasSideStripDisplays;
+        _mainWidth = _geometry.PanelWidth;
+        _mainHeight = _geometry.PanelHeight;
 
         // Ffmpeg probes off the UI thread and reports back. Drives the "ffmpeg missing" hint,
         // exactly as the screensaver settings do.
@@ -86,29 +98,59 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
         };
     }
 
-    public override void Initialize(TouchButtonPage parameter)
+    public override void Initialize(TouchButtonPage parameter) =>
+        SetTarget(parameter?.MainWallpaper, parameter?.LeftWallpaper, parameter?.RightWallpaper,
+            parameter?.PageName, _geometry.PanelWidth, _geometry.PanelHeight, isWheel: false);
+
+    /// <summary>
+    /// Edits the background of a Loupedeck CT wheel mode (issue #743) instead of a touch page: one
+    /// square slot baked at the wheel screen's <paramref name="size"/>, without side displays or a
+    /// clip.
+    /// </summary>
+    public void InitializeWheel(RotaryButton wheel, string name, int size)
+    {
+        if (size <= 0) size = 240;
+        SetTarget(wheel?.WheelBackground, null, null, name, size, size, isWheel: true);
+    }
+
+    private void SetTarget(WallpaperSlot main, WallpaperSlot left, WallpaperSlot right, string name,
+        int mainWidth, int mainHeight, bool isWheel)
     {
         UnwatchSlots();
-        _targetPage = parameter;
+        _main = main;
+        _left = left;
+        _right = right;
+        _name = name;
+        _mainWidth = mainWidth;
+        _mainHeight = mainHeight;
+        IsWheel = isWheel;
+        HasSideStrips = _hasSideStripDisplays && !isWheel;
+        SelectedTarget = WallpaperTarget.Main;
         WatchSlots();
 
         // Snapshot every slot so Cancel can restore the persisted state.
-        _mainSnapshot = _targetPage?.MainWallpaper?.Clone() ?? new WallpaperSlot();
-        _leftSnapshot = _targetPage?.LeftWallpaper?.Clone() ?? new WallpaperSlot();
-        _rightSnapshot = _targetPage?.RightWallpaper?.Clone() ?? new WallpaperSlot();
+        _mainSnapshot = _main?.Clone() ?? new WallpaperSlot();
+        _leftSnapshot = _left?.Clone() ?? new WallpaperSlot();
+        _rightSnapshot = _right?.Clone() ?? new WallpaperSlot();
 
         OnPropertyChanged(nameof(PageName));
         OnPropertyChanged(nameof(HasSideStrips));
+        OnPropertyChanged(nameof(IsWheel));
         NotifyTargetChanged();
         RefreshPreviews();
     }
 
     // ───────── Page / device ─────────
 
-    public string PageName => _targetPage?.PageName ?? string.Empty;
+    public string PageName => _name ?? string.Empty;
 
-    /// <summary>Only Razer-class devices expose the side displays.</summary>
-    public bool HasSideStrips { get; }
+    private readonly bool _hasSideStripDisplays;
+
+    /// <summary>Only Razer-class devices expose the side displays, and only a touch page has them.</summary>
+    public bool HasSideStrips { get; private set; }
+
+    /// <summary>Whether the dialog edits a CT wheel mode's background rather than a touch page.</summary>
+    public bool IsWheel { get; private set; }
 
     // ───────── Target selection ─────────
 
@@ -125,9 +167,9 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
 
     private WallpaperSlot ActiveSlot => SelectedTarget switch
     {
-        WallpaperTarget.Left => _targetPage?.LeftWallpaper,
-        WallpaperTarget.Right => _targetPage?.RightWallpaper,
-        _ => _targetPage?.MainWallpaper,
+        WallpaperTarget.Left => _left,
+        WallpaperTarget.Right => _right,
+        _ => _main,
     };
 
     public bool IsMainSelected => SelectedTarget == WallpaperTarget.Main;
@@ -312,8 +354,7 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
     }
 
     private IEnumerable<WallpaperSlot> Slots() =>
-        new[] { _targetPage?.MainWallpaper, _targetPage?.LeftWallpaper, _targetPage?.RightWallpaper }
-            .Where(static slot => slot != null);
+        new[] { _main, _left, _right }.Where(static slot => slot != null);
 
     private void OnSlotChanged(object sender, EventArgs e)
     {
@@ -327,9 +368,9 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
     /// <summary>
     /// Only the main slot plays a clip: it covers the whole panel, side strips included, so a
     /// per-side clip has nothing left to play on. A side slot's still image still wins over the
-    /// video for its own column.
+    /// video for its own column. The CT wheel screen plays none.
     /// </summary>
-    public bool SupportsVideo => IsMainSelected;
+    public bool SupportsVideo => IsMainSelected && !IsWheel;
 
     public bool HasActiveVideo => ActiveSlot?.HasVideo ?? false;
 
@@ -367,11 +408,11 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
     {
         get
         {
-            var slot = _targetPage?.MainWallpaper;
-            if (slot is { HasVideo: true })
+            var slot = _main;
+            if (slot is { HasVideo: true } && !IsWheel)
                 return _mainPreviewBuffer.Show(GetPosterFrame(slot.VideoPath));
 
-            return _mainPreviewBuffer.Show(BitmapHelper.GetOrBakeSlot(slot, _geometry.PanelWidth, _geometry.PanelHeight));
+            return _mainPreviewBuffer.Show(BitmapHelper.GetOrBakeSlot(slot, _mainWidth, _mainHeight));
         }
     }
 
@@ -392,10 +433,10 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
     }
 
     public Avalonia.Media.Imaging.Bitmap LeftPreview => _leftPreviewBuffer.Show(
-        BitmapHelper.GetOrBakeSlot(_targetPage?.LeftWallpaper, _geometry.StripWidth, _geometry.PanelHeight));
+        BitmapHelper.GetOrBakeSlot(_left, _geometry.StripWidth, _geometry.PanelHeight));
 
     public Avalonia.Media.Imaging.Bitmap RightPreview => _rightPreviewBuffer.Show(
-        BitmapHelper.GetOrBakeSlot(_targetPage?.RightWallpaper, _geometry.StripWidth, _geometry.PanelHeight));
+        BitmapHelper.GetOrBakeSlot(_right, _geometry.StripWidth, _geometry.PanelHeight));
 
     public Avalonia.Media.Imaging.Bitmap ActivePreview => SelectedTarget switch
     {
@@ -487,29 +528,28 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
 
     private void ResetAll()
     {
-        _targetPage?.MainWallpaper?.Clear();
-        _targetPage?.LeftWallpaper?.Clear();
-        _targetPage?.RightWallpaper?.Clear();
+        foreach (WallpaperSlot slot in Slots())
+            slot.Clear();
         NotifyActiveSettingsChanged();
         RefreshPreviews();
     }
 
     private void MirrorToOtherSide()
     {
-        if (_targetPage == null) return;
+        if (_left == null || _right == null) return;
 
         // Copy the active side's settings onto the opposite side, then toggle the
         // target's Mirror so the copy is flipped relative to the source (a true
         // mirror image across to the other display).
         WallpaperSlot target = SelectedTarget switch
         {
-            WallpaperTarget.Left => _targetPage.RightWallpaper,
-            WallpaperTarget.Right => _targetPage.LeftWallpaper,
+            WallpaperTarget.Left => _right,
+            WallpaperTarget.Right => _left,
             _ => null, // not applicable for the main wallpaper
         };
         if (target == null) return;
 
-        var source = SelectedTarget == WallpaperTarget.Left ? _targetPage.LeftWallpaper : _targetPage.RightWallpaper;
+        var source = SelectedTarget == WallpaperTarget.Left ? _left : _right;
         target.CopyFrom(source);
         target.Mirror = !target.Mirror;
 
@@ -524,13 +564,10 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
 
     private void CancelDialog()
     {
-        if (_targetPage != null)
-        {
-            // Restore every slot from its snapshot → the live device redraw reverts too.
-            _targetPage.MainWallpaper.CopyFrom(_mainSnapshot);
-            _targetPage.LeftWallpaper.CopyFrom(_leftSnapshot);
-            _targetPage.RightWallpaper.CopyFrom(_rightSnapshot);
-        }
+        // Restore every slot from its snapshot → the live device redraw reverts too.
+        _main?.CopyFrom(_mainSnapshot);
+        _left?.CopyFrom(_leftSnapshot);
+        _right?.CopyFrom(_rightSnapshot);
         Cancel();
         CloseRequested?.Invoke();
     }

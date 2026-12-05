@@ -775,6 +775,8 @@ public static class ServiceCollectionExtensions
         var config = services.GetRequiredService<LoupedeckConfig>();
         if (config.ActiveWorkspace != null)
         {
+            foreach (var mode in config.ActiveWorkspace.WheelPages.WheelModes)
+                mode?.RewireAfterLoad();
             foreach (var page in config.ActiveWorkspace.EnumerateTouchLayouts())
             {
                 if (page == null) continue;
