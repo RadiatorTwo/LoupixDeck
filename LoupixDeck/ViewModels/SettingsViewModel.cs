@@ -81,6 +81,12 @@ public partial class SettingsViewModel : DialogViewModelBase<DialogResult>
     public IAsyncRelayCommand DuplicateTouchPageCommand => field ??= Relay.Create<TouchButtonPage>(
         p => _pageManager.DuplicateTouchButtonPage(_pageManager.TouchButtonPages.IndexOf(p)),
         static p => p != null);
+    public IRelayCommand<WheelBackgroundRow> EditWheelBackgroundCommand =>
+        field ??= Relay.Create<WheelBackgroundRow>(r => _ = EditWheelBackground(r), static r => r != null);
+
+    public IRelayCommand<WheelBackgroundRow> RemoveWheelBackgroundCommand =>
+        field ??= Relay.Create<WheelBackgroundRow>(RemoveWheelBackground, static r => r != null);
+
     public IRelayCommand<TouchButtonPage> EditWallpaperCommand => field ??= Relay.Create<TouchButtonPage>(p => _ = EditWallpaper(p), p => p != null);
 
     // A page that shows an earlier page's background copies that one, because that is what its
@@ -291,10 +297,14 @@ public partial class SettingsViewModel : DialogViewModelBase<DialogResult>
         // Page thumbnails show the wallpaper a page inherits, like the device does.
         RefreshInheritedWallpapers();
         if (Config != null) Config.PropertyChanged += OnConfigChangedForWallpapers;
+        _controller.WheelModeChanged += OnWheelModeChanged;
+        RefreshWheelBackgroundRows();
         _ = DialogResult.Task.ContinueWith(_ => Dispatcher.UIThread.Post(() =>
         {
             if (Config != null) Config.PropertyChanged -= OnConfigChangedForWallpapers;
+            _controller.WheelModeChanged -= OnWheelModeChanged;
             UnwatchPageWallpapers();
+            ClearWheelBackgroundRows();
         }), TaskScheduler.Default);
 
         // Build the Profiles tree editor rows from the config.
@@ -666,6 +676,7 @@ public partial class SettingsViewModel : DialogViewModelBase<DialogResult>
             SyncFallbackPageOptions();
             RefreshInheritedWallpapers();
             OnPropertyChanged(nameof(IndependentWheelPages));
+            RefreshWheelBackgroundRows();
             foreach (var row in ProfileRows) row.RefreshFlags();
         });
 
@@ -693,6 +704,7 @@ public partial class SettingsViewModel : DialogViewModelBase<DialogResult>
 
             workspace.IndependentWheelPages = value;
             OnPropertyChanged();
+            RefreshWheelBackgroundRows();
             _controller.ReloadWheel();
             _controller.SaveConfig();
         }
@@ -752,6 +764,51 @@ public partial class SettingsViewModel : DialogViewModelBase<DialogResult>
     {
         if (e.PropertyName == nameof(LoupedeckConfig.InheritWallpaperFromPreviousPage))
             Dispatcher.UIThread.Post(RefreshInheritedWallpapers);
+        else if (e.PropertyName == nameof(LoupedeckConfig.CurrentWheelHost))
+            Dispatcher.UIThread.Post(RefreshWheelBackgroundRows);
+    }
+
+    // ───────── CT wheel backgrounds (issue #743) ─────────
+
+    /// <summary>The wheel modes the wheel shows now - the workspace's own, or the current touch
+    /// page's - each with its background thumbnail. Empty on devices without a wheel.</summary>
+    public ObservableCollection<WheelBackgroundRow> WheelBackgroundRows { get; } = new();
+
+    private void OnWheelModeChanged() => Dispatcher.UIThread.Post(RefreshWheelBackgroundRows);
+
+    /// <summary>Rebuilds <see cref="WheelBackgroundRows"/> from the current wheel host. UI thread.</summary>
+    private void RefreshWheelBackgroundRows()
+    {
+        ClearWheelBackgroundRows();
+        if (!HasWheel || Config?.CurrentWheelHost is not { } host) return;
+
+        int size = _controller.WheelScreenSize;
+        for (int i = 0; i < host.WheelModes.Count; i++)
+        {
+            if (host.WheelModes[i] is { } wheel)
+                WheelBackgroundRows.Add(new WheelBackgroundRow(wheel, i + 1, size));
+        }
+    }
+
+    private void ClearWheelBackgroundRows()
+    {
+        foreach (WheelBackgroundRow row in WheelBackgroundRows)
+            row.Dispose();
+        WheelBackgroundRows.Clear();
+    }
+
+    private async Task EditWheelBackground(WheelBackgroundRow row)
+    {
+        if (row == null) return;
+        await _dialogService.ShowDialogAsync<TouchPageWallpaperSettingsViewModel, DialogResult>(
+            vm => vm.InitializeWheel(row.Wheel, row.Name, _controller.WheelScreenSize));
+        _controller.SaveConfig();
+    }
+
+    private void RemoveWheelBackground(WheelBackgroundRow row)
+    {
+        row?.Wheel.WheelBackground.Clear();
+        _controller.SaveConfig();
     }
 
     // ───────── Profiles / Workspaces (issue #132) ─────────

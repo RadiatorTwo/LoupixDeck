@@ -1298,6 +1298,64 @@
                             <CheckBox Content="{loc:Tr Settings_IndependentWheelPages}"
                                       IsChecked="{Binding IndependentWheelPages, Mode=TwoWay}"
                                       ToolTip.Tip="{loc:Tr Settings_IndependentWheelPagesHint}" />
+                            <!-- The wheel modes on the wheel now, each with its background. -->
+                            <TextBlock Classes="hint" Margin="0,8,0,0" TextWrapping="Wrap"
+                                       Text="{loc:Tr Settings_WheelBackgroundsHint}" />
+                            <ItemsControl Margin="0,8,0,0" ItemsSource="{Binding WheelBackgroundRows}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="vm:WheelBackgroundRow">
+                                        <Border Classes="page-row">
+                                            <Grid ColumnDefinitions="Auto,*,Auto">
+                                                <Button Grid.Column="0" Classes="page-thumb"
+                                                        Width="38" CornerRadius="19"
+                                                        ToolTip.Tip="{loc:Tr Settings_EditWheelBackground}"
+                                                        Command="{Binding $parent[Window].DataContext.EditWheelBackgroundCommand}"
+                                                        CommandParameter="{Binding}">
+                                                    <Border CornerRadius="19" ClipToBounds="True">
+                                                        <Panel>
+                                                            <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                                                            <Panel Classes="thumb-overlay">
+                                                                <Border Classes="thumb-scrim" />
+                                                                <!-- mdi-image -->
+                                                                <TextBlock Text="&#xF02E9;" />
+                                                            </Panel>
+                                                        </Panel>
+                                                    </Border>
+                                                </Button>
+                                                <StackPanel Grid.Column="1" Classes="page-text">
+                                                    <TextBlock Classes="page-name" Text="{Binding Name}" />
+                                                    <Panel>
+                                                        <TextBlock Classes="page-sub" Text="{loc:Tr Settings_OwnBackground}"
+                                                                   IsVisible="{Binding HasBackground}" />
+                                                        <TextBlock Classes="page-sub" Text="{loc:Tr Settings_NoBackground}"
+                                                                   IsVisible="{Binding !HasBackground}" />
+                                                    </Panel>
+                                                </StackPanel>
+                                                <Button Grid.Column="2" Classes="page-more"
+                                                        ToolTip.Tip="{loc:Tr Settings_MoreActions}">
+                                                    <!-- mdi-dots-horizontal -->
+                                                    <TextBlock Text="&#xF01D8;" />
+                                                    <Button.Flyout>
+                                                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                            <MenuItem Header="{loc:Tr Settings_ChangeBackgroundMenu}"
+                                                                      Command="{Binding $parent[Window].DataContext.EditWheelBackgroundCommand}"
+                                                                      CommandParameter="{Binding}">
+                                                                <MenuItem.Icon><TextBlock Classes="menu-icon" Text="&#xF02E9;" /></MenuItem.Icon>
+                                                            </MenuItem>
+                                                            <MenuItem Classes="danger" Header="{loc:Tr Settings_RemoveBackgroundMenu}"
+                                                                      Command="{Binding $parent[Window].DataContext.RemoveWheelBackgroundCommand}"
+                                                                      CommandParameter="{Binding}"
+                                                                      IsEnabled="{Binding HasBackground}">
+                                                                <MenuItem.Icon><TextBlock Classes="menu-icon" Text="&#xF0A7A;" /></MenuItem.Icon>
+                                                            </MenuItem>
+                                                        </MenuFlyout>
+                                                    </Button.Flyout>
+                                                </Button>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                         </StackPanel>
                     </Border>
 
