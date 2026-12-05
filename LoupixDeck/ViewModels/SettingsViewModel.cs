@@ -329,6 +329,14 @@ public partial class SettingsViewModel : DialogViewModelBase<DialogResult>
         if (IsInterceptionSupported)
             _ = Task.Run(RefreshInterceptionStatus);
 
+        // The ffmpeg probe answers later and an install can change it; both decide whether the
+        // screensaver switches can be turned on.
+        Ffmpeg.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(FfmpegSetupViewModel.IsAvailable))
+                OnPropertyChanged(nameof(CanStartScreensaver));
+        };
+
         Version = $"v{System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "?"}";
 
         SelectedLanguage = LocalizationManager.AvailableLanguages
@@ -1283,10 +1291,15 @@ public partial class SettingsViewModel : DialogViewModelBase<DialogResult>
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsVideoScreensaver));
             OnPropertyChanged(nameof(IsPluginScreensaver));
+            OnPropertyChanged(nameof(CanStartScreensaver));
         }
     }
 
     public bool IsVideoScreensaver => Config.ScreensaverSource == ScreensaverSourceKind.Video;
+
+    /// <summary>False while the video source is selected and no ffmpeg was found: the clip could not
+    /// play, so the screensaver switches cannot be turned on (issue #737). A plugin source needs no ffmpeg.</summary>
+    public bool CanStartScreensaver => !IsVideoScreensaver || Ffmpeg.IsAvailable;
     public bool IsPluginScreensaver => Config.ScreensaverSource == ScreensaverSourceKind.Plugin;
 
     /// <summary>Screensaver providers contributed by the currently loaded plugins. Read live from
