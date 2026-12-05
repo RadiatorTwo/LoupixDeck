@@ -490,6 +490,68 @@
       }
     },
     {
+      "id": "lplugbridge",
+      "name": "LPlugBridge",
+      "description": "Highly experimental: runs plugins made for the Loupedeck software (.lplug4) on LoupixDeck. Many plugins will not work, or only in part.",
+      "author": "RadiatorTwo",
+      "repository": "RadiatorTwo/LoupixDeck.Plugin.LPlugBridge",
+      "icon": "https://raw.githubusercontent.com/RadiatorTwo/LoupixDeck.Plugin.LPlugBridge/master/icon.png",
+      "platforms": [ "Windows", "Linux", "macOS" ],
+      "minSdkVersion": "1.39.0",
+      "commandPrefixes": [ "LPlugBridge." ],
+      "release": {
+        "version": "1.0.0",
+        "tag": "v1.0.0",
+        "publishedAt": "2026-12-05T00:32:28Z",
+        "sdkVersion": "1.39",
+        "releaseNotesUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.LPlugBridge/releases/tag/v1.0.0",
+        "packages": [
+          {
+            "platform": "windows",
+            "architectures": [ "x64" ],
+            "fileName": "lplugbridge-1.0.0-windows.zip",
+            "downloadUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.LPlugBridge/releases/download/v1.0.0/lplugbridge-1.0.0-windows.zip",
+            "sha256": "cefb2989daaaf021e14a454472bcd082cd1b6bded7ac8919bb5daec7d6c248c7"
+          },
+          {
+            "platform": "windows-arm64",
+            "architectures": [ "arm64" ],
+            "fileName": "lplugbridge-1.0.0-windows-arm64.zip",
+            "downloadUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.LPlugBridge/releases/download/v1.0.0/lplugbridge-1.0.0-windows-arm64.zip",
+            "sha256": "3593ecf9938213bb3b962f28b6074f2e87d500a4ef30369b0d311ae8e6f42f45"
+          },
+          {
+            "platform": "linux",
+            "architectures": [ "x64" ],
+            "fileName": "lplugbridge-1.0.0-linux.zip",
+            "downloadUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.LPlugBridge/releases/download/v1.0.0/lplugbridge-1.0.0-linux.zip",
+            "sha256": "52b7e6e04562cf8c17154593d348ce06a2e862173210a23e4992f3fc80cfa44b"
+          },
+          {
+            "platform": "linux-arm64",
+            "architectures": [ "arm64" ],
+            "fileName": "lplugbridge-1.0.0-linux-arm64.zip",
+            "downloadUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.LPlugBridge/releases/download/v1.0.0/lplugbridge-1.0.0-linux-arm64.zip",
+            "sha256": "6a9767079d04844dd0e0a8037dae294cffc2b93c94c9d609ec4040c1b2d663e9"
+          },
+          {
+            "platform": "macos",
+            "architectures": [ "x64" ],
+            "fileName": "lplugbridge-1.0.0-macos.zip",
+            "downloadUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.LPlugBridge/releases/download/v1.0.0/lplugbridge-1.0.0-macos.zip",
+            "sha256": "c8b7c2bd0037844ab21bc0c1d8de9a520d2e087e5da77fc3461bb09fc4bf5fb0"
+          },
+          {
+            "platform": "macos-arm64",
+            "architectures": [ "arm64" ],
+            "fileName": "lplugbridge-1.0.0-macos-arm64.zip",
+            "downloadUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.LPlugBridge/releases/download/v1.0.0/lplugbridge-1.0.0-macos-arm64.zip",
+            "sha256": "c891dfef6fb8a3e6ac0b43135364c3fd6eb949c37c0e8848b50990adc9222909"
+          }
+        ]
+      }
+    },
+    {
       "id": "mpris",
       "name": "MPRIS Media",
       "description": "Control any MPRIS media player on Linux (VLC, Spotify, Elisa, mpv, browsers) over D-Bus.",
