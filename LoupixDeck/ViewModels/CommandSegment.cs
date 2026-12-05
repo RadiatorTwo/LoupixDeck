@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.Input;
 using LoupixDeck.Commands;
 using LoupixDeck.Commands.Base;
 using LoupixDeck.Models;
+using LoupixDeck.PluginSdk;
 using LoupixDeck.Services;
 using LoupixDeck.Utils;
 
@@ -31,7 +32,19 @@ public partial class CommandParameter
 
     public bool IsBool { get; }
     public bool IsEnum { get; }
-    public bool IsText => !IsBool && !IsEnum;
+    public bool IsText => !IsBool && !IsEnum && !IsForm;
+
+    /// <summary>True when the command describes this parameter as a form (see <see cref="Fields"/>).</summary>
+    public bool IsForm { get; }
+
+    /// <summary>The form's fields; empty until the command answered, or when it has no form.</summary>
+    public ObservableCollection<ParameterFormField> Fields { get; } = [];
+
+    /// <summary>True when there are fields to show.</summary>
+    public bool HasForm => Fields.Count > 0;
+
+    /// <summary>The name label is drawn by the row, except for a form, whose fields carry their own.</summary>
+    public bool ShowLabel => !IsForm;
 
     /// <summary>The combo box choices; null for non-enum parameters.</summary>
     public IReadOnlyList<Services.Commands.ParameterOption> Options { get; }
@@ -70,8 +83,10 @@ public partial class CommandParameter
     /// <param name="options">The enum choices this device offers; null offers every enum name.</param>
     public CommandParameter(string name, Type parameterType, string value,
         string picker = null, IDialogService dialogService = null, string ownerPluginId = null,
-        IReadOnlyList<Services.Commands.ParameterOption> options = null)
+        IReadOnlyList<Services.Commands.ParameterOption> options = null, bool isForm = false)
     {
+        IsForm = isForm;
+        Fields.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasForm));
         Name = name;
         // Only plugin parameters are looked up; core parameter names were never translated.
         DisplayName = ownerPluginId == null ? name : LocalizationManager.Instance.TrText(name, ownerPluginId);
@@ -99,6 +114,112 @@ public partial class CommandParameter
         IsMultiLine = IsText && (picker == ParameterPicker.MultiLineText);
         PickerHint = HasPicker ? Loc.Tr("CommandParameter_RecordByPressingKeys") : null;
     }
+
+    // ───────── Form ─────────
+
+    private Func<ParameterFormRequest, string, Task<ParameterForm>> _formProvider;
+    private Func<string[]> _currentParameters;
+
+    /// <summary>Counts form requests, so only the answer to the latest one is shown.</summary>
+    private int _formVersion;
+
+    /// <summary>Lets the command describe the form; <paramref name="currentParameters"/> reads every
+    /// parameter of the segment as it is now.</summary>
+    internal void AttachForm(Func<ParameterFormRequest, string, Task<ParameterForm>> provider,
+        Func<string[]> currentParameters)
+    {
+        _formProvider = provider;
+        _currentParameters = currentParameters;
+    }
+
+    /// <summary>
+    /// Asks the command for the form. <paramref name="changedField"/> names the field the user just
+    /// changed, or is null to ask for the form afresh.
+    /// </summary>
+    internal async Task RefreshFormAsync(string changedField = null)
+    {
+        if (!IsForm || _formProvider == null)
+            return;
+
+        int version = ++_formVersion;
+        ParameterForm form = await _formProvider(new ParameterFormRequest
+        {
+            Parameters = _currentParameters(),
+            ParameterName = Name,
+            Values = ParameterFormValues.Parse(_value),
+        }, changedField);
+
+        // A later request has been sent meanwhile; its answer reflects newer values.
+        if (version != _formVersion)
+            return;
+
+        if (form == null)
+        {
+            // A failed change keeps the form; a command without a form for these values hides it.
+            if (changedField == null)
+                ClearFields();
+            return;
+        }
+
+        ApplyForm(form);
+    }
+
+    private void ApplyForm(ParameterForm form)
+    {
+        Dictionary<string, string> values = new(ParameterFormValues.Parse(_value), StringComparer.Ordinal);
+        List<FormField> definitions = form.Fields.Where(f => !string.IsNullOrEmpty(f.Name)).ToList();
+
+        // Keep the field view models when the plugin answers with the same fields, so the one the
+        // user types in keeps its focus.
+        if (!definitions.Select(d => d.Name).SequenceEqual(Fields.Select(f => f.Name)))
+        {
+            ClearFields();
+            foreach (FormField definition in definitions)
+            {
+                ParameterFormField field = new(definition.Name, _dialogService);
+                field.ValueChanged += OnFieldValueChanged;
+                Fields.Add(field);
+            }
+        }
+
+        for (int i = 0; i < definitions.Count; i++)
+        {
+            values.TryGetValue(definitions[i].Name, out string stored);
+            Fields[i].Apply(definitions[i], stored);
+            // A value the plugin set (a default, or one that follows from another field) is stored.
+            if (Fields[i].Value.Length > 0 || stored != null)
+                values[definitions[i].Name] = Fields[i].Value;
+        }
+
+        string json = ParameterFormValues.Format(values);
+        if (json != _value)
+            Value = json;
+    }
+
+    private void ClearFields()
+    {
+        foreach (ParameterFormField field in Fields)
+            field.ValueChanged -= OnFieldValueChanged;
+        Fields.Clear();
+    }
+
+    private void OnFieldValueChanged(object sender, EventArgs e)
+    {
+        ParameterFormField field = (ParameterFormField)sender;
+        Dictionary<string, string> values = new(ParameterFormValues.Parse(_value), StringComparer.Ordinal)
+        {
+            [field.Name] = field.Value
+        };
+        Value = ParameterFormValues.Format(values);
+        _ = RefreshFormAsync(field.Name);
+    }
+
+    /// <summary>What the collapsed card shows for this parameter: a form shows its field values.</summary>
+    public string SummaryValue => IsForm
+        ? string.Join(", ", Fields.Count > 0
+            ? Fields.Select(f => f.IsChoice ? f.SelectedChoice?.Label ?? f.Value : f.Value)
+            : ParameterFormValues.Parse(_value).Values)
+        : _value;
 
     private async Task PickValueAsync()
     {
@@ -136,6 +257,7 @@ public partial class CommandParameter
             OnPropertyChanged(nameof(DisplayValue));
             OnPropertyChanged(nameof(BoolValue));
             OnPropertyChanged(nameof(SelectedOption));
+            OnPropertyChanged(nameof(SummaryValue));
         }
     }
 
@@ -277,12 +399,19 @@ public partial class CommandSegment
         {
             var descriptor = info.Parameters[i];
             var value = i < values.Length ? values[i] : string.Empty;
+            var isForm = descriptor.IsForm && info.FormProvider != null;
             var parameter = new CommandParameter(descriptor.Name, descriptor.ParameterType, value,
                 descriptor.Picker, dialogService, info.OwnerPluginId,
-                descriptor.ParameterType is { IsEnum: true } ? parameterOptions?.For(descriptor.ParameterType) : null);
+                descriptor.ParameterType is { IsEnum: true } ? parameterOptions?.For(descriptor.ParameterType) : null,
+                isForm);
+            if (isForm)
+                parameter.AttachForm(info.FormProvider, () => segment.Parameters.Select(p => p.Value).ToArray());
             parameter.PropertyChanged += segment.OnParameterChanged;
             segment.Parameters.Add(parameter);
         }
+
+        foreach (CommandParameter form in segment.Parameters.Where(p => p.IsForm))
+            _ = form.RefreshFormAsync();
 
         return segment;
     }
@@ -291,6 +420,13 @@ public partial class CommandSegment
     {
         if (e.PropertyName != nameof(CommandParameter.Value)) return;
         RebuildCall();
+
+        // The form may depend on the other parameters (which action of a plugin, say).
+        if (sender is CommandParameter { IsForm: false })
+        {
+            foreach (CommandParameter form in Parameters.Where(p => p.IsForm))
+                _ = form.RefreshFormAsync();
+        }
     }
 
     private void RebuildCall()
@@ -323,7 +459,7 @@ public partial class CommandSegment
     /// <summary>Compact secondary text for the collapsed card. Kept to one line: a multi-line
     /// parameter shows its line breaks as an arrow.</summary>
     public string Summary => IsKnown
-        ? string.Join(", ", Parameters.Select(p => p.Value).Where(v => !string.IsNullOrWhiteSpace(v)))
+        ? string.Join(", ", Parameters.Select(p => p.SummaryValue).Where(v => !string.IsNullOrWhiteSpace(v)))
             .ReplaceLineEndings(" ↵ ")
         : ShellText;
 

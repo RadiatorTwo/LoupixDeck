@@ -70,6 +70,7 @@
   "CompanionMenu_TouchPageFmt": "Touch-Seite {0}",
   "CompanionMenu_Unnamed": "(ohne Namen)",
   "CompanionMenu_WholeGroup": "Ganze Gruppe",
+  "Dialog_AllFiles": "Alle Dateien",
   "OtherDevicesMenu_ActivateProfileFmt": "Aktivieren: {0}",
   "OtherDevicesMenu_ProfileWorkspacesFmt": "Arbeitsbereiche von {0}",
   "OtherDevicesMenu_OpenWorkspace": "Arbeitsbereich öffnen",
@@ -551,6 +552,9 @@
   "KeyCapture_Save": "Speichern",
   "KeyCapture_Shortcuts": "Tastenkürzel",
   "KeyCapture_UndoLast": "Letzte rückgängig",
+  "Plugins_StatusError": "Funktioniert nicht",
+  "Plugins_StatusOk": "Läuft",
+  "Plugins_StatusWarning": "Braucht Aufmerksamkeit",
   "ShortcutPreset_CloseTab": "Tab schließen",
   "ShortcutPreset_Copy": "Kopieren",
   "ShortcutPreset_Cut": "Ausschneiden",
@@ -1701,5 +1705,6 @@
   "MacroEditor_PasteText": "Text einfügen",
   "MacroEditor_PasteKeys": "Einfügetasten",
   "MacroEditor_PasteTextHint": "Legt den Text in die Zwischenablage, drückt die Einfügetasten und stellt danach den vorherigen Inhalt der Zwischenablage wieder her. Funktioniert auch in Apps, die beim Tippen Zeichen verlieren. Leer lassen für Strg+V (Cmd+V unter macOS); ein Linux-Terminal braucht Strg+Umschalt+V.",
-  "CommandParameter_RecordByPressingKeys": "Durch Drücken der Tasten aufnehmen"
+  "CommandParameter_RecordByPressingKeys": "Durch Drücken der Tasten aufnehmen",
+  "ParameterForm_Browse": "Durchsuchen"
 }

@@ -226,6 +226,67 @@ public sealed partial class PluginDetailViewModel : ViewModelBase
     /// another plugin after the user chose to lose them.</summary>
     public void DiscardChanges() => Discard();
 
+    /// <summary>
+    /// Builds the page again from what the plugin declares now, keeping the message each card
+    /// shows. Used when the plugin asked for it (<see cref="IPluginHost.RequestSettingsRefresh"/>).
+    /// </summary>
+    public void Rebuild() => RebuildKeeping(null);
+
+    /// <summary>Whether one of the page's buttons is still running; a rebuild would replace it.</summary>
+    public bool IsActionRunning => Cards().Any(card => card.Actions.Any(action => action.IsRunning));
+
+    private IEnumerable<PluginConnectionViewModel> Cards() =>
+        Groups.Select(group => group.Buttons).Append(Connection).Where(card => card != null);
+
+    /// <summary>
+    /// Rebuilds the page and puts every card's message back where it belongs, plus the message
+    /// of the button that just ran (<paramref name="pressed"/>; its card may already have been
+    /// replaced by a refresh while it ran). A message whose card is gone goes to the top.
+    /// </summary>
+    private void RebuildKeeping((string Section, string Text, bool Failed)? pressed)
+    {
+        List<(string Section, string Text, bool Failed)> messages = Groups
+            .Where(group => group.Buttons is { HasResult: true })
+            .Select(group => (group.Key, group.Buttons.ResultText, group.Buttons.IsFailure))
+            .ToList();
+        if (Connection is { HasResult: true })
+            messages.Add((null, Connection.ResultText, Connection.IsFailure));
+        if (pressed != null)
+        {
+            messages.RemoveAll(m => m.Section == pressed.Value.Section);
+            messages.Add(pressed.Value);
+        }
+
+        BuildForm();
+
+        foreach ((string section, string text, bool failed) in messages)
+            PlaceMessage(section, text, failed);
+    }
+
+    /// <summary>Shows a message in the card of <paramref name="section"/>, or at the top when that card is gone.</summary>
+    private void PlaceMessage(string section, string text, bool failed)
+    {
+        string target = PluginFormLayout.CarryTarget(section, _sections);
+        PluginConnectionViewModel card = target == null
+            ? Connection
+            : Groups.FirstOrDefault(group => group.Key == target)?.Buttons;
+        if (card == null && target == null && IsLoaded && _page != null)
+        {
+            // The top has no buttons of its own; give the message a surface anyway.
+            Connection = new PluginConnectionViewModel { ShowTitle = false };
+            RaiseFormState();
+            card = Connection;
+        }
+
+        if (card == null)
+            return;
+
+        card.ResultText = text;
+        card.IsFailure = failed;
+    }
+
+    private IReadOnlyList<FormSection> _sections = [];
+
     /// <summary>(Re)builds the groups from the schema the plugin declares right now.</summary>
     private void BuildForm()
     {
@@ -237,6 +298,7 @@ public sealed partial class PluginDetailViewModel : ViewModelBase
 
         Groups.Clear();
         Connection = null;
+        _sections = [];
 
         _page = _plugin.Instance as IPluginSettingsPage;
         _settings = _plugin.Host?.Settings;
@@ -248,63 +310,64 @@ public sealed partial class PluginDetailViewModel : ViewModelBase
             return;
         }
 
-        // Settings declared before the first heading have no card of their own; they get an
-        // untitled one so nothing is dropped.
-        PluginSettingGroupViewModel current = new(null, null, PluginId);
+        FormLayout layout = PluginFormLayout.Arrange(_page.SettingsSchema, _page.SettingsActions);
+        _sections = layout.Sections;
+        bool sectionsHaveButtons = layout.Sections.Any(section => section.Actions.Count > 0);
 
-        foreach (PluginSettingDescriptor descriptor in _page.SettingsSchema)
+        foreach (FormSection section in layout.Sections)
         {
-            if (descriptor.Kind == PluginSettingKind.Heading)
+            PluginSettingGroupViewModel group = new(section.Key, section.Title, section.Description, section.Status, PluginId);
+            foreach (PluginSettingDescriptor descriptor in section.Fields)
             {
-                if (current.Rows.Count > 0)
-                    Groups.Add(current);
-
-                current = new PluginSettingGroupViewModel(descriptor.Label, descriptor.Description, PluginId);
-                continue;
+                PluginSettingRowViewModel row = PluginSettingRowViewModel.Create(descriptor, PluginId);
+                row.Load(_settings);
+                row.PropertyChanged += OnRowChanged;
+                group.Rows.Add(row);
             }
 
-            PluginSettingRowViewModel row = PluginSettingRowViewModel.Create(descriptor, PluginId);
-            row.Load(_settings);
-            row.PropertyChanged += OnRowChanged;
-            current.Rows.Add(row);
+            if (section.Actions.Count > 0)
+                group.Buttons = CreateCard(section.Actions, section.Key, showTitle: false);
+
+            Groups.Add(group);
         }
 
-        if (current.Rows.Count > 0)
-            Groups.Add(current);
-
-        if (_page.SettingsActions is { Count: > 0 } actions)
-        {
-            PluginConnectionViewModel card = new();
-            foreach (PluginSettingAction action in actions)
-            {
-                card.Actions.Add(new PluginActionRowViewModel(action, card, PluginId,
-                    beforeInvoke: () =>
-                    {
-                        WriteAndSave();
-                        return Task.CompletedTask;
-                    },
-                    afterInvoke: () =>
-                    {
-                        // The rebuild replaces the card, so the message the action just
-                        // produced is carried over to the new one.
-                        string carried = card.ResultText;
-                        bool failed = card.IsFailure;
-                        BuildForm();
-                        if (Connection != null)
-                        {
-                            Connection.ResultText = carried;
-                            Connection.IsFailure = failed;
-                        }
-
-                        return Task.CompletedTask;
-                    }));
-            }
-
-            Connection = card;
-        }
+        if (layout.HeaderActions.Count > 0)
+            Connection = CreateCard(layout.HeaderActions, null, showTitle: !sectionsHaveButtons);
 
         DirtyCount = 0;
         RaiseFormState();
+    }
+
+    private PluginConnectionViewModel CreateCard(IReadOnlyList<PluginSettingAction> actions, string section, bool showTitle)
+    {
+        PluginConnectionViewModel card = new() { ShowTitle = showTitle };
+        foreach (PluginSettingAction action in actions)
+        {
+            card.Actions.Add(new PluginActionRowViewModel(action, card, PluginId,
+                beforeInvoke: () =>
+                {
+                    WriteAndSave();
+                    return Task.CompletedTask;
+                },
+                afterInvoke: () =>
+                {
+                    // While another button still runs, a rebuild would replace that button with
+                    // an enabled one; the message goes to its card now, and the last button to
+                    // finish rebuilds the page.
+                    if (IsActionRunning)
+                    {
+                        PlaceMessage(section, card.ResultText, card.IsFailure);
+                        return Task.CompletedTask;
+                    }
+
+                    // A plugin may swap its schema or its buttons as a result, so the page is
+                    // rebuilt; the message the action just produced moves to the new card.
+                    RebuildKeeping((section, card.ResultText, card.IsFailure));
+                    return Task.CompletedTask;
+                }));
+        }
+
+        return card;
     }
 
     private void RaiseFormState()

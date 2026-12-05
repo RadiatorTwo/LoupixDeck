@@ -70,6 +70,7 @@
   "CompanionMenu_TouchPageFmt": "Página táctil {0}",
   "CompanionMenu_Unnamed": "(sin nombre)",
   "CompanionMenu_WholeGroup": "Todo el grupo",
+  "Dialog_AllFiles": "Todos los archivos",
   "OtherDevicesMenu_ActivateProfileFmt": "Activar: {0}",
   "OtherDevicesMenu_ProfileWorkspacesFmt": "Espacios de trabajo de {0}",
   "OtherDevicesMenu_OpenWorkspace": "Abrir espacio de trabajo",
@@ -551,6 +552,9 @@
   "KeyCapture_Save": "Guardar",
   "KeyCapture_Shortcuts": "Atajos",
   "KeyCapture_UndoLast": "Deshacer la última",
+  "Plugins_StatusError": "No funciona",
+  "Plugins_StatusOk": "En marcha",
+  "Plugins_StatusWarning": "Requiere atención",
   "ShortcutPreset_CloseTab": "Cerrar pestaña",
   "ShortcutPreset_Copy": "Copiar",
   "ShortcutPreset_Cut": "Cortar",
@@ -1701,5 +1705,6 @@
   "MacroEditor_PasteText": "Pegar texto",
   "MacroEditor_PasteKeys": "Teclas de pegado",
   "MacroEditor_PasteTextHint": "Coloca el texto en el portapapeles, pulsa las teclas de pegado y después restaura lo que había antes en el portapapeles. Funciona en aplicaciones que pierden caracteres al escribir texto. Déjalo vacío para Ctrl+V (Cmd+V en macOS); un terminal de Linux necesita Ctrl+Mayús+V.",
-  "CommandParameter_RecordByPressingKeys": "Grabar pulsando las teclas"
+  "CommandParameter_RecordByPressingKeys": "Grabar pulsando las teclas",
+  "ParameterForm_Browse": "Examinar"
 }

@@ -4621,7 +4621,7 @@ public static class BitmapHelper
                 return existing.Value.Value;
             }
 
-            var bmp = SKBitmap.Decode(bytes);
+            var bmp = DecodeImage(bytes);
             if (bmp == null) return null;
 
             var node = ImageLru.AddFirst(new KeyValuePair<byte[], SKBitmap>(bytes, bmp));
@@ -4636,6 +4636,56 @@ public static class BitmapHelper
 
             return bmp;
         }
+    }
+
+    private const float SvgImageSize = 512f;
+
+    /// <summary>Decodes PNG, JPEG and the other Skia formats, and SVG, which is rendered with its
+    /// longest edge at 512 pixels. The caller owns the bitmap. Null when the bytes are not an image.</summary>
+    public static SKBitmap DecodeImage(byte[] bytes)
+    {
+        if (bytes is not { Length: > 0 }) return null;
+        if (!LooksLikeSvg(bytes))
+        {
+            using var codec = SKCodec.Create(new SKMemoryStream(bytes));
+            return codec == null ? null : SKBitmap.Decode(codec);
+        }
+
+        try
+        {
+            using var stream = new MemoryStream(bytes, writable: false);
+            using var svg = new Svg.Skia.SKSvg();
+            var picture = svg.Load(stream);
+            if (picture == null) return null;
+
+            var bounds = picture.CullRect;
+            if (bounds.Width <= 0 || bounds.Height <= 0) return null;
+
+            var scale = SvgImageSize / Math.Max(bounds.Width, bounds.Height);
+            var bitmap = new SKBitmap(new SKImageInfo(
+                Math.Max(1, (int)Math.Round(bounds.Width * scale)),
+                Math.Max(1, (int)Math.Round(bounds.Height * scale)),
+                SKColorType.Bgra8888, SKAlphaType.Premul));
+            using var canvas = new SKCanvas(bitmap);
+            canvas.Clear(SKColors.Transparent);
+            canvas.Scale(scale);
+            canvas.Translate(-bounds.Left, -bounds.Top);
+            canvas.DrawPicture(picture);
+            canvas.Flush();
+            return bitmap;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"BitmapHelper: an SVG image could not be read: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>True when the bytes start like an SVG document: an svg element within the first kilobyte.</summary>
+    private static bool LooksLikeSvg(byte[] bytes)
+    {
+        var head = Encoding.UTF8.GetString(bytes, 0, Math.Min(bytes.Length, 1024)).TrimStart('\uFEFF', ' ', '\t', '\r', '\n');
+        return head.StartsWith('<') && head.Contains("<svg", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Single-line advance width of <paramref name="text"/> in the UI font (no wrap).

@@ -74,6 +74,13 @@ public interface IPluginManager
     /// marshal to the UI thread.
     /// </summary>
     event Action<string> MenuRefreshRequested;
+
+    /// <summary>
+    /// Raised with the plugin id when a plugin asks for its settings page to be rebuilt
+    /// (<c>IPluginHost.RequestSettingsRefresh</c>). Fires on the plugin's thread; UI subscribers
+    /// must marshal to the UI thread.
+    /// </summary>
+    event Action<string> SettingsRefreshRequested;
 }
 
 /// <inheritdoc cref="IPluginManager"/>
@@ -109,6 +116,8 @@ public class PluginManager : IPluginManager
     public event Action RequirementsChanged;
 
     public event Action<string> MenuRefreshRequested;
+
+    public event Action<string> SettingsRefreshRequested;
 
     public PluginManager(IDeviceRouter router, IDeviceHostRegistry hostRegistry,
         PluginStore.IPluginCommandIndex commandIndex)
@@ -950,7 +959,10 @@ public class PluginManager : IPluginManager
             SetAvailable,
             RequestMenuRefresh,
             ExecuteCall,
-            Vibrate);
+            Vibrate,
+            // Same device choice as Vibrate below.
+            new PluginInput(manifest.Id, () => ResolveEnablingDevice(manifest.Id)),
+            RequestSettingsRefresh);
 
         // Same device choice as exclusive mode: the pressed button's device during a command,
         // the enabling device for a call from the plugin's own thread.
@@ -982,6 +994,18 @@ public class PluginManager : IPluginManager
             catch (Exception ex)
             {
                 Console.WriteLine($"PluginHost[{manifest.Id}]: a MenuRefreshRequested subscriber threw: {ex.Message}");
+            }
+        }
+
+        void RequestSettingsRefresh()
+        {
+            try
+            {
+                SettingsRefreshRequested?.Invoke(manifest.Id);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"PluginHost[{manifest.Id}]: a SettingsRefreshRequested subscriber threw: {ex.Message}");
             }
         }
 

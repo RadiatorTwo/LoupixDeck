@@ -4,7 +4,8 @@ public class ParameterDescriptor(
     string name,
     Type parameterType,
     string defaultValue = null,
-    string picker = null)
+    string picker = null,
+    bool isForm = false)
 {
     public string Name { get; } = name;
     public Type ParameterType { get; } = parameterType;
@@ -23,4 +24,11 @@ public class ParameterDescriptor(
     /// gets — means the editor shows a plain text box.
     /// </summary>
     public string Picker { get; } = picker;
+
+    /// <summary>
+    /// True when the parameter holds a form the command describes at runtime (SDK
+    /// <c>CommandParameter.IsForm</c>): the editor asks <see cref="CommandInfo.FormProvider"/> for its
+    /// fields and stores their values as one JSON object.
+    /// </summary>
+    public bool IsForm { get; } = isForm;
 }

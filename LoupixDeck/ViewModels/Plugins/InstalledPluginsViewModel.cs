@@ -33,6 +33,9 @@ public sealed partial class InstalledPluginsViewModel : ViewModelBase
         // now (on demand, off the UI thread) and follow later changes.
         _owner.Manager.RequirementsChanged += OnRequirementsChanged;
         _ = _owner.Manager.RefreshRequirementsAsync();
+
+        // A plugin's settings page can show live state (a service it manages stopped).
+        _owner.Manager.SettingsRefreshRequested += OnSettingsRefreshRequested;
     }
 
     // ---------- The device being configured ----------
@@ -165,7 +168,37 @@ public sealed partial class InstalledPluginsViewModel : ViewModelBase
     public void Cleanup()
     {
         _owner.Manager.RequirementsChanged -= OnRequirementsChanged;
+        _owner.Manager.SettingsRefreshRequested -= OnSettingsRefreshRequested;
         Detail?.Detach();
+    }
+
+    // Plugins whose rebuild is posted and has not run yet; their requests in between join it.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _settingsRefreshPending = new();
+
+    // Requests within this window after the first are merged into one rebuild.
+    private static readonly TimeSpan SettingsRefreshDelay = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>
+    /// Rebuilds the shown pane when its plugin asked for it. A plugin may ask many times a second
+    /// (each state change of what it manages), so requests are merged into one rebuild a moment
+    /// later; rebuilding on every request would swallow clicks and reset hover and focus.
+    /// A pane with unsaved edits is left alone, and so is one whose button is still running: that
+    /// button rebuilds the page itself when it finishes.
+    /// </summary>
+    private void OnSettingsRefreshRequested(string pluginId)
+    {
+        if (pluginId == null || !_settingsRefreshPending.TryAdd(pluginId, 0))
+            return;
+
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => Avalonia.Threading.DispatcherTimer.RunOnce(() =>
+        {
+            _settingsRefreshPending.TryRemove(pluginId, out _);
+            PluginDetailViewModel detail = Detail;
+            if (detail == null || detail.PluginId != pluginId || detail.HasUnsavedChanges || detail.IsActionRunning)
+                return;
+
+            detail.Rebuild();
+        }, SettingsRefreshDelay));
     }
 
     private void OnRequirementsChanged() =>
