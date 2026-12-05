@@ -190,6 +190,24 @@ public partial class Workspace : ObservableObject
             ? TouchButtonPages[CurrentTouchPageIndex]
             : null;
 
+    /// <summary>
+    /// Owner of the CT centre wheel's pages: the touch layout on screen, so the wheel follows the
+    /// touch pages.
+    /// </summary>
+    [JsonIgnore]
+    public IWheelModeHost CurrentWheelHost => CurrentTouchButtonPage;
+
+    /// <inheritdoc/>
+    protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+
+        // The wheel host is derived from the touch layout; every path that moves the layout
+        // (page index, folder open/close, page list edits) ends in this notification.
+        if (e.PropertyName == nameof(CurrentTouchButtonPage))
+            base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(CurrentWheelHost)));
+    }
+
     /// <summary>"current / total" label for the touch pager (1-based).</summary>
     [JsonIgnore]
     public string TouchPageLabel =>

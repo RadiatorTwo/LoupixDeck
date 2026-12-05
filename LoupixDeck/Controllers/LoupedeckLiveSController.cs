@@ -1375,7 +1375,7 @@ public partial class LoupedeckLiveSController(
 
         if (IsWheelIndex(globalIndex))
         {
-            var wheel = config.CurrentTouchButtonPage?.Wheel;
+            var wheel = config.CurrentWheelHost?.Wheel;
             return wheel == null ? null : (null, wheel);
         }
 
@@ -1823,7 +1823,7 @@ public partial class LoupedeckLiveSController(
         // plugin reports from outside (another remote, the application itself) has to repaint it
         // too; otherwise the wheel stays stale until the next turn or page change.
         if (deviceService.Device is { HasWheel: true } &&
-            config.CurrentTouchButtonPage?.Wheel is { } wheel &&
+            config.CurrentWheelHost?.Wheel is { } wheel &&
             (BindsCommand(wheel.RotaryLeftCommand, commandName) ||
              BindsCommand(wheel.RotaryRightCommand, commandName) ||
              BindsCommand(wheel.Command, commandName)))

@@ -55,7 +55,7 @@ public partial class LoupedeckLiveSController
     // Mode menu state. Touched from the serial read thread (touches, turns) and the auto-close
     // timer, hence the lock. The menu belongs to the page it was opened on: a page change closes it.
     private readonly Lock _wheelMenuLock = new();
-    private Models.TouchButtonPage _wheelMenuPage;
+    private IWheelModeHost _wheelMenuPage;
     private int _wheelMenuHighlight;
     private CancellationTokenSource _wheelMenuCloseCts;
     private const int WheelMenuIdleCloseMs = 4000;
@@ -92,7 +92,7 @@ public partial class LoupedeckLiveSController
         if (deviceService.Device is not { HasWheel: true }) return Task.CompletedTask;
 
         // The menu is a static frame; an animation tick must not repaint it (or fight its idle close).
-        if (TryGetOpenWheelMenu(config.CurrentTouchButtonPage, out _)) return Task.CompletedTask;
+        if (TryGetOpenWheelMenu(config.CurrentWheelHost, out _)) return Task.CompletedTask;
 
         return RedrawWheel();
     }
@@ -147,7 +147,7 @@ public partial class LoupedeckLiveSController
     {
         // A canvas of a mode that is no longer showing can still be subscribed; only the
         // active mode's edits reach the glass. RedrawWheel guards the device state itself.
-        var wheel = config.CurrentTouchButtonPage?.Wheel;
+        var wheel = config.CurrentWheelHost?.Wheel;
         if (wheel == null || !wheel.VisibleCanvases().Any(v => ReferenceEquals(v.Canvas, sender))) return;
         _ = RedrawWheel();
     }
@@ -180,7 +180,7 @@ public partial class LoupedeckLiveSController
 
             var snapshot = Interlocked.Read(ref _wheelRequestedGen);
 
-            var page = config.CurrentTouchButtonPage;
+            var page = config.CurrentWheelHost;
             var wheel = page?.Wheel;
             if (wheel == null) return;
 
@@ -376,7 +376,7 @@ public partial class LoupedeckLiveSController
     private bool CanDeliverWheelInput()
     {
         if (_isDeviceOff || _screensaverActive || _fullDisplayActive) return false;
-        if (TryGetOpenWheelMenu(config.CurrentTouchButtonPage, out _)) return false;
+        if (TryGetOpenWheelMenu(config.CurrentWheelHost, out _)) return false;
         return !folderNav.IsActive || exclusiveMode.OwnsWheel(ExclusiveControlScope.RotaryPress);
     }
 
@@ -384,7 +384,7 @@ public partial class LoupedeckLiveSController
     /// order the wheel renderer is resolved in (<see cref="RenderBoundWheel"/>), or null.</summary>
     private CommandBinding WheelInputCommand()
     {
-        var wheel = config.CurrentTouchButtonPage?.Wheel;
+        var wheel = config.CurrentWheelHost?.Wheel;
         if (wheel == null) return null;
 
         foreach (var command in wheel.DialCommands())
@@ -399,7 +399,7 @@ public partial class LoupedeckLiveSController
     /// True (with the highlighted index) while the mode menu is open on <paramref name="page"/>.
     /// A menu left open on another page is stale and closed here.
     /// </summary>
-    private bool TryGetOpenWheelMenu(Models.TouchButtonPage page, out int highlight)
+    private bool TryGetOpenWheelMenu(IWheelModeHost page, out int highlight)
     {
         lock (_wheelMenuLock)
         {
@@ -425,7 +425,7 @@ public partial class LoupedeckLiveSController
         if (_isDeviceOff || folderNav.IsActive || exclusiveMode.OwnsWheel(ExclusiveControlScope.RotaryPress))
             return;
 
-        var page = config.CurrentTouchButtonPage;
+        var page = config.CurrentWheelHost;
         var count = page?.WheelModes.Count ?? 0;
         if (count < 2) return;
 
@@ -448,7 +448,7 @@ public partial class LoupedeckLiveSController
     /// active mode's command. Returns true when the turn was consumed.</summary>
     private bool TryScrollWheelMenu(int delta)
     {
-        if (!TryGetOpenWheelMenu(config.CurrentTouchButtonPage, out _)) return false;
+        if (!TryGetOpenWheelMenu(config.CurrentWheelHost, out _)) return false;
         StepWheelMenu(Math.Sign(delta));
         return true;
     }
@@ -456,7 +456,7 @@ public partial class LoupedeckLiveSController
     /// <summary>Tap while the mode menu is open: activate the highlighted mode and close the menu.</summary>
     private bool TrySelectWheelMenuHighlight()
     {
-        var page = config.CurrentTouchButtonPage;
+        var page = config.CurrentWheelHost;
         if (!TryGetOpenWheelMenu(page, out var highlight)) return false;
 
         CloseWheelMenu(redraw: false);
@@ -491,7 +491,7 @@ public partial class LoupedeckLiveSController
         if (redraw) _ = RedrawWheel();
     }
 
-    private void SelectWheelModeIndex(Models.TouchButtonPage page, int index)
+    private void SelectWheelModeIndex(IWheelModeHost page, int index)
     {
         if (page == null || page.WheelModes.Count == 0) return;
         page.WheelModeIndex = ((index % page.WheelModes.Count) + page.WheelModes.Count) % page.WheelModes.Count;
@@ -505,7 +505,7 @@ public partial class LoupedeckLiveSController
     /// <summary>Activates the next/previous wheel mode of the current page (wrapping).</summary>
     public void StepWheelMode(int step)
     {
-        var page = config.CurrentTouchButtonPage;
+        var page = config.CurrentWheelHost;
         if (page == null) return;
         CloseWheelMenu(redraw: false);
         SelectWheelModeIndex(page, page.WheelModeIndex + step);
@@ -514,7 +514,7 @@ public partial class LoupedeckLiveSController
     /// <summary>Adds an empty wheel mode after the active one and activates it.</summary>
     public void AddWheelMode()
     {
-        var page = config.CurrentTouchButtonPage;
+        var page = config.CurrentWheelHost;
         if (page == null) return;
         CloseWheelMenu(redraw: false);
 
@@ -527,7 +527,7 @@ public partial class LoupedeckLiveSController
     /// <summary>Deletes the active wheel mode; the last remaining mode is never deleted.</summary>
     public void DeleteWheelMode()
     {
-        var page = config.CurrentTouchButtonPage;
+        var page = config.CurrentWheelHost;
         if (page == null || page.WheelModes.Count < 2) return;
         CloseWheelMenu(redraw: false);
 
@@ -588,7 +588,7 @@ public partial class LoupedeckLiveSController
             return;
         }
 
-        var wheel = config.CurrentTouchButtonPage?.Wheel;
+        var wheel = config.CurrentWheelHost?.Wheel;
         if (wheel == null) return;
         if (_isDeviceOff && !wheel.EnableWhenOff) return;
 

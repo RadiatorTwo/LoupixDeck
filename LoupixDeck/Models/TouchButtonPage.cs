@@ -6,7 +6,7 @@ using SkiaSharp;
 
 namespace LoupixDeck.Models;
 
-public sealed partial class TouchButtonPage : ButtonPageBase
+public sealed partial class TouchButtonPage : ButtonPageBase, IWheelModeHost
 {
     public TouchButtonPage(int pageSize)
     {
