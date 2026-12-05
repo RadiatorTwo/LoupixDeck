@@ -1708,5 +1708,21 @@
   "MacroEditor_PasteKeys": "Teclas de pegado",
   "MacroEditor_PasteTextHint": "Coloca el texto en el portapapeles, pulsa las teclas de pegado y después restaura lo que había antes en el portapapeles. Funciona en aplicaciones que pierden caracteres al escribir texto. Déjalo vacío para Ctrl+V (Cmd+V en macOS); un terminal de Linux necesita Ctrl+Mayús+V.",
   "CommandParameter_RecordByPressingKeys": "Grabar pulsando las teclas",
-  "ParameterForm_Browse": "Examinar"
+  "ParameterForm_Browse": "Examinar",
+  "Ffmpeg_Install": "Instalar ffmpeg",
+  "Ffmpeg_StatusStarting": "Iniciando la instalación…",
+  "Ffmpeg_StatusInstallingWith": "Instalando ffmpeg con {0}. Puede tardar unos minutos…",
+  "Ffmpeg_StatusLookingForBuild": "Buscando una compilación de ffmpeg para descargar…",
+  "Ffmpeg_StatusDownloading": "Descargando ffmpeg… {0} %",
+  "Ffmpeg_StatusUnpacking": "Descomprimiendo ffmpeg…",
+  "Ffmpeg_StatusInstalled": "ffmpeg está instalado y listo.",
+  "Ffmpeg_StatusCancelled": "Se canceló la instalación.",
+  "Ffmpeg_StatusFailed": "No se pudo instalar ffmpeg. Instálalo tú mismo o indica la ruta a un ejecutable de ffmpeg en los ajustes del salvapantallas.",
+  "Ffmpeg_StatusOpenedInstructions": "No se encontró Homebrew, así que la página de descarga de ffmpeg está abierta en el navegador. Instala ffmpeg desde allí y pulsa Instalar ffmpeg de nuevo para buscarlo.",
+  "Ffmpeg_ChooseExecutable": "Elegir el ejecutable de ffmpeg",
+  "Ffmpeg_Path": "ffmpeg",
+  "Ffmpeg_PathAutomatic": "Automático",
+  "Ffmpeg_Browse": "Examinar…",
+  "Ffmpeg_InUse": "En uso: {0}",
+  "Ffmpeg_NotFound": "No se encontró ffmpeg."
 }

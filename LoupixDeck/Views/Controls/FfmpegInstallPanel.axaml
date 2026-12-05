@@ -1,0 +1,19 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:LoupixDeck.Localization"
+             xmlns:vm="using:LoupixDeck.ViewModels"
+             x:Class="LoupixDeck.Views.Controls.FfmpegInstallPanel"
+             x:DataType="vm:FfmpegSetupViewModel">
+    <!-- Install button and status line under an "ffmpeg missing" hint (issue #737). The status
+         stays after a successful install, when the button is already gone. -->
+    <StackPanel Spacing="6">
+        <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding IsMissing}">
+            <Button Content="{loc:Tr Ffmpeg_Install}" Command="{Binding InstallCommand}" />
+            <ProgressBar IsIndeterminate="True" Width="120" VerticalAlignment="Center"
+                         IsVisible="{Binding IsBusy}" />
+        </StackPanel>
+        <TextBlock Classes="hint" TextWrapping="Wrap"
+                   IsVisible="{Binding HasStatus}"
+                   Text="{Binding StatusText}" />
+    </StackPanel>
+</UserControl>

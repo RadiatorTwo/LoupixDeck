@@ -1708,5 +1708,21 @@
   "MacroEditor_PasteKeys": "Einfügetasten",
   "MacroEditor_PasteTextHint": "Legt den Text in die Zwischenablage, drückt die Einfügetasten und stellt danach den vorherigen Inhalt der Zwischenablage wieder her. Funktioniert auch in Apps, die beim Tippen Zeichen verlieren. Leer lassen für Strg+V (Cmd+V unter macOS); ein Linux-Terminal braucht Strg+Umschalt+V.",
   "CommandParameter_RecordByPressingKeys": "Durch Drücken der Tasten aufnehmen",
-  "ParameterForm_Browse": "Durchsuchen"
+  "ParameterForm_Browse": "Durchsuchen",
+  "Ffmpeg_Install": "ffmpeg installieren",
+  "Ffmpeg_StatusStarting": "Installation wird gestartet…",
+  "Ffmpeg_StatusInstallingWith": "ffmpeg wird mit {0} installiert. Das kann einige Minuten dauern…",
+  "Ffmpeg_StatusLookingForBuild": "ffmpeg-Build zum Herunterladen wird gesucht…",
+  "Ffmpeg_StatusDownloading": "ffmpeg wird heruntergeladen… {0} %",
+  "Ffmpeg_StatusUnpacking": "ffmpeg wird entpackt…",
+  "Ffmpeg_StatusInstalled": "ffmpeg ist installiert und bereit.",
+  "Ffmpeg_StatusCancelled": "Die Installation wurde abgebrochen.",
+  "Ffmpeg_StatusFailed": "ffmpeg konnte nicht installiert werden. Selbst installieren oder in den Bildschirmschoner-Einstellungen den Pfad zu einer ffmpeg-Datei angeben.",
+  "Ffmpeg_StatusOpenedInstructions": "Homebrew wurde nicht gefunden, deshalb ist die ffmpeg-Downloadseite im Browser geöffnet. ffmpeg dort installieren und dann erneut auf ffmpeg installieren klicken, damit es gesucht wird.",
+  "Ffmpeg_ChooseExecutable": "ffmpeg-Programmdatei auswählen",
+  "Ffmpeg_Path": "ffmpeg",
+  "Ffmpeg_PathAutomatic": "Automatisch",
+  "Ffmpeg_Browse": "Durchsuchen…",
+  "Ffmpeg_InUse": "Verwendet: {0}",
+  "Ffmpeg_NotFound": "Kein ffmpeg gefunden."
 }

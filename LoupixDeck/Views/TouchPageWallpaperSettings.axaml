@@ -4,6 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="using:LoupixDeck.ViewModels"
+        xmlns:ctl="using:LoupixDeck.Views.Controls"
         x:Class="LoupixDeck.Views.TouchPageWallpaperSettings"
         x:DataType="vm:TouchPageWallpaperSettingsViewModel"
         mc:Ignorable="d"
@@ -243,6 +244,9 @@
                     <TextBlock Classes="hint" TextWrapping="Wrap"
                                IsVisible="{Binding ShowFfmpegHint}"
                                Text="{loc:Tr Wallpaper_FfmpegWasNotFoundOn}" />
+                    <Panel IsVisible="{Binding SupportsVideo}">
+                        <ctl:FfmpegInstallPanel DataContext="{Binding Ffmpeg}" />
+                    </Panel>
 
                     <!-- Opacity is the one slot setting a clip honours: the overlay dims the video
                          frame with it. -->

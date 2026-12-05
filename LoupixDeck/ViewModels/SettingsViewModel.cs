@@ -329,13 +329,13 @@ public partial class SettingsViewModel : DialogViewModelBase<DialogResult>
         if (IsInterceptionSupported)
             _ = Task.Run(RefreshInterceptionStatus);
 
-        // Probe ffmpeg availability off the UI thread (the first probe can block briefly);
-        // drives the screensaver "ffmpeg missing" hint.
-        _ = Task.Run(() =>
+        // Ffmpeg probes off the UI thread and reports back; drives the screensaver "ffmpeg missing"
+        // hint, and hides it again once the Install button has done its job.
+        Ffmpeg.PropertyChanged += (_, e) =>
         {
-            var available = FfmpegDetector.IsAvailable();
-            Dispatcher.UIThread.Post(() => FfmpegAvailable = available);
-        });
+            if (e.PropertyName == nameof(FfmpegSetupViewModel.IsAvailable))
+                FfmpegAvailable = Ffmpeg.IsAvailable;
+        };
 
         Version = $"v{System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "?"}";
 
@@ -1270,7 +1270,10 @@ public partial class SettingsViewModel : DialogViewModelBase<DialogResult>
 
     // ───────── Screensaver ─────────
 
-    /// <summary>Whether ffmpeg was found on PATH. Defaults to true (assume present) and is
+    /// <summary>ffmpeg probe, Install button and the hand-set ffmpeg path (issue #737).</summary>
+    public FfmpegSetupViewModel Ffmpeg { get; } = new();
+
+    /// <summary>Whether ffmpeg was found. Defaults to true (assume present) and is
     /// corrected by the async probe, so the "missing" hint only shows once we're sure.</summary>
     private bool _ffmpegAvailable = true;
     public bool FfmpegAvailable
