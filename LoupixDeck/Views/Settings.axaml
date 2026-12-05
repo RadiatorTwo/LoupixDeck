@@ -1435,7 +1435,9 @@
                                             Margin="0,8,0,0" IsVisible="{Binding IsVideoScreensaver}">
                                     <Button Content="{loc:Tr Settings_SelectVideo}" Command="{Binding SelectScreensaverVideoCommand}" />
                                     <Button Content="{loc:Tr Settings_Clear}" Command="{Binding ClearScreensaverVideoCommand}" />
-                                    <TextBlock Classes="value" VerticalAlignment="Center"
+                                    <TextBlock Classes="value" VerticalAlignment="Center" MaxWidth="360"
+                                               TextTrimming="CharacterEllipsis"
+                                               ToolTip.Tip="{Binding ScreensaverVideoDisplayName}"
                                                Text="{Binding ScreensaverVideoDisplayName}" />
                                 </StackPanel>
 
