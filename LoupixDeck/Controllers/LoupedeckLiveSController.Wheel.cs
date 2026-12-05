@@ -144,6 +144,32 @@ public partial class LoupedeckLiveSController
     /// <summary>The wheel canvases currently subscribed to <see cref="WheelCanvasItemChanged"/>.</summary>
     private readonly HashSet<Models.TouchButton> _wiredWheelCanvases = new(ReferenceEqualityComparer.Instance);
 
+    // The background slot of the wheel mode on the glass, subscribed so editing it repaints the wheel.
+    private Models.WallpaperSlot _wiredWheelBackground;
+
+    /// <summary>
+    /// Subscribes the background of the wheel mode on the glass (issue #743), letting go of the one
+    /// before, so a background edit in the settings repaints the wheel. Idempotent; called on every
+    /// paint like <see cref="RegisterWheelCanvas"/>.
+    /// </summary>
+    private void RegisterWheelBackground(Models.RotaryButton wheel)
+    {
+        var slot = wheel?.WheelBackground;
+        lock (_wiredWheelCanvases)
+        {
+            if (ReferenceEquals(_wiredWheelBackground, slot)) return;
+            _wiredWheelBackground?.Changed -= WheelBackgroundChanged;
+            _wiredWheelBackground = slot;
+            _wiredWheelBackground?.Changed += WheelBackgroundChanged;
+        }
+    }
+
+    private void WheelBackgroundChanged(object sender, EventArgs e)
+    {
+        if (!ReferenceEquals(config.CurrentWheelHost?.Wheel?.WheelBackground, sender)) return;
+        _ = RedrawWheel();
+    }
+
     private void WheelCanvasItemChanged(object sender, EventArgs e)
     {
         // A canvas of a mode that is no longer showing can still be subscribed; only the
@@ -184,6 +210,7 @@ public partial class LoupedeckLiveSController
             var page = config.CurrentWheelHost;
             var wheel = page?.Wheel;
             if (wheel == null) return;
+            RegisterWheelBackground(wheel);
 
             SkiaSharp.SKBitmap frame;
             if (TryGetOpenWheelMenu(page, out var highlight))
