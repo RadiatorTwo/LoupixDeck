@@ -74,4 +74,17 @@
     <PackageReference Include="System.Numerics.Tensors" />
     <PackageReference Include="Tmds.DBus" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\LoupixDeck.LinuxPower\LoupixDeck.LinuxPower.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+    </ProjectReference>
+  </ItemGroup>
+  <Target Name="CopyLinuxPowerPlugin" AfterTargets="Build">
+    <PropertyGroup>
+      <_PowerOut>$(OutputPath)plugins/linux-power/</_PowerOut>
+    </PropertyGroup>
+    <MakeDir Directories="$(_PowerOut)" />
+    <Copy SourceFiles="..\LoupixDeck.LinuxPower\bin\$(Configuration)\net10.0\LoupixDeck.LinuxPower.dll" DestinationFolder="$(_PowerOut)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="..\LoupixDeck.LinuxPower\plugin.json;..\LoupixDeck.LinuxPower\strings.en.json;..\LoupixDeck.LinuxPower\strings.de.json;..\LoupixDeck.LinuxPower\strings.es.json" DestinationFolder="$(_PowerOut)" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

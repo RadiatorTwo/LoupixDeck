@@ -19,6 +19,8 @@
   <Project Path="LoupixDeck.OnScreenKeyboard.Tests/LoupixDeck.OnScreenKeyboard.Tests.csproj" />
   <Project Path="LoupixDeck.DialFeel.Tests/LoupixDeck.DialFeel.Tests.csproj" />
   <Project Path="LoupixDeck.DesktopShortcuts.Tests/LoupixDeck.DesktopShortcuts.Tests.csproj" />
+  <Project Path="LoupixDeck.LinuxPower/LoupixDeck.LinuxPower.csproj" />
+  <Project Path="LoupixDeck.LinuxPower.Tests/LoupixDeck.LinuxPower.Tests.csproj" />
   <Project Path="LoupixDeck.KWinActivate.Tests/LoupixDeck.KWinActivate.Tests.csproj" />
   <Project Path="LoupixDeck.PluginSettings.Tests/LoupixDeck.PluginSettings.Tests.csproj" />
   <Project Path="LoupixDeck/LoupixDeck.csproj" />

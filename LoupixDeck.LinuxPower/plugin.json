@@ -1,0 +1,10 @@
+{
+  "id": "linux-power",
+  "name": "Linux Power",
+  "version": "1.0.0",
+  "sdkVersion": "1.38.0",
+  "entryAssembly": "LoupixDeck.LinuxPower.dll",
+  "platform": "Linux",
+  "author": "LoupixDeck",
+  "description": "Suspend, power profiles, keep-awake, battery, and display brightness."
+}
