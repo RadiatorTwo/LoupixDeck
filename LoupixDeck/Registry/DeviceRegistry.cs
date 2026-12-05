@@ -17,13 +17,18 @@ public static class DeviceRegistry
     /// <see cref="LoupixDeck.LoupedeckDevice.Constants.DefaultBaudrate"/>; a model that needs
     /// a different rate states it on its own entry.
     /// </param>
+    /// <param name="HasWheel">
+    /// True for a model with a centre wheel and the extra round buttons around it (Loupedeck CT).
+    /// Two models with the same <paramref name="Geometry"/> share the upper part only when this differs.
+    /// </param>
     public record DeviceInfo(
         string Name,
         string VendorId,
         string ProductId,
         Type DeviceType,
         DeviceGeometry Geometry,
-        int Baudrate = LoupixDeck.LoupedeckDevice.Constants.DefaultBaudrate)
+        int Baudrate = LoupixDeck.LoupedeckDevice.Constants.DefaultBaudrate,
+        bool HasWheel = false)
     {
         /// <summary>
         /// Filesystem-safe slug derived from the device name. Used to scope the
@@ -38,8 +43,8 @@ public static class DeviceRegistry
         new("Loupedeck Live S", "2ec2", "0006", typeof(LoupedeckLiveSDevice), LoupedeckLiveSDevice.KnownGeometry),
         new("Razer Stream Controller", "1532", "0d06", typeof(RazerStreamControllerDevice), RazerStreamControllerDevice.KnownGeometry),
         new("Razer Stream Controller X", "1532", "0d09", typeof(RazerStreamControllerXDevice), RazerStreamControllerXDevice.KnownGeometry),
-        new("Loupedeck CT", "2ec2", "0003", typeof(LoupedeckCtDevice), LoupedeckCtDevice.KnownGeometry),
-        new("Loupedeck CT", "2ec2", "0007", typeof(LoupedeckCtDevice), LoupedeckCtDevice.KnownGeometry)
+        new("Loupedeck CT", "2ec2", "0003", typeof(LoupedeckCtDevice), LoupedeckCtDevice.KnownGeometry, HasWheel: true),
+        new("Loupedeck CT", "2ec2", "0007", typeof(LoupedeckCtDevice), LoupedeckCtDevice.KnownGeometry, HasWheel: true)
     ];
 
     public static DeviceInfo GetDeviceByVidPid(string vid, string pid)

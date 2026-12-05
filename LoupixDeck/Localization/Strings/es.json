@@ -1677,6 +1677,8 @@
   "ProfileStore_License": "Licencia: {0}",
   "ProfileStore_OtherDevice": "Hecho para otro dispositivo. Las teclas y los diales pueden no coincidir.",
   "ProfileStore_OtherPlatform": "Hecho para otro sistema. Los atajos y los programas que inicia pueden no funcionar aquí.",
+  "ProfileStore_PartialFitUnused": "Hecho para {0}: la rueda y los botones adicionales no se usan.",
+  "ProfileStore_PartialFitUnassigned": "Hecho para {0}: la rueda y los botones adicionales quedan sin asignar.",
   "MainWindow_BrowseCommunityProfiles": "Perfiles de la comunidad…",
   "Settings_BrowseCommunityProfiles": "Perfiles de la comunidad…",
   "Settings_BrowseCommunityProfilesHint": "Explorar e importar perfiles, espacios de trabajo y páginas compartidos por otros usuarios",

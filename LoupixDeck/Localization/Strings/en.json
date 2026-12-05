@@ -1677,6 +1677,8 @@
   "ProfileStore_License": "License: {0}",
   "ProfileStore_OtherDevice": "Made for another device. Keys and dials may not line up.",
   "ProfileStore_OtherPlatform": "Made for another system. Shortcuts and launched programs may not work here.",
+  "ProfileStore_PartialFitUnused": "Made for {0}: the wheel and the extra buttons are not used.",
+  "ProfileStore_PartialFitUnassigned": "Made for {0}: the wheel and the extra buttons stay unassigned.",
   "MainWindow_BrowseCommunityProfiles": "Community profiles…",
   "Settings_BrowseCommunityProfiles": "Community Profiles…",
   "Settings_BrowseCommunityProfilesHint": "Browse and import profiles, workspaces and pages shared by other users",

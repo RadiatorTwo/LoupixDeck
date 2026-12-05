@@ -100,7 +100,7 @@ public sealed partial class ProfileStoreViewModel : DialogViewModelBase<DialogRe
     public bool HasNoMatches => !IsLoading && _allItems.Count > 0 && Items.Count == 0;
 
     /// <summary>True when filters hide entries; the hint then points at "Show all devices".</summary>
-    public bool HasHiddenDeviceEntries => !ShowAllDevices && _allItems.Any(r => !r.MatchesDevice && r.MatchesSearch(SearchText));
+    public bool HasHiddenDeviceEntries => !ShowAllDevices && _allItems.Any(r => r.Fit == DeviceFit.None && r.MatchesSearch(SearchText));
 
     public IAsyncRelayCommand RefreshCommand => field ??= Relay.Create(() => LoadAsync(force: true),
         () => !IsLoading && !IsImporting);
@@ -151,17 +151,18 @@ public sealed partial class ProfileStoreViewModel : DialogViewModelBase<DialogRe
             _previewLoads = new CancellationTokenSource();
 
             // Models with the same keys, dials and strips share packages: the Loupedeck Live and the
-            // Razer Stream Controller are the same hardware under two names.
-            HashSet<string> compatibleSlugs = DeviceRegistry.SupportedDevices
+            // Razer Stream Controller are the same hardware under two names. The Loupedeck CT has the
+            // same upper part plus a wheel and extra buttons, so its packages fit only partially.
+            Dictionary<string, DeviceRegistry.DeviceInfo> sameUpperPart = DeviceRegistry.SupportedDevices
                 .Where(d => d.Geometry == _device.Info.Geometry)
-                .Select(d => d.Slug)
-                .Append(_device.Slug)
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                .Append(_device.Info)
+                .DistinctBy(d => d.Slug, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(d => d.Slug, StringComparer.OrdinalIgnoreCase);
 
             _allItems.Clear();
             _allItems.AddRange(result.Entries
-                .Select(e => new ProfileStoreRowViewModel(e, compatibleSlugs))
-                .OrderByDescending(r => r.MatchesDevice)
+                .Select(e => new ProfileStoreRowViewModel(e, Fit(e), _device.Info.HasWheel))
+                .OrderBy(r => r.Fit)
                 .ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase));
 
             foreach (ProfileStoreRowViewModel row in _allItems)
@@ -169,6 +170,16 @@ public sealed partial class ProfileStoreViewModel : DialogViewModelBase<DialogRe
 
             if (_allItems.Count == 0 && result.Error is null)
                 StatusText = Loc.Tr("ProfileStore_Empty");
+
+            DeviceFit Fit(ProfileCatalogEntry entry)
+            {
+                if (entry.Device?.Slug is not { } slug
+                    || !sameUpperPart.TryGetValue(slug, out DeviceRegistry.DeviceInfo madeFor)
+                    || !entry.SupportsCurrentPlatform())
+                    return DeviceFit.None;
+
+                return madeFor.HasWheel == _device.Info.HasWheel ? DeviceFit.Exact : DeviceFit.Partial;
+            }
         }
         finally
         {
@@ -182,7 +193,7 @@ public sealed partial class ProfileStoreViewModel : DialogViewModelBase<DialogRe
         Items.Clear();
         foreach (ProfileStoreRowViewModel row in _allItems)
         {
-            if ((ShowAllDevices || row.MatchesDevice) && row.MatchesSearch(SearchText))
+            if ((ShowAllDevices || row.Fit != DeviceFit.None) && row.MatchesSearch(SearchText))
                 Items.Add(row);
         }
 
@@ -239,21 +250,36 @@ public sealed partial class ProfileStoreViewModel : DialogViewModelBase<DialogRe
     }
 }
 
+/// <summary>How well a store entry fits the connected device. Ordered best first.</summary>
+public enum DeviceFit
+{
+    /// <summary>Made on this model, or on one with the same keys, dials and strips.</summary>
+    Exact,
+
+    /// <summary>Same upper part, but one of the two models has the wheel and the extra buttons.</summary>
+    Partial,
+
+    /// <summary>Another layout or another system.</summary>
+    None
+}
+
 /// <summary>One entry of the community profile list.</summary>
 public sealed partial class ProfileStoreRowViewModel : ObservableObject
 {
-    /// <param name="compatibleSlugs">Slugs of the models whose packages fit this device.</param>
-    public ProfileStoreRowViewModel(ProfileCatalogEntry entry, IReadOnlySet<string> compatibleSlugs)
+    /// <param name="deviceHasWheel">True when the connected device has the wheel; says which way a partial fit goes.</param>
+    public ProfileStoreRowViewModel(ProfileCatalogEntry entry, DeviceFit fit, bool deviceHasWheel)
     {
         Entry = entry;
-        MatchesDevice = entry.Device?.Slug is { } slug && compatibleSlugs.Contains(slug)
-                        && entry.SupportsCurrentPlatform();
+        Fit = fit;
+        _deviceHasWheel = deviceHasWheel;
         ImageUrls = new[] { entry.Preview }
             .Concat(entry.Screenshots ?? [])
             .Where(IsHttpsUrl)
             .Distinct()
             .ToList();
     }
+
+    private readonly bool _deviceHasWheel;
 
     /// <summary>The preview first, then the screenshots; only HTTPS URLs.</summary>
     private IReadOnlyList<string> ImageUrls { get; }
@@ -288,7 +314,7 @@ public sealed partial class ProfileStoreRowViewModel : ObservableObject
     {
         get
         {
-            string device = Entry.Device?.Name ?? Entry.Device?.Slug ?? Loc.Tr("ProfileStore_UnknownDevice");
+            string device = DeviceName;
             string platforms = Entry.Platforms is { Count: > 0 }
                 ? string.Join(", ", Entry.Platforms)
                 : Loc.Tr("ProfileStore_AllPlatforms");
@@ -309,17 +335,24 @@ public sealed partial class ProfileStoreRowViewModel : ObservableObject
     public string LicenseText => Loc.Tr("ProfileStore_License",
         string.IsNullOrWhiteSpace(Entry.License) ? "CC-BY-4.0" : Entry.License);
 
-    /// <summary>True when the entry was made on this model (or one with the same layout) and for this system.</summary>
-    public bool MatchesDevice { get; }
+    private string DeviceName => Entry.Device?.Name ?? Entry.Device?.Slug ?? Loc.Tr("ProfileStore_UnknownDevice");
 
-    /// <summary>Why the entry may not fit; only shown with "Show all devices".</summary>
-    public string MismatchText => MatchesDevice
-        ? string.Empty
-        : Entry.SupportsCurrentPlatform()
+    /// <summary>How well the entry fits this device and this system.</summary>
+    public DeviceFit Fit { get; }
+
+    /// <summary>Why the entry may not fit fully. A partial fit is listed by default, the rest only with "Show all devices".</summary>
+    public string MismatchText => Fit switch
+    {
+        DeviceFit.Exact => string.Empty,
+        DeviceFit.Partial => _deviceHasWheel
+            ? Loc.Tr("ProfileStore_PartialFitUnassigned", DeviceName)
+            : Loc.Tr("ProfileStore_PartialFitUnused", DeviceName),
+        _ => Entry.SupportsCurrentPlatform()
             ? Loc.Tr("ProfileStore_OtherDevice")
-            : Loc.Tr("ProfileStore_OtherPlatform");
+            : Loc.Tr("ProfileStore_OtherPlatform")
+    };
 
-    public bool HasMismatch => !MatchesDevice;
+    public bool HasMismatch => Fit != DeviceFit.Exact;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsIdle))]
