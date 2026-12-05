@@ -1396,6 +1396,34 @@
                 <StackPanel IsVisible="{Binding CurrentView, Converter={StaticResource EnumToBooleanConverter}, ConverterParameter=Screensaver}">
                     <TextBlock Classes="page-title" Text="{loc:Tr Settings_Screensaver}" />
 
+                    <!-- ffmpeg (issue #737). Only a video clip needs it, so the card shows with the video
+                         source. Not tied to the screensaver switches: it stays usable while they are off. -->
+                    <Border Classes="card" IsVisible="{Binding IsVideoScreensaver}">
+                        <StackPanel>
+                            <TextBlock Classes="card-title" Text="{loc:Tr Ffmpeg_Title}" />
+                            <TextBlock Classes="hint" TextWrapping="Wrap" Text="{loc:Tr Ffmpeg_CardHint}" />
+
+                            <TextBlock Classes="hint" Margin="0,10,0,0" TextWrapping="Wrap" Foreground="#E6A23C"
+                                       IsVisible="{Binding Ffmpeg.IsMissing}"
+                                       Text="{loc:Tr Ffmpeg_NotFound}" />
+                            <TextBlock Classes="value" Margin="0,10,0,0" TextWrapping="Wrap"
+                                       IsVisible="{Binding Ffmpeg.IsAvailable}"
+                                       Text="{Binding Ffmpeg.ResolvedPathText}" />
+                            <ctl:FfmpegInstallPanel Margin="0,8,0,0" DataContext="{Binding Ffmpeg}" />
+
+                            <Grid ColumnDefinitions="120,*,Auto,Auto" Margin="0,12,0,0">
+                                <TextBlock Grid.Column="0" Classes="label" Text="{loc:Tr Ffmpeg_CustomPath}"
+                                           VerticalAlignment="Center" />
+                                <TextBox Grid.Column="1" Watermark="{loc:Tr Ffmpeg_PathAutomatic}"
+                                         Text="{Binding Ffmpeg.CustomPath, UpdateSourceTrigger=LostFocus}" />
+                                <Button Grid.Column="2" Margin="8,0,0,0" Content="{loc:Tr Ffmpeg_Browse}"
+                                        Command="{Binding Ffmpeg.BrowseCommand}" />
+                                <Button Grid.Column="3" Margin="8,0,0,0" Content="{loc:Tr Settings_Clear}"
+                                        Command="{Binding Ffmpeg.ClearCustomPathCommand}" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
                     <Border Classes="card">
                         <StackPanel>
                             <TextBlock Classes="card-title" Text="{loc:Tr Settings_Screensaver}" />
@@ -1489,33 +1517,6 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- ffmpeg (issue #737). Only a video clip needs it, so the card shows with the video
-                         source. Not tied to the screensaver switches: it stays usable while they are off. -->
-                    <Border Classes="card" IsVisible="{Binding IsVideoScreensaver}">
-                        <StackPanel>
-                            <TextBlock Classes="card-title" Text="{loc:Tr Ffmpeg_Title}" />
-                            <TextBlock Classes="hint" TextWrapping="Wrap" Text="{loc:Tr Ffmpeg_CardHint}" />
-
-                            <TextBlock Classes="hint" Margin="0,10,0,0" TextWrapping="Wrap" Foreground="#E6A23C"
-                                       IsVisible="{Binding Ffmpeg.IsMissing}"
-                                       Text="{loc:Tr Ffmpeg_NotFound}" />
-                            <TextBlock Classes="value" Margin="0,10,0,0" TextWrapping="Wrap"
-                                       IsVisible="{Binding Ffmpeg.IsAvailable}"
-                                       Text="{Binding Ffmpeg.ResolvedPathText}" />
-                            <ctl:FfmpegInstallPanel Margin="0,8,0,0" DataContext="{Binding Ffmpeg}" />
-
-                            <Grid ColumnDefinitions="120,*,Auto,Auto" Margin="0,12,0,0">
-                                <TextBlock Grid.Column="0" Classes="label" Text="{loc:Tr Ffmpeg_CustomPath}"
-                                           VerticalAlignment="Center" />
-                                <TextBox Grid.Column="1" Watermark="{loc:Tr Ffmpeg_PathAutomatic}"
-                                         Text="{Binding Ffmpeg.CustomPath, UpdateSourceTrigger=LostFocus}" />
-                                <Button Grid.Column="2" Margin="8,0,0,0" Content="{loc:Tr Ffmpeg_Browse}"
-                                        Command="{Binding Ffmpeg.BrowseCommand}" />
-                                <Button Grid.Column="3" Margin="8,0,0,0" Content="{loc:Tr Settings_Clear}"
-                                        Command="{Binding Ffmpeg.ClearCustomPathCommand}" />
-                            </Grid>
-                        </StackPanel>
-                    </Border>
                 </StackPanel>
 
                 <!-- ====== Interception ====== -->

@@ -1721,7 +1721,7 @@
   "Ffmpeg_ChooseExecutable": "Choose the ffmpeg executable",
   "Ffmpeg_PathAutomatic": "Automatic",
   "Ffmpeg_Browse": "Browse…",
-  "Ffmpeg_InUse": "In use: {0}",
+  "Ffmpeg_InUse": "ffmpeg found: {0}",
   "Ffmpeg_NotFound": "ffmpeg was not found, so a video clip cannot play. Install it here, or set the path to an ffmpeg you already have.",
   "Ffmpeg_Title": "ffmpeg",
   "Ffmpeg_CardHint": "A video clip is played through ffmpeg. LoupixDeck does not include it: it uses the path set here, then one it downloaded itself, then the one on PATH.",
