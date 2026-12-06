@@ -504,7 +504,7 @@
         "tag": "v1.0.1",
         "publishedAt": "2026-12-06T20:34:16Z",
         "sdkVersion": "1.39",
-        "releaseNotesUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.LPlugBridge/releases/tag/v1.0.0",
+        "releaseNotesUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.LPlugBridge/releases/tag/v1.0.1",
         "packages": [
           {
             "platform": "windows",
