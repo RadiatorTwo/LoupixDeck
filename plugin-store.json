@@ -490,6 +490,32 @@
       }
     },
     {
+      "id": "linuxpower",
+      "name": "Linux Power",
+      "description": "Suspend, reboot, power off, power profiles, keep-awake, battery and display brightness.",
+      "author": "RadiatorTwo",
+      "repository": "RadiatorTwo/LoupixDeck.Plugin.LinuxPower",
+      "icon": "https://raw.githubusercontent.com/RadiatorTwo/LoupixDeck.Plugin.LinuxPower/master/icon.png",
+      "platforms": [ "Linux" ],
+      "minSdkVersion": "1.39.0",
+      "commandPrefixes": [ "LinuxPower." ],
+      "release": {
+        "version": "1.0.0",
+        "tag": "v1.0.0",
+        "publishedAt": "2026-12-06T21:17:49Z",
+        "sdkVersion": "1.39",
+        "releaseNotesUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.LinuxPower/releases/tag/v1.0.0",
+        "packages": [
+          {
+            "platform": "linux",
+            "fileName": "linuxpower-1.0.0-linux.zip",
+            "downloadUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.LinuxPower/releases/download/v1.0.0/linuxpower-1.0.0-linux.zip",
+            "sha256": "3f10c6828f59e72251f6ab8b4803c4a791b52490464c6373856966f8a02cf3eb"
+          }
+        ]
+      }
+    },
+    {
       "id": "lplugbridge",
       "name": "LPlugBridge",
       "description": "Highly experimental: runs plugins made for the Loupedeck software (.lplug4) on LoupixDeck. Many plugins will not work, or only in part.",
