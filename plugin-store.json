@@ -500,53 +500,53 @@
       "minSdkVersion": "1.39.0",
       "commandPrefixes": [ "LPlugBridge." ],
       "release": {
-        "version": "1.0.0",
-        "tag": "v1.0.0",
-        "publishedAt": "2026-12-05T00:32:28Z",
+        "version": "1.0.1",
+        "tag": "v1.0.1",
+        "publishedAt": "2026-12-06T20:34:16Z",
         "sdkVersion": "1.39",
         "releaseNotesUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.LPlugBridge/releases/tag/v1.0.0",
         "packages": [
           {
             "platform": "windows",
             "architectures": [ "x64" ],
-            "fileName": "lplugbridge-1.0.0-windows.zip",
-            "downloadUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.LPlugBridge/releases/download/v1.0.0/lplugbridge-1.0.0-windows.zip",
-            "sha256": "cefb2989daaaf021e14a454472bcd082cd1b6bded7ac8919bb5daec7d6c248c7"
+            "fileName": "lplugbridge-1.0.1-windows.zip",
+            "downloadUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.LPlugBridge/releases/download/v1.0.1/lplugbridge-1.0.1-windows.zip",
+            "sha256": "21757149485e20256faa1d3a600d1956bc75bb2a31e5f62b0712e72dba348d3c"
           },
           {
             "platform": "windows-arm64",
             "architectures": [ "arm64" ],
-            "fileName": "lplugbridge-1.0.0-windows-arm64.zip",
-            "downloadUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.LPlugBridge/releases/download/v1.0.0/lplugbridge-1.0.0-windows-arm64.zip",
-            "sha256": "3593ecf9938213bb3b962f28b6074f2e87d500a4ef30369b0d311ae8e6f42f45"
+            "fileName": "lplugbridge-1.0.1-windows-arm64.zip",
+            "downloadUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.LPlugBridge/releases/download/v1.0.1/lplugbridge-1.0.1-windows-arm64.zip",
+            "sha256": "fdf12b1c3a69135375161c749bec9b9aec22f28b577ce14860573428df4297b7"
           },
           {
             "platform": "linux",
             "architectures": [ "x64" ],
-            "fileName": "lplugbridge-1.0.0-linux.zip",
-            "downloadUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.LPlugBridge/releases/download/v1.0.0/lplugbridge-1.0.0-linux.zip",
-            "sha256": "52b7e6e04562cf8c17154593d348ce06a2e862173210a23e4992f3fc80cfa44b"
+            "fileName": "lplugbridge-1.0.1-linux.zip",
+            "downloadUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.LPlugBridge/releases/download/v1.0.1/lplugbridge-1.0.1-linux.zip",
+            "sha256": "6e1e1792f2d788b9e57b0ac57d49e9209089c9a20a31eb3b580cd049ea145544"
           },
           {
             "platform": "linux-arm64",
             "architectures": [ "arm64" ],
-            "fileName": "lplugbridge-1.0.0-linux-arm64.zip",
-            "downloadUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.LPlugBridge/releases/download/v1.0.0/lplugbridge-1.0.0-linux-arm64.zip",
-            "sha256": "6a9767079d04844dd0e0a8037dae294cffc2b93c94c9d609ec4040c1b2d663e9"
+            "fileName": "lplugbridge-1.0.1-linux-arm64.zip",
+            "downloadUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.LPlugBridge/releases/download/v1.0.1/lplugbridge-1.0.1-linux-arm64.zip",
+            "sha256": "9288fe113f5fe69d08643d7f92af89bb6c8ad4ffa6d0e7f7a232070c0ead6063"
           },
           {
             "platform": "macos",
             "architectures": [ "x64" ],
-            "fileName": "lplugbridge-1.0.0-macos.zip",
-            "downloadUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.LPlugBridge/releases/download/v1.0.0/lplugbridge-1.0.0-macos.zip",
-            "sha256": "c8b7c2bd0037844ab21bc0c1d8de9a520d2e087e5da77fc3461bb09fc4bf5fb0"
+            "fileName": "lplugbridge-1.0.1-macos.zip",
+            "downloadUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.LPlugBridge/releases/download/v1.0.1/lplugbridge-1.0.1-macos.zip",
+            "sha256": "52dde62ea12dfdc312cdf3d5da29d829862615f6e14234a609852cb18046745f"
           },
           {
             "platform": "macos-arm64",
             "architectures": [ "arm64" ],
-            "fileName": "lplugbridge-1.0.0-macos-arm64.zip",
-            "downloadUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.LPlugBridge/releases/download/v1.0.0/lplugbridge-1.0.0-macos-arm64.zip",
-            "sha256": "c891dfef6fb8a3e6ac0b43135364c3fd6eb949c37c0e8848b50990adc9222909"
+            "fileName": "lplugbridge-1.0.1-macos-arm64.zip",
+            "downloadUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.LPlugBridge/releases/download/v1.0.1/lplugbridge-1.0.1-macos-arm64.zip",
+            "sha256": "5bbae53d1884365b281bab8cf9527b91039720d82a3583a19cfc81dd9471b661"
           }
         ]
       }
