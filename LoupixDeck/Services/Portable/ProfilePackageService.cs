@@ -427,19 +427,27 @@ public sealed class ProfilePackageService(
     private (bool Mismatch, string Message, int Surplus, bool SideStripData) ClassifyDevice(
         ProfilePackageManifest manifest, JObject payloadJson)
     {
-        bool sameDevice = string.Equals(manifest.SourceDeviceSlug, deviceInfo?.Slug, StringComparison.OrdinalIgnoreCase);
+        // Same rule as the profile store: a model with the same upper part fits, and CT content
+        // fits a model without the wheel fully. Only content without the wheel on a CT is partial.
+        DeviceFit fit = DeviceRegistry.FitOf(manifest.SourceDeviceSlug, deviceInfo);
         int surplus = Math.Max(0, manifest.SourceTouchButtonCount - deviceService.TouchButtonCount);
         bool sideStripData = manifest.SourceHasSideStrips && !pageManager.HasIndependentRotarySides &&
                              HasSideSpecificRotaryPages(payloadJson);
 
-        if (sameDevice && surplus == 0 && !sideStripData)
+        if (fit == DeviceFit.Exact && surplus == 0 && !sideStripData)
             return (false, null, 0, false);
 
         List<string> parts = [];
 
-        if (!sameDevice)
+        string sourceName = manifest.SourceDeviceName ?? manifest.SourceDeviceSlug ?? "an unknown device";
+        if (fit == DeviceFit.Partial)
         {
-            parts.Add($"Exported from {manifest.SourceDeviceName ?? manifest.SourceDeviceSlug ?? "an unknown device"}; " +
+            parts.Add($"Exported from {sourceName}; the wheel and the extra buttons of this " +
+                      $"{deviceInfo?.Name ?? "device"} stay unassigned.");
+        }
+        else if (fit == DeviceFit.None)
+        {
+            parts.Add($"Exported from {sourceName}; " +
                       $"this device is a {deviceInfo?.Name ?? "different model"}.");
         }
 

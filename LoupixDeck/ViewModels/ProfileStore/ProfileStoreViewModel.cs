@@ -150,18 +150,9 @@ public sealed partial class ProfileStoreViewModel : DialogViewModelBase<DialogRe
             _previewLoads?.Cancel();
             _previewLoads = new CancellationTokenSource();
 
-            // Models with the same keys, dials and strips share packages: the Loupedeck Live and the
-            // Razer Stream Controller are the same hardware under two names. The Loupedeck CT has the
-            // same upper part plus a wheel and extra buttons, so its packages fit only partially.
-            Dictionary<string, DeviceRegistry.DeviceInfo> sameUpperPart = DeviceRegistry.SupportedDevices
-                .Where(d => d.Geometry == _device.Info.Geometry)
-                .Append(_device.Info)
-                .DistinctBy(d => d.Slug, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(d => d.Slug, StringComparer.OrdinalIgnoreCase);
-
             _allItems.Clear();
             _allItems.AddRange(result.Entries
-                .Select(e => new ProfileStoreRowViewModel(e, Fit(e), _device.Info.HasWheel))
+                .Select(e => new ProfileStoreRowViewModel(e, Fit(e)))
                 .OrderBy(r => r.Fit)
                 .ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase));
 
@@ -171,15 +162,9 @@ public sealed partial class ProfileStoreViewModel : DialogViewModelBase<DialogRe
             if (_allItems.Count == 0 && result.Error is null)
                 StatusText = Loc.Tr("ProfileStore_Empty");
 
-            DeviceFit Fit(ProfileCatalogEntry entry)
-            {
-                if (entry.Device?.Slug is not { } slug
-                    || !sameUpperPart.TryGetValue(slug, out DeviceRegistry.DeviceInfo madeFor)
-                    || !entry.SupportsCurrentPlatform())
-                    return DeviceFit.None;
-
-                return madeFor.HasWheel == _device.Info.HasWheel ? DeviceFit.Exact : DeviceFit.Partial;
-            }
+            DeviceFit Fit(ProfileCatalogEntry entry) => entry.SupportsCurrentPlatform()
+                ? DeviceRegistry.FitOf(entry.Device?.Slug, _device.Info)
+                : DeviceFit.None;
         }
         finally
         {
@@ -250,28 +235,13 @@ public sealed partial class ProfileStoreViewModel : DialogViewModelBase<DialogRe
     }
 }
 
-/// <summary>How well a store entry fits the connected device. Ordered best first.</summary>
-public enum DeviceFit
-{
-    /// <summary>Made on this model, or on one with the same keys, dials and strips.</summary>
-    Exact,
-
-    /// <summary>Same upper part, but one of the two models has the wheel and the extra buttons.</summary>
-    Partial,
-
-    /// <summary>Another layout or another system.</summary>
-    None
-}
-
 /// <summary>One entry of the community profile list.</summary>
 public sealed partial class ProfileStoreRowViewModel : ObservableObject
 {
-    /// <param name="deviceHasWheel">True when the connected device has the wheel; says which way a partial fit goes.</param>
-    public ProfileStoreRowViewModel(ProfileCatalogEntry entry, DeviceFit fit, bool deviceHasWheel)
+    public ProfileStoreRowViewModel(ProfileCatalogEntry entry, DeviceFit fit)
     {
         Entry = entry;
         Fit = fit;
-        _deviceHasWheel = deviceHasWheel;
         ImageUrls = new[] { entry.Preview }
             .Concat(entry.Screenshots ?? [])
             .Where(IsHttpsUrl)
@@ -279,7 +249,6 @@ public sealed partial class ProfileStoreRowViewModel : ObservableObject
             .ToList();
     }
 
-    private readonly bool _deviceHasWheel;
 
     /// <summary>The preview first, then the screenshots; only HTTPS URLs.</summary>
     private IReadOnlyList<string> ImageUrls { get; }
@@ -344,9 +313,7 @@ public sealed partial class ProfileStoreRowViewModel : ObservableObject
     public string MismatchText => Fit switch
     {
         DeviceFit.Exact => string.Empty,
-        DeviceFit.Partial => _deviceHasWheel
-            ? Loc.Tr("ProfileStore_PartialFitUnassigned", DeviceName)
-            : Loc.Tr("ProfileStore_PartialFitUnused", DeviceName),
+        DeviceFit.Partial => Loc.Tr("ProfileStore_PartialFitUnassigned", DeviceName),
         _ => Entry.SupportsCurrentPlatform()
             ? Loc.Tr("ProfileStore_OtherDevice")
             : Loc.Tr("ProfileStore_OtherPlatform")
