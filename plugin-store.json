@@ -1031,6 +1031,36 @@
       }
     },
     {
+      "id": "wardrobe",
+      "name": "Wardrobe",
+      "description": "Put on and take off Wardrobe items, apply presets, load models and toggle expressions in VTube Studio, with item icons and worn state on the buttons.",
+      "author": "vividflash",
+      "repository": "vividflash/LoupixDeck.Plugin.Wardrobe",
+      "icon": "https://raw.githubusercontent.com/vividflash/LoupixDeck.Plugin.Wardrobe/main/icon.png",
+      "platforms": [
+        "Windows"
+      ],
+      "minSdkVersion": "1.36.0",
+      "commandPrefixes": [
+        "Wardrobe."
+      ],
+      "release": {
+        "version": "1.0.1",
+        "tag": "v1.0.1",
+        "publishedAt": "2026-12-07T17:52:10Z",
+        "sdkVersion": "1.36.0",
+        "releaseNotesUrl": "https://github.com/vividflash/LoupixDeck.Plugin.Wardrobe/releases/tag/v1.0.1",
+        "packages": [
+          {
+            "platform": "any",
+            "fileName": "wardrobe-1.0.1-any.zip",
+            "downloadUrl": "https://github.com/vividflash/LoupixDeck.Plugin.Wardrobe/releases/download/v1.0.1/wardrobe-1.0.1-any.zip",
+            "sha256": "c90f53d1becc07dc0fcd603b539a96231e1ca3913f14bd98bf12b97f22e363e6"
+          }
+        ]
+      }
+    },
+    {
       "id": "wled",
       "name": "WLED",
       "description": "Control WLED LED controllers: power, brightness, presets, effects and palettes, with dials and a preset browser.",
