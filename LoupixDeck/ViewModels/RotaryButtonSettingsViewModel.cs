@@ -358,13 +358,13 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
         OnPropertyChanged(nameof(Slots));
     }
 
-    /// <summary>User-facing label. Displayed 1-based so the first knob reads
-    /// "Rotary Button 1"; the underlying Index stays 0-based to match the
+    /// <summary>User-facing label. Displayed 1-based so the first dial reads
+    /// "Dial 1"; the underlying Index stays 0-based to match the
     /// System.UpdateButton / GotoRotaryPage index space. The CT's centre wheel is named
     /// as such rather than as a seventh rotary.</summary>
     public string KnobLabel => ButtonData?.Index == LoupedeckDevice.Device.LoupedeckDevice.WheelRotaryIndex
         ? Loc.Tr("TouchButton_CentreWheelTitle")
-        : $"Rotary Button {(ButtonData?.Index ?? 0) + 1}";
+        : Loc.Tr("RotaryButton_TitleFmt", (ButtonData?.Index ?? 0) + 1);
 
     /// <summary>True when editing the Loupedeck CT's centre wheel, whose screen can be split.</summary>
     public bool IsWheel => ButtonData?.Index == LoupedeckDevice.Device.LoupedeckDevice.WheelRotaryIndex;
