@@ -37,6 +37,24 @@ public partial class RotaryButtonSettings : Window
     // The application being dragged from the Apps tab; null when idle.
     private Services.AppLauncher.InstalledApp _appDragApp;
 
+    // Size of the editor without a preview panel (a dial with no screen or strip segment of its own),
+    // as it was before the preview existed.
+    private const double CompactWidth = 1040;
+    private const double CompactHeight = 760;
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+
+        // The dialog service initializes the view model before it sets the data context and shows
+        // the window, so the size is picked before the window opens.
+        if (DataContext is RotaryButtonSettingsViewModel { ShowPreviewPanel: false })
+        {
+            Width = CompactWidth;
+            Height = CompactHeight;
+        }
+    }
+
     public RotaryButtonSettings()
     {
         InitializeComponent();
