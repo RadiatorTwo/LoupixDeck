@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
+using LoupixDeck.Localization;
 using LoupixDeck.Models;
 using LoupixDeck.PluginSdk;
 using LoupixDeck.Services;
@@ -49,17 +50,17 @@ public class PageCommandsSettingsViewModel(ICommandBuilder commandBuilder, IMenu
         {
             case RotaryButtonPage rp:
                 PageName = rp.PageName;
-                Slots.Add(new WrapSlot("Simple Buttons", rp.SimpleButtonWrap));
-                Slots.Add(new WrapSlot("Knob — turn left", rp.KnobLeftWrap));
-                Slots.Add(new WrapSlot("Knob — turn right", rp.KnobRightWrap));
-                Slots.Add(new WrapSlot("Knob — press", rp.KnobPressWrap));
+                Slots.Add(new WrapSlot(Loc.Tr("PageCommands_SlotSimpleButtons"), rp.SimpleButtonWrap));
+                Slots.Add(new WrapSlot(Loc.Tr("PageCommands_SlotDialLeft"), rp.KnobLeftWrap));
+                Slots.Add(new WrapSlot(Loc.Tr("PageCommands_SlotDialRight"), rp.KnobRightWrap));
+                Slots.Add(new WrapSlot(Loc.Tr("PageCommands_SlotDialPress"), rp.KnobPressWrap));
                 break;
             case TouchButtonPage tp:
                 PageName = tp.PageName;
-                Slots.Add(new WrapSlot("Touch Buttons", tp.TouchButtonWrap));
+                Slots.Add(new WrapSlot(Loc.Tr("PageCommands_SlotTouchButtons"), tp.TouchButtonWrap));
                 break;
             default:
-                PageName = "Page Commands";
+                PageName = Loc.Tr("PageCommands_PageCommands");
                 break;
         }
         // Default insertion target = first Pre field; user can click another to change.

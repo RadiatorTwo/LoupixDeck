@@ -40,6 +40,7 @@ public partial class MainWindowViewModel : ViewModelBase
     private readonly Services.Folders.ICustomFolderService _folders;
     private readonly IPastePluginActivation _pastePlugins;
     private readonly IButtonStateService _buttonStates;
+    private readonly Services.Plugins.ISideStripProviderRegistry _sideStripRegistry;
 
     // Guards the profile/workspace ComboBox selection against feedback loops: set while we
     // push an external activation (context rules, commands, buttons) back into the bound
@@ -324,8 +325,10 @@ public partial class MainWindowViewModel : ViewModelBase
         IDeviceService deviceService,
         IPastePluginActivation pastePlugins,
         Services.History.IWorkspaceHistoryService history,
-        IButtonStateService buttonStates = null)
+        IButtonStateService buttonStates = null,
+        Services.Plugins.ISideStripProviderRegistry sideStripRegistry = null)
     {
+        _sideStripRegistry = sideStripRegistry;
         FolderPanel = folderPanel;
         _history = history;
         _history.Changed += OnHistoryChanged;
@@ -877,6 +880,7 @@ public partial class MainWindowViewModel : ViewModelBase
         await _dialogService.ShowDialogAsync<RotaryButtonSettingsViewModel, DialogResult>(vm =>
         {
             vm.HasSideStrips = LoupedeckController.HasSideStrips;
+            ConfigureDialStrip(vm, button);
             vm.Initialize(button);
         });
 
@@ -885,6 +889,29 @@ public partial class MainWindowViewModel : ViewModelBase
         // Refresh the side strip (or the CT wheel screen) so a command change on this dial
         // (e.g. assigning an audio command) updates its label immediately.
         await RefreshRotarySide(button);
+    }
+
+    /// <summary>
+    /// Tells the dial editor about the side strip next to <paramref name="dial"/>: its page (whose
+    /// mode decides what the editor offers), the size of the dial's segment for the preview, and how
+    /// to redraw the strip and open its editor. A dial without a strip segment is left alone.
+    /// </summary>
+    private void ConfigureDialStrip(RotaryButtonSettingsViewModel vm, RotaryButton dial)
+    {
+        if (!LoupedeckController.HasSideStrips) return;
+
+        IPageManager pageManager = LoupedeckController.PageManager;
+        foreach (RotarySide side in new[] { RotarySide.Left, RotarySide.Right })
+        {
+            RotaryButtonPage page = pageManager.GetCurrentRotaryPage(side);
+            if (page?.RotaryButtons?.Contains(dial) != true) continue;
+
+            int count = Math.Max(1, page.RotaryButtons.Count);
+            vm.ConfigureStrip(page, side, _geometry.StripWidth, _geometry.PanelHeight / count,
+                () => LoupedeckController.RefreshSideStrip(side),
+                () => EditStripCanvas_Click(side));
+            return;
+        }
     }
 
     private async Task SimpleButton_Click(SimpleButton button)
@@ -1147,6 +1174,41 @@ public partial class MainWindowViewModel : ViewModelBase
         if (page == null) return null;
         page.StripCanvas ??= new TouchButton(side == RotarySide.Left ? LeftSideIndex : RightSideIndex);
         return page.StripCanvas;
+    }
+
+    /// <summary>
+    /// The rotary page whose side strip <paramref name="target"/> shows, or null when it is no side
+    /// strip. The strip's mode belongs to that page.
+    /// </summary>
+    public RotaryButtonPage StripPageOf(LoupedeckButton target)
+        => Classify(target) == ButtonKind.SideDisplay
+            ? LoupedeckController.PageManager.GetCurrentRotaryPage(SideOf((TouchButton)target))
+            : null;
+
+    /// <summary>The plugin side-strip providers a strip can be handed to.</summary>
+    public IReadOnlyList<ISideStripProvider> StripProviders => _sideStripRegistry?.Providers ?? [];
+
+    /// <summary>
+    /// Switches the side strip <paramref name="target"/> to <paramref name="mode"/>, as the strip
+    /// editor's mode picker does. <paramref name="pluginId"/> picks the provider for
+    /// <see cref="StripMode.PluginOverride"/>; null keeps the one bound before.
+    /// </summary>
+    public async Task SetStripModeAsync(LoupedeckButton target, StripMode mode, string pluginId = null)
+    {
+        RotaryButtonPage page = StripPageOf(target);
+        if (page == null) return;
+
+        RotarySide side = SideOf((TouchButton)target);
+        if (mode == StripMode.PluginOverride && pluginId != null)
+            page.StripPluginId = pluginId;
+
+        // Tap zones draw the strip canvas, so it exists before the mode shows it, as in the editor.
+        if (mode == StripMode.FreeDraw && EnsureStripCanvas(side, out _) != null)
+            LoupedeckController.RegisterStripCanvas(page);
+
+        page.StripMode = mode;
+        LoupedeckController.SaveConfig();
+        await LoupedeckController.RefreshSideStrip(side);
     }
 
     public bool CanCopySelected()

@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LoupixDeck.LoupedeckDevice;
 using LoupixDeck.Models;
+using LoupixDeck.Models.Converter;
 using LoupixDeck.PluginSdk;
 using LoupixDeck.Services;
 using LoupixDeck.Services.Commands;
@@ -30,6 +31,8 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
 
         if (ButtonData != null)
             ButtonData.PropertyChanged += ButtonData_PropertyChanged;
+
+        UpdatePreview();
 
         History?.Dispose();
         History = ButtonData == null
@@ -57,6 +60,9 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
                 SelectedStripIndicator = StripIndicatorOptions.FirstOrDefault(o => o.Style == ButtonData.StripIndicator)
                                          ?? StripIndicatorOptions[0];
                 break;
+            case nameof(RotaryButton.StripTextSize):
+                OnPropertyChanged(nameof(StripTextSize));
+                break;
             case nameof(RotaryButton.StripLook):
                 SelectedStripLook = StripLookOptions.FirstOrDefault(o => o.Look == ButtonData.StripLook)
                                     ?? StripLookOptions[0];
@@ -72,6 +78,187 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
         }
 
         History?.NotifyChanged();
+
+        // The device strip, and with it the preview, shows the edit at once rather than on close.
+        if (ShowStripStyle)
+            RequestStripRefresh();
+    }
+
+    // ───────── Side strip: mode, preview ─────────
+
+    private RotaryButtonPage _stripPage;
+    private bool _closed;
+    private int _segmentWidth;
+    private int _segmentHeight;
+    private RotarySide _stripSide;
+    private Func<Task> _refreshStrip;
+    private Func<Task> _openStripEditor;
+
+    /// <summary>Scale of the segment preview over its device size.</summary>
+    private const float PreviewScale = 3f;
+
+    /// <summary>
+    /// Tells the editor which side strip this dial's segment is on: the rotary
+    /// <paramref name="page"/> that owns the strip mode, the size of one segment, a callback that
+    /// redraws the strip, and one that opens the strip editor. Call before <see cref="Initialize"/>.
+    /// Without it the editor treats the strip as in Dial labels mode.
+    /// </summary>
+    public void ConfigureStrip(RotaryButtonPage page, RotarySide side, int segmentWidth, int segmentHeight,
+        Func<Task> refreshStrip, Func<Task> openStripEditor)
+    {
+        _stripPage = page;
+        _stripSide = side;
+        _segmentWidth = segmentWidth;
+        _segmentHeight = segmentHeight;
+        _refreshStrip = refreshStrip;
+        _openStripEditor = openStripEditor;
+
+        if (_stripPage != null)
+            _stripPage.PropertyChanged += StripPage_PropertyChanged;
+    }
+
+    private void StripPage_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(RotaryButtonPage.StripMode)) return;
+
+        OnStripModeChanged();
+    }
+
+    /// <summary>Brings the strip-dependent parts of the editor up to the page's current mode.</summary>
+    private void OnStripModeChanged()
+    {
+        OnPropertyChanged(nameof(ShowStripStyle));
+        OnPropertyChanged(nameof(ShowStripModeHint));
+        OnPropertyChanged(nameof(StripModeHint));
+        NotifyPreviewPanel();
+
+        // The strip tap runs only in Dial labels mode, so its strip cannot stay the target.
+        if (!ShowStripStyle && ReferenceEquals(ActiveSlot, StripTapSlot))
+            SetActiveSlot(RotaryLeftSlot);
+
+        UpdatePreview();
+    }
+
+    /// <summary>
+    /// True while this dial's side strip shows the dial labels. Without a strip page (no side strips,
+    /// or the opener did not say) it counts as Dial labels, as before strip modes existed.
+    /// </summary>
+    public bool IsDialLabelsMode => _stripPage == null || _stripPage.StripMode == StripMode.Segmented;
+
+    /// <summary>
+    /// True while this dial's side strip is in another mode: the label style and the strip tap belong
+    /// to Dial labels mode, so the editor points to the strip editor instead.
+    /// </summary>
+    public bool ShowStripModeHint => HasSideStrips && !IsWheel && !IsDialLabelsMode;
+
+    /// <summary>The hint shown instead of the strip style, naming the strip's current mode.</summary>
+    public string StripModeHint => _stripPage == null
+        ? string.Empty
+        : Loc.Tr("RotaryButton_StripModeHintFmt", StripModeLabelConverter.Label(_stripPage.StripMode));
+
+    /// <summary>Opens the editor of the side strip this dial sits next to.</summary>
+    [RelayCommand]
+    private async Task OpenStripEditorAsync()
+    {
+        if (_openStripEditor == null) return;
+
+        await _openStripEditor();
+        OnStripModeChanged();
+    }
+
+    /// <summary>
+    /// The dial's segment of the side strip, three times its device size, on black like the touch
+    /// button editor's preview: no wallpaper behind it. A dial with a turn command shows a sample
+    /// value, so the indicator is visible while styling. Null outside Dial labels mode.
+    /// </summary>
+    [ObservableProperty]
+    public partial SkiaSharp.SKBitmap PreviewImage { get; set; }
+
+    /// <summary>
+    /// True when the dial has something to preview: the CT wheel's screen, or a side dial's strip
+    /// segment (or the hint for a strip in another mode). A dial without either (the Live S, a device
+    /// without side strips) hides the preview panel and the command picker takes its width.
+    /// </summary>
+    public bool ShowPreviewPanel => IsWheel || ShowStripStyle || ShowStripModeHint;
+
+    /// <summary>Grid column of the command picker: beside the preview, or in its place.</summary>
+    public int PickerColumn => ShowPreviewPanel ? 2 : 1;
+
+    /// <summary>Columns the command picker spans: two when it takes the preview's place.</summary>
+    public int PickerColumnSpan => ShowPreviewPanel ? 1 : 2;
+
+    private void NotifyPreviewPanel()
+    {
+        OnPropertyChanged(nameof(ShowPreviewPanel));
+        OnPropertyChanged(nameof(PickerColumn));
+        OnPropertyChanged(nameof(PickerColumnSpan));
+    }
+
+    /// <summary>Redraws <see cref="PreviewImage"/> from the dial's label and style.</summary>
+    private void UpdatePreview()
+    {
+        if (_closed) return;
+
+        SkiaSharp.SKBitmap old = PreviewImage;
+        PreviewImage = RenderPreview();
+
+        // The image converter copies the pixels when the property changes, so the old one is free.
+        old?.Dispose();
+    }
+
+    private SkiaSharp.SKBitmap RenderPreview()
+    {
+        if (!ShowStripStyle || ButtonData == null || _segmentWidth <= 0 || _segmentHeight <= 0) return null;
+
+        RotaryButton dial = ButtonData;
+        AdjustmentValue? sample = HasTurnCommand(dial) ? PreviewValue : null;
+        using SkiaSharp.SKBitmap own = BitmapHelper.RenderRotaryStrip(1, _ => dial.DisplayText, null,
+            _segmentWidth, _segmentHeight, _stripSide, valueFor: _ => sample, drawBackground: false,
+            styleFor: _ => BitmapHelper.StripSegmentStyle.From(dial));
+        return BitmapHelper.RenderStripSegmentPreview(own, 0, 1, PreviewScale);
+    }
+
+    /// <summary>The sample value the preview shows for a dial with a turn command.</summary>
+    private static readonly AdjustmentValue PreviewValue = new(0.65, "65 %");
+
+    /// <summary>True when the dial has a turn command, which is what can report a value.</summary>
+    private static bool HasTurnCommand(RotaryButton dial) =>
+        !CommandBinding.IsNullOrEmpty(dial.RotaryLeftCommand) || !CommandBinding.IsNullOrEmpty(dial.RotaryRightCommand);
+
+    private bool _stripRefreshRunning;
+    private bool _stripRefreshAgain;
+
+    /// <summary>
+    /// Redraws the side strip on the device. A burst of edits (a color picker drag) runs one redraw
+    /// at a time and one more for the edits made meanwhile.
+    /// </summary>
+    private async void RequestStripRefresh()
+    {
+        if (_stripRefreshRunning)
+        {
+            _stripRefreshAgain = true;
+            return;
+        }
+
+        _stripRefreshRunning = true;
+        try
+        {
+            do
+            {
+                _stripRefreshAgain = false;
+                if (_refreshStrip != null)
+                    await _refreshStrip();
+                UpdatePreview();
+            } while (_stripRefreshAgain);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[RotaryButtonSettings] Strip refresh failed: {ex.Message}");
+        }
+        finally
+        {
+            _stripRefreshRunning = false;
+        }
     }
 
     /// <summary>
@@ -163,10 +350,14 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
 
         OnPropertyChanged(nameof(IsWheel));
         OnPropertyChanged(nameof(ShowStripStyle));
+        OnPropertyChanged(nameof(ShowStripModeHint));
+        OnPropertyChanged(nameof(StripModeHint));
+        NotifyPreviewPanel();
         OnPropertyChanged(nameof(StripIconGlyph));
         OnPropertyChanged(nameof(StripIconFontFamily));
         OnPropertyChanged(nameof(StripIconImage));
         OnPropertyChanged(nameof(HasStripIcon));
+        OnPropertyChanged(nameof(StripTextSize));
         OnPropertyChanged(nameof(SplitOptions));
         OnPropertyChanged(nameof(KnobLabel));
         OnPropertyChanged(nameof(RotaryLeftSlot));
@@ -176,13 +367,13 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
         OnPropertyChanged(nameof(Slots));
     }
 
-    /// <summary>User-facing label. Displayed 1-based so the first knob reads
-    /// "Rotary Button 1"; the underlying Index stays 0-based to match the
+    /// <summary>User-facing label. Displayed 1-based so the first dial reads
+    /// "Dial 1"; the underlying Index stays 0-based to match the
     /// System.UpdateButton / GotoRotaryPage index space. The CT's centre wheel is named
     /// as such rather than as a seventh rotary.</summary>
     public string KnobLabel => ButtonData?.Index == LoupedeckDevice.Device.LoupedeckDevice.WheelRotaryIndex
         ? Loc.Tr("TouchButton_CentreWheelTitle")
-        : $"Rotary Button {(ButtonData?.Index ?? 0) + 1}";
+        : Loc.Tr("RotaryButton_TitleFmt", (ButtonData?.Index ?? 0) + 1);
 
     /// <summary>True when editing the Loupedeck CT's centre wheel, whose screen can be split.</summary>
     public bool IsWheel => ButtonData?.Index == LoupedeckDevice.Device.LoupedeckDevice.WheelRotaryIndex;
@@ -196,9 +387,9 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
     /// <summary>
     /// True for every dial that has a side-strip segment: a side dial of a device with side strips,
     /// never the CT's centre wheel. The strip style (icon, indicator, accent color) and the strip
-    /// tap show on a side strip in Dial labels mode.
+    /// tap show on a side strip in Dial labels mode, so they are offered only in that mode.
     /// </summary>
-    public bool ShowStripStyle => HasSideStrips && !IsWheel;
+    public bool ShowStripStyle => HasSideStrips && !IsWheel && IsDialLabelsMode;
 
     /// <summary>The indicator styles offered for the strip, labelled in the UI language.</summary>
     public IReadOnlyList<StripIndicatorOption> StripIndicatorOptions { get; } = StripIndicatorOption.All();
@@ -346,6 +537,34 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
     {
         if (ButtonData != null)
             ButtonData.StripAccentColor = RotaryButton.DefaultStripAccent;
+    }
+
+    /// <summary>Puts the strip text color back to the default white.</summary>
+    [RelayCommand]
+    private void ResetStripTextColor()
+    {
+        if (ButtonData != null)
+            ButtonData.StripTextColor = RotaryButton.DefaultStripTextColor;
+    }
+
+    /// <summary>Smallest strip text size, for the size field.</summary>
+    public decimal MinStripTextSize => RotaryButton.MinStripTextSize;
+
+    /// <summary>Largest strip text size, for the size field.</summary>
+    public decimal MaxStripTextSize => RotaryButton.MaxStripTextSize;
+
+    /// <summary>
+    /// Size of the label and value text on the strip, as the decimal the size field binds to. Writes
+    /// through to the button, which keeps it in range.
+    /// </summary>
+    public decimal StripTextSize
+    {
+        get => ButtonData?.StripTextSize ?? RotaryButton.DefaultStripTextSize;
+        set
+        {
+            if (ButtonData != null)
+                ButtonData.StripTextSize = (int)Math.Round(value);
+        }
     }
 
     /// <summary>The split modes offered for the wheel screen. Empty for any other dial.</summary>
@@ -571,6 +790,13 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
 
     public void Cleanup()
     {
+        if (_stripPage != null)
+            _stripPage.PropertyChanged -= StripPage_PropertyChanged;
+        _refreshStrip = null;
+        _closed = true;
+        PreviewImage?.Dispose();
+        PreviewImage = null;
+
         History?.Dispose();
         History = null;
         if (ButtonData != null)

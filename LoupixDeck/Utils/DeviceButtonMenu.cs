@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.VisualTree;
 using LoupixDeck.Localization;
 using LoupixDeck.Models;
+using LoupixDeck.Models.Converter;
 using LoupixDeck.Services.Actions;
 using LoupixDeck.ViewModels;
 
@@ -19,7 +20,8 @@ namespace LoupixDeck.Utils;
 /// A dial gets the quick menu above those entries: its three gestures, the presets, and a way into
 /// the full editor. Those items are built by <see cref="DialQuickMenu"/> — this stays the one place
 /// a device button's menu is composed, and each kind of button contributes its own section.
-/// A grid touch button gets the layout templates (issue #370) the same way.
+/// A grid touch button gets the layout templates (issue #370) the same way, and a side strip its
+/// mode (issue #736).
 /// </summary>
 public static class DeviceButtonMenu
 {
@@ -72,6 +74,12 @@ public static class DeviceButtonMenu
             menu.Items.Add(new Separator());
         }
 
+        if (vm.StripPageOf(target) is { } stripPage)
+        {
+            menu.Items.Add(BuildStripModeItem(target, stripPage, vm));
+            menu.Items.Add(new Separator());
+        }
+
         if (vm.IsTemplateTarget(target))
         {
             menu.Items.Add(BuildTemplateItem(vm));
@@ -109,6 +117,59 @@ public static class DeviceButtonMenu
 
     private static MenuItem MakeDialLabelItem(string headerKey, ICommand command, int dial, bool enabled)
         => new() { Header = Loc.Tr(headerKey), Command = command, CommandParameter = dial, IsEnabled = enabled };
+
+    /// <summary>
+    /// The "Strip mode" submenu of a side strip: Dial labels, Tap zones, and Plugin override with one
+    /// entry per plugin that provides a strip. The current mode is checked.
+    /// </summary>
+    private static MenuItem BuildStripModeItem(LoupedeckButton strip, RotaryButtonPage page, MainWindowViewModel vm)
+    {
+        MenuItem item = new() { Header = Loc.Tr("StripMenu_Mode") };
+        item.Items.Add(MakeStripModeItem(strip, StripMode.Segmented, page.StripMode == StripMode.Segmented, vm));
+        item.Items.Add(MakeStripModeItem(strip, StripMode.FreeDraw, page.StripMode == StripMode.FreeDraw, vm));
+
+        IReadOnlyList<PluginSdk.ISideStripProvider> providers = vm.StripProviders;
+        MenuItem plugin = new()
+        {
+            Header = StripModeLabelConverter.Label(StripMode.PluginOverride),
+            IsEnabled = providers.Count > 0
+        };
+        if (providers.Count == 0)
+        {
+            ToolTip.SetTip(plugin, Loc.Tr("StripMenu_NoPluginStrip"));
+            ToolTip.SetShowOnDisabled(plugin, true);
+        }
+
+        foreach (PluginSdk.ISideStripProvider provider in providers)
+        {
+            string id = provider.Id;
+            MenuItem entry = new()
+            {
+                Header = provider.Title,
+                ToggleType = MenuItemToggleType.Radio,
+                IsChecked = page.StripMode == StripMode.PluginOverride &&
+                            string.Equals(page.StripPluginId, id, StringComparison.OrdinalIgnoreCase)
+            };
+            entry.Click += async (_, _) => await vm.SetStripModeAsync(strip, StripMode.PluginOverride, id);
+            plugin.Items.Add(entry);
+        }
+
+        item.Items.Add(plugin);
+        return item;
+    }
+
+    private static MenuItem MakeStripModeItem(LoupedeckButton strip, StripMode mode, bool isCurrent,
+        MainWindowViewModel vm)
+    {
+        MenuItem item = new()
+        {
+            Header = StripModeLabelConverter.Label(mode),
+            ToggleType = MenuItemToggleType.Radio,
+            IsChecked = isCurrent
+        };
+        item.Click += async (_, _) => await vm.SetStripModeAsync(strip, mode);
+        return item;
+    }
 
     /// <summary>
     /// The "Layout template" submenu: the four templates the button editor offers for the clicked key,

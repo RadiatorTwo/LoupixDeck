@@ -112,6 +112,10 @@ public static class ButtonSnapshot
                         rotary.StripAccentColor = RotaryButton.DefaultStripAccent;
                     if (!snapshot.ContainsKey("StripShowValue"))
                         rotary.StripShowValue = true;
+                    if (!snapshot.ContainsKey("StripTextColor"))
+                        rotary.StripTextColor = RotaryButton.DefaultStripTextColor;
+                    if (!snapshot.ContainsKey("StripTextSize"))
+                        rotary.StripTextSize = RotaryButton.DefaultStripTextSize;
                     if (!snapshot.ContainsKey("StripLook"))
                         rotary.StripLook = StripSegmentLook.Dial;
                     if (!snapshot.ContainsKey("StripTapCommand"))
@@ -192,6 +196,8 @@ public static class ButtonSnapshot
                        && rotary.StripIndicator == StripIndicatorStyle.Bar
                        && rotary.StripAccentColor == RotaryButton.DefaultStripAccent
                        && rotary.StripShowValue
+                       && rotary.StripTextColor == RotaryButton.DefaultStripTextColor
+                       && rotary.StripTextSize == RotaryButton.DefaultStripTextSize
                        && rotary.StripLook == StripSegmentLook.Dial
                        && CommandBinding.IsNullOrEmpty(rotary.StripTapCommand)
                        && CommandBinding.IsNullOrEmpty(rotary.FnStripTapCommand)

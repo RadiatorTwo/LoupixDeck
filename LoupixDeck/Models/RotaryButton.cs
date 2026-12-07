@@ -228,6 +228,41 @@ public partial class RotaryButton(int index, CommandBinding rotaryLeftCommand, C
 
     public bool ShouldSerializeStripShowValue() => !StripShowValue;
 
+    /// <summary>The color of the label and value text before the user picks one.</summary>
+    public static readonly Color DefaultStripTextColor = Colors.White;
+
+    /// <summary>
+    /// Color of the label and value text in this knob's segment on a segmented side strip. Written
+    /// only when it differs from <see cref="DefaultStripTextColor"/>, so older configs load and save
+    /// unchanged.
+    /// </summary>
+    [ObservableProperty]
+    public partial Color StripTextColor { get; set; } = DefaultStripTextColor;
+
+    public bool ShouldSerializeStripTextColor() => StripTextColor != DefaultStripTextColor;
+
+    /// <summary>The size of the label and value text before the user picks one, in device pixels.</summary>
+    public const int DefaultStripTextSize = 11;
+
+    /// <summary>The smallest text size the editor offers for the strip.</summary>
+    public const int MinStripTextSize = 8;
+
+    /// <summary>The largest text size the editor offers for the strip.</summary>
+    public const int MaxStripTextSize = 24;
+
+    /// <summary>
+    /// Size of the label and value text in this knob's segment on a segmented side strip, in device
+    /// pixels. Written only when it differs from <see cref="DefaultStripTextSize"/>; missing in older
+    /// JSON means the default.
+    /// </summary>
+    public int StripTextSize
+    {
+        get;
+        set => SetProperty(ref field, Math.Clamp(value, MinStripTextSize, MaxStripTextSize));
+    } = DefaultStripTextSize;
+
+    public bool ShouldSerializeStripTextSize() => StripTextSize != DefaultStripTextSize;
+
     /// <summary>
     /// Whether this knob's segment on a segmented side strip shows the dial (label, icon, value)
     /// or the key image of its <see cref="StripTapCommand"/>. Written only when not

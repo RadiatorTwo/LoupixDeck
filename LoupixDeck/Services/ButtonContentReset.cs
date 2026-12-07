@@ -69,6 +69,8 @@ public static class ButtonContentReset
         button.StripIndicator = StripIndicatorStyle.Bar;
         button.StripAccentColor = RotaryButton.DefaultStripAccent;
         button.StripShowValue = true;
+        button.StripTextColor = RotaryButton.DefaultStripTextColor;
+        button.StripTextSize = RotaryButton.DefaultStripTextSize;
         button.StripLook = StripSegmentLook.Dial;
         button.StripTapCommand = null;
         button.FnStripTapCommand = null;
