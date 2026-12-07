@@ -1204,6 +1204,8 @@
   "StripMode_DialLabels": "Etiquetas de diales",
   "StripMode_PluginOverride": "Control por plugin",
   "StripMode_TapZones": "Zonas táctiles",
+  "StripMenu_Mode": "Modo de la tira",
+  "StripMenu_NoPluginStrip": "Ningún plugin instalado ofrece una tira lateral.",
   "SymbolPicker_AllCategories": "Todas",
   "SymbolPicker_Cancel": "Cancelar",
   "SymbolPicker_ChooseSymbol": "Elegir símbolo",

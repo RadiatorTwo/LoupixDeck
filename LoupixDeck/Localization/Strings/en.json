@@ -1204,6 +1204,8 @@
   "StripMode_DialLabels": "Dial labels",
   "StripMode_PluginOverride": "Plugin override",
   "StripMode_TapZones": "Tap zones",
+  "StripMenu_Mode": "Strip mode",
+  "StripMenu_NoPluginStrip": "No installed plugin provides a side strip.",
   "SymbolPicker_AllCategories": "All",
   "SymbolPicker_Cancel": "Cancel",
   "SymbolPicker_ChooseSymbol": "Choose Symbol",

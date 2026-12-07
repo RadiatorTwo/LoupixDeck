@@ -1204,6 +1204,8 @@
   "StripMode_DialLabels": "Reglerbeschriftungen",
   "StripMode_PluginOverride": "Plugin-Übernahme",
   "StripMode_TapZones": "Tippzonen",
+  "StripMenu_Mode": "Streifenmodus",
+  "StripMenu_NoPluginStrip": "Kein installiertes Plugin stellt einen Seitenstreifen bereit.",
   "SymbolPicker_AllCategories": "Alle",
   "SymbolPicker_Cancel": "Abbrechen",
   "SymbolPicker_ChooseSymbol": "Symbol auswählen",
