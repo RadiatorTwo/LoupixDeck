@@ -3732,6 +3732,49 @@ public static class BitmapHelper
             imageHeight: Math.Max(12f, ((top + segmentHeight) - textTopBelow) - 2f), bold: true);
     }
 
+    /// <summary>
+    /// A preview of one dial's segment of a segmented side strip, <paramref name="scale"/> times its
+    /// device size, on black. <paramref name="strip"/> is the strip as last drawn (its on-screen
+    /// mirror), cut to segment <paramref name="index"/> of <paramref name="count"/>; a recorded strip
+    /// is played back at the larger size, so the preview stays sharp. Null when the strip is null or
+    /// already disposed. The caller owns the result.
+    /// </summary>
+    public static SKBitmap RenderStripSegmentPreview(SKBitmap strip, int index, int count, float scale)
+    {
+        if (strip == null || count <= 0 || index < 0 || index >= count || scale <= 0f) return null;
+
+        lock (SkiaRenderGate.Sync)
+        {
+            if (strip.Handle == IntPtr.Zero || strip.IsNull || strip.Width <= 0 || strip.Height <= 0) return null;
+
+            float segmentHeight = strip.Height / (float)count;
+            int width = (int)Math.Round(strip.Width * scale);
+            int height = (int)Math.Round(segmentHeight * scale);
+            if (width <= 0 || height <= 0) return null;
+
+            SKBitmap preview = new(width, height);
+            using SKCanvas canvas = new(preview);
+            canvas.Clear(SKColors.Black);
+            canvas.Scale(scale);
+            canvas.Translate(0f, -index * segmentHeight);
+            canvas.ClipRect(new SKRect(0f, index * segmentHeight, strip.Width, (index + 1) * segmentHeight));
+
+            if (strip is RecordedBitmap { Picture: { } picture })
+            {
+                canvas.DrawPicture(picture);
+            }
+            else
+            {
+                using SKPaint paint = new() { IsAntialias = true };
+                canvas.DrawBitmap(strip, new SKRect(0f, 0f, strip.Width, strip.Height),
+                    new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None), paint);
+            }
+
+            canvas.Flush();
+            return preview;
+        }
+    }
+
     /// <summary>A strip icon: a library symbol, or an imported image (a pack icon); one is set.</summary>
     private readonly record struct StripIcon(SymbolDefinition Symbol, SKBitmap Image);
 

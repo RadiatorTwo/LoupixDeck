@@ -13,7 +13,7 @@
         mc:Ignorable="d"
         Title="{Binding KnobLabel}"
         Width="1040"
-        Height="760"
+        Height="880"
         MinWidth="860"
         MinHeight="600"
         CanResize="True">
@@ -306,9 +306,12 @@
                               IsVisible="{Binding SupportsFn}"
                               ToolTip.Tip="{loc:Tr Fn_EditBindingHint}"
                               VerticalAlignment="Center" />
-                    <TextBlock Text="{loc:Tr RotaryButton_StripLabel}" VerticalAlignment="Center" />
+                    <!-- With a strip in Dial labels mode the label moves into the strip panel below. -->
+                    <TextBlock Text="{loc:Tr RotaryButton_StripLabel}" VerticalAlignment="Center"
+                               IsVisible="{Binding !ShowStripStyle}" />
                     <TextBox Width="200"
                              Text="{Binding ButtonData.DisplayText, Mode=TwoWay}"
+                             IsVisible="{Binding !ShowStripStyle}"
                              ToolTip.Tip="{loc:Tr RotaryButton_LabelShownForThisKnob}" />
                 </StackPanel>
             </Grid>
@@ -334,64 +337,96 @@
                           Margin="16,0,0,0" />
             </StackPanel>
 
-            <!-- Strip style: icon, indicator and accent color of this dial's segment on the
-                 side strip (Dial labels mode); ignored on devices without side strips. -->
-            <WrapPanel Grid.Row="3" Orientation="Horizontal" Margin="0,0,0,8"
-                       IsVisible="{Binding ShowStripStyle}"
-                       ToolTip.Tip="{loc:Tr RotaryButton_StripStyleHint}">
-                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,20,4"
-                            ToolTip.Tip="{loc:Tr RotaryButton_StripLookHint}">
-                    <TextBlock Text="{loc:Tr RotaryButton_StripLook}" VerticalAlignment="Center" />
-                    <ComboBox MinWidth="120"
-                              ItemsSource="{Binding StripLookOptions}"
-                              SelectedItem="{Binding SelectedStripLook, Mode=TwoWay}" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,20,4">
-                    <TextBlock Text="{loc:Tr RotaryButton_StripIcon}" VerticalAlignment="Center" />
-                    <Panel MinWidth="24" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding StripIconGlyph}"
-                                   FontFamily="{Binding StripIconFontFamily}"
-                                   FontSize="22" TextAlignment="Center" />
-                        <Image Source="{Binding StripIconImage, Converter={StaticResource SkiaToBitmapConverter}}"
-                               Width="22" Height="22"
-                               IsVisible="{Binding StripIconImage, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                    </Panel>
-                    <Button Content="{loc:Tr RotaryButton_StripIconChoose}"
-                            Command="{Binding ChooseStripIconCommand}" />
-                    <Button Content="{loc:Tr RotaryButton_StripIconRemove}"
-                            Command="{Binding ClearStripIconCommand}"
-                            IsEnabled="{Binding HasStripIcon}" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,20,4">
-                    <TextBlock Text="{loc:Tr RotaryButton_StripIndicator}" VerticalAlignment="Center" />
-                    <ComboBox MinWidth="100"
-                              ItemsSource="{Binding StripIndicatorOptions}"
-                              SelectedItem="{Binding SelectedStripIndicator, Mode=TwoWay}" />
-                    <CheckBox Content="{loc:Tr RotaryButton_StripShowValue}"
-                              IsChecked="{Binding ButtonData.StripShowValue, Mode=TwoWay}" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,20,4">
-                    <TextBlock Text="{loc:Tr RotaryButton_StripAccent}" VerticalAlignment="Center" />
-                    <ccp:ColorPicker Width="120" IsAlphaEnabled="False"
-                                     Color="{Binding ButtonData.StripAccentColor, Mode=TwoWay}" />
-                    <Button Content="{loc:Tr RotaryButton_StripAccentReset}"
-                            Command="{Binding ResetStripAccentCommand}" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,20,4">
-                    <TextBlock Text="{loc:Tr RotaryButton_StripTextColor}" VerticalAlignment="Center" />
-                    <ccp:ColorPicker Width="120" IsAlphaEnabled="False"
-                                     Color="{Binding ButtonData.StripTextColor, Mode=TwoWay}" />
-                    <Button Content="{loc:Tr RotaryButton_StripAccentReset}"
-                            Command="{Binding ResetStripTextColorCommand}" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,4">
-                    <TextBlock Text="{loc:Tr RotaryButton_StripTextSize}" VerticalAlignment="Center" />
-                    <NumericUpDown Width="110" Increment="1" FormatString="0"
-                                   Minimum="{Binding MinStripTextSize}"
-                                   Maximum="{Binding MaxStripTextSize}"
-                                   Value="{Binding StripTextSize, Mode=TwoWay}" />
-                </StackPanel>
-            </WrapPanel>
+            <!-- The dial's segment of the side strip, as in the touch button editor: the preview on
+                 the left, its label and style beside it. Only in Dial labels mode; in the other modes
+                 the strip draws its own content, so a hint points to the strip editor instead.
+                 Ignored on devices without side strips. -->
+            <Border Grid.Row="3" Classes="editor-panel" Margin="0,0,0,8"
+                    IsVisible="{Binding ShowStripStyle}">
+                <Grid ColumnDefinitions="Auto,*">
+                    <Border Grid.Column="0" Background="Black" CornerRadius="4" ClipToBounds="True"
+                            Width="120" Height="180" VerticalAlignment="Top" Margin="0,0,16,0"
+                            ToolTip.Tip="{loc:Tr RotaryButton_StripPreviewHint}">
+                        <Image Source="{Binding PreviewImage, Converter={StaticResource SkiaToBitmapConverter}}"
+                               Stretch="Uniform" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Spacing="4">
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,4">
+                            <TextBlock Text="{loc:Tr RotaryButton_StripLabel}" VerticalAlignment="Center" />
+                            <TextBox Width="200"
+                                     Text="{Binding ButtonData.DisplayText, Mode=TwoWay}"
+                                     ToolTip.Tip="{loc:Tr RotaryButton_LabelShownForThisKnob}" />
+                        </StackPanel>
+                        <WrapPanel Orientation="Horizontal"
+                                   ToolTip.Tip="{loc:Tr RotaryButton_StripStyleHint}">
+                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,20,4"
+                                        ToolTip.Tip="{loc:Tr RotaryButton_StripLookHint}">
+                                <TextBlock Text="{loc:Tr RotaryButton_StripLook}" VerticalAlignment="Center" />
+                                <ComboBox MinWidth="120"
+                                          ItemsSource="{Binding StripLookOptions}"
+                                          SelectedItem="{Binding SelectedStripLook, Mode=TwoWay}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,20,4">
+                                <TextBlock Text="{loc:Tr RotaryButton_StripIcon}" VerticalAlignment="Center" />
+                                <Panel MinWidth="24" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding StripIconGlyph}"
+                                               FontFamily="{Binding StripIconFontFamily}"
+                                               FontSize="22" TextAlignment="Center" />
+                                    <Image Source="{Binding StripIconImage, Converter={StaticResource SkiaToBitmapConverter}}"
+                                           Width="22" Height="22"
+                                           IsVisible="{Binding StripIconImage, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                </Panel>
+                                <Button Content="{loc:Tr RotaryButton_StripIconChoose}"
+                                        Command="{Binding ChooseStripIconCommand}" />
+                                <Button Content="{loc:Tr RotaryButton_StripIconRemove}"
+                                        Command="{Binding ClearStripIconCommand}"
+                                        IsEnabled="{Binding HasStripIcon}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,20,4">
+                                <TextBlock Text="{loc:Tr RotaryButton_StripIndicator}" VerticalAlignment="Center" />
+                                <ComboBox MinWidth="100"
+                                          ItemsSource="{Binding StripIndicatorOptions}"
+                                          SelectedItem="{Binding SelectedStripIndicator, Mode=TwoWay}" />
+                                <CheckBox Content="{loc:Tr RotaryButton_StripShowValue}"
+                                          IsChecked="{Binding ButtonData.StripShowValue, Mode=TwoWay}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,20,4">
+                                <TextBlock Text="{loc:Tr RotaryButton_StripAccent}" VerticalAlignment="Center" />
+                                <ccp:ColorPicker Width="120" IsAlphaEnabled="False"
+                                                 Color="{Binding ButtonData.StripAccentColor, Mode=TwoWay}" />
+                                <Button Content="{loc:Tr RotaryButton_StripAccentReset}"
+                                        Command="{Binding ResetStripAccentCommand}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,20,4">
+                                <TextBlock Text="{loc:Tr RotaryButton_StripTextColor}" VerticalAlignment="Center" />
+                                <ccp:ColorPicker Width="120" IsAlphaEnabled="False"
+                                                 Color="{Binding ButtonData.StripTextColor, Mode=TwoWay}" />
+                                <Button Content="{loc:Tr RotaryButton_StripAccentReset}"
+                                        Command="{Binding ResetStripTextColorCommand}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,4">
+                                <TextBlock Text="{loc:Tr RotaryButton_StripTextSize}" VerticalAlignment="Center" />
+                                <NumericUpDown Width="110" Increment="1" FormatString="0"
+                                               Minimum="{Binding MinStripTextSize}"
+                                               Maximum="{Binding MaxStripTextSize}"
+                                               Value="{Binding StripTextSize, Mode=TwoWay}" />
+                            </StackPanel>
+                        </WrapPanel>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Tap zones or Plugin override: the strip is not drawn from the dials. -->
+            <Border Grid.Row="3" Classes="editor-panel" Margin="0,0,0,8"
+                    IsVisible="{Binding ShowStripModeHint}">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Grid.Column="0" Classes="hint" TextWrapping="Wrap" VerticalAlignment="Center"
+                               Text="{Binding StripModeHint}" />
+                    <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center"
+                            Content="{loc:Tr RotaryButton_OpenStripEditor}"
+                            Command="{Binding OpenStripEditorCommand}" />
+                </Grid>
+            </Border>
 
             <!-- Two columns: left = the command sequences, right = the command
                  library to pick from. The left column (474 + 12 gap to the picker)

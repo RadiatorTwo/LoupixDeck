@@ -880,6 +880,7 @@ public partial class MainWindowViewModel : ViewModelBase
         await _dialogService.ShowDialogAsync<RotaryButtonSettingsViewModel, DialogResult>(vm =>
         {
             vm.HasSideStrips = LoupedeckController.HasSideStrips;
+            ConfigureDialStrip(vm, button);
             vm.Initialize(button);
         });
 
@@ -888,6 +889,31 @@ public partial class MainWindowViewModel : ViewModelBase
         // Refresh the side strip (or the CT wheel screen) so a command change on this dial
         // (e.g. assigning an audio command) updates its label immediately.
         await RefreshRotarySide(button);
+    }
+
+    /// <summary>
+    /// Tells the dial editor about the side strip next to <paramref name="dial"/>: its page (whose
+    /// mode decides what the editor offers), the strip's on-screen mirror for the preview, and how to
+    /// redraw the strip and open its editor. A dial without a strip segment is left alone.
+    /// </summary>
+    private void ConfigureDialStrip(RotaryButtonSettingsViewModel vm, RotaryButton dial)
+    {
+        if (!LoupedeckController.HasSideStrips) return;
+
+        IPageManager pageManager = LoupedeckController.PageManager;
+        foreach (RotarySide side in new[] { RotarySide.Left, RotarySide.Right })
+        {
+            RotaryButtonPage page = pageManager.GetCurrentRotaryPage(side);
+            if (page?.RotaryButtons?.Contains(dial) != true) continue;
+
+            int slotIndex = side == RotarySide.Left ? LeftSideIndex : RightSideIndex;
+            TouchButton mirror = LoupedeckController.Config.CurrentTouchButtonPage?.TouchButtons?.FindByIndex(slotIndex);
+            int count = Math.Max(1, page.RotaryButtons.Count);
+            vm.ConfigureStrip(page, side, mirror, _geometry.StripWidth, _geometry.PanelHeight / count,
+                () => LoupedeckController.RefreshSideStrip(side),
+                () => EditStripCanvas_Click(side));
+            return;
+        }
     }
 
     private async Task SimpleButton_Click(SimpleButton button)
