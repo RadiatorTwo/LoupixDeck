@@ -87,7 +87,6 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
     // ───────── Side strip: mode, preview ─────────
 
     private RotaryButtonPage _stripPage;
-    private TouchButton _stripSlot;
     private bool _closed;
     private int _segmentWidth;
     private int _segmentHeight;
@@ -100,17 +99,15 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
 
     /// <summary>
     /// Tells the editor which side strip this dial's segment is on: the rotary
-    /// <paramref name="page"/> that owns the strip mode, the strip's on-screen mirror
-    /// (<paramref name="stripSlot"/>, whose rendered image the preview is cut from), the size of one
-    /// segment, a callback that redraws the strip, and one that opens the strip editor. Call before
-    /// <see cref="Initialize"/>. Without it the editor treats the strip as in Dial labels mode.
+    /// <paramref name="page"/> that owns the strip mode, the size of one segment, a callback that
+    /// redraws the strip, and one that opens the strip editor. Call before <see cref="Initialize"/>.
+    /// Without it the editor treats the strip as in Dial labels mode.
     /// </summary>
-    public void ConfigureStrip(RotaryButtonPage page, RotarySide side, TouchButton stripSlot, int segmentWidth,
-        int segmentHeight, Func<Task> refreshStrip, Func<Task> openStripEditor)
+    public void ConfigureStrip(RotaryButtonPage page, RotarySide side, int segmentWidth, int segmentHeight,
+        Func<Task> refreshStrip, Func<Task> openStripEditor)
     {
         _stripPage = page;
         _stripSide = side;
-        _stripSlot = stripSlot;
         _segmentWidth = segmentWidth;
         _segmentHeight = segmentHeight;
         _refreshStrip = refreshStrip;
@@ -118,8 +115,6 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
 
         if (_stripPage != null)
             _stripPage.PropertyChanged += StripPage_PropertyChanged;
-        if (_stripSlot != null)
-            _stripSlot.PropertyChanged += StripSlot_PropertyChanged;
     }
 
     private void StripPage_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -129,19 +124,13 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
         OnStripModeChanged();
     }
 
-    private void StripSlot_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == nameof(TouchButton.RenderedImage))
-            Avalonia.Threading.Dispatcher.UIThread.Post(UpdatePreview);
-    }
-
     /// <summary>Brings the strip-dependent parts of the editor up to the page's current mode.</summary>
     private void OnStripModeChanged()
     {
         OnPropertyChanged(nameof(ShowStripStyle));
         OnPropertyChanged(nameof(ShowStripModeHint));
         OnPropertyChanged(nameof(StripModeHint));
-        OnPropertyChanged(nameof(ShowNoPreview));
+        NotifyPreviewPanel();
 
         // The strip tap runs only in Dial labels mode, so its strip cannot stay the target.
         if (!ShowStripStyle && ReferenceEquals(ActiveSlot, StripTapSlot))
@@ -178,21 +167,34 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
     }
 
     /// <summary>
-    /// The dial's segment of the side strip, three times its device size. Cut from the strip as the device
-    /// last drew it, so values and plugin drawing show; drawn here from the dial's own style while the
-    /// strip has not been drawn yet (no device). Null outside Dial labels mode.
+    /// The dial's segment of the side strip, three times its device size, on black like the touch
+    /// button editor's preview: no wallpaper behind it. A dial with a turn command shows a sample
+    /// value, so the indicator is visible while styling. Null outside Dial labels mode.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowNoPreview))]
     public partial SkiaSharp.SKBitmap PreviewImage { get; set; }
 
     /// <summary>
-    /// True when the preview area has nothing to show: a dial without a screen or strip segment of
-    /// its own (the Live S, a device without side strips).
+    /// True when the dial has something to preview: the CT wheel's screen, or a side dial's strip
+    /// segment (or the hint for a strip in another mode). A dial without either (the Live S, a device
+    /// without side strips) hides the preview panel and the command picker takes its width.
     /// </summary>
-    public bool ShowNoPreview => !IsWheel && !ShowStripModeHint && PreviewImage == null;
+    public bool ShowPreviewPanel => IsWheel || ShowStripStyle || ShowStripModeHint;
 
-    /// <summary>Redraws <see cref="PreviewImage"/> from the strip mirror, or from the dial alone.</summary>
+    /// <summary>Grid column of the command picker: beside the preview, or in its place.</summary>
+    public int PickerColumn => ShowPreviewPanel ? 2 : 1;
+
+    /// <summary>Columns the command picker spans: two when it takes the preview's place.</summary>
+    public int PickerColumnSpan => ShowPreviewPanel ? 1 : 2;
+
+    private void NotifyPreviewPanel()
+    {
+        OnPropertyChanged(nameof(ShowPreviewPanel));
+        OnPropertyChanged(nameof(PickerColumn));
+        OnPropertyChanged(nameof(PickerColumnSpan));
+    }
+
+    /// <summary>Redraws <see cref="PreviewImage"/> from the dial's label and style.</summary>
     private void UpdatePreview()
     {
         if (_closed) return;
@@ -206,24 +208,22 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
 
     private SkiaSharp.SKBitmap RenderPreview()
     {
-        if (!ShowStripStyle || ButtonData == null) return null;
-
-        int index = _stripPage?.RotaryButtons.IndexOf(ButtonData) ?? -1;
-        if (index >= 0 && _stripSlot?.RenderedImage is { } strip)
-        {
-            SkiaSharp.SKBitmap cut = BitmapHelper.RenderStripSegmentPreview(strip, index, _stripPage.RotaryButtons.Count,
-                PreviewScale);
-            if (cut != null) return cut;
-        }
-
-        if (_segmentWidth <= 0 || _segmentHeight <= 0) return null;
+        if (!ShowStripStyle || ButtonData == null || _segmentWidth <= 0 || _segmentHeight <= 0) return null;
 
         RotaryButton dial = ButtonData;
+        AdjustmentValue? sample = HasTurnCommand(dial) ? PreviewValue : null;
         using SkiaSharp.SKBitmap own = BitmapHelper.RenderRotaryStrip(1, _ => dial.DisplayText, null,
-            _segmentWidth, _segmentHeight, _stripSide, drawBackground: false,
+            _segmentWidth, _segmentHeight, _stripSide, valueFor: _ => sample, drawBackground: false,
             styleFor: _ => BitmapHelper.StripSegmentStyle.From(dial));
         return BitmapHelper.RenderStripSegmentPreview(own, 0, 1, PreviewScale);
     }
+
+    /// <summary>The sample value the preview shows for a dial with a turn command.</summary>
+    private static readonly AdjustmentValue PreviewValue = new(0.65, "65 %");
+
+    /// <summary>True when the dial has a turn command, which is what can report a value.</summary>
+    private static bool HasTurnCommand(RotaryButton dial) =>
+        !CommandBinding.IsNullOrEmpty(dial.RotaryLeftCommand) || !CommandBinding.IsNullOrEmpty(dial.RotaryRightCommand);
 
     private bool _stripRefreshRunning;
     private bool _stripRefreshAgain;
@@ -352,7 +352,7 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
         OnPropertyChanged(nameof(ShowStripStyle));
         OnPropertyChanged(nameof(ShowStripModeHint));
         OnPropertyChanged(nameof(StripModeHint));
-        OnPropertyChanged(nameof(ShowNoPreview));
+        NotifyPreviewPanel();
         OnPropertyChanged(nameof(StripIconGlyph));
         OnPropertyChanged(nameof(StripIconFontFamily));
         OnPropertyChanged(nameof(StripIconImage));
@@ -792,8 +792,6 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
     {
         if (_stripPage != null)
             _stripPage.PropertyChanged -= StripPage_PropertyChanged;
-        if (_stripSlot != null)
-            _stripSlot.PropertyChanged -= StripSlot_PropertyChanged;
         _refreshStrip = null;
         _closed = true;
         PreviewImage?.Dispose();

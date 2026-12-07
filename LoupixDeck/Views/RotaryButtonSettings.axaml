@@ -390,7 +390,8 @@
 
                 <!-- Center: the preview. A side dial shows its segment of the strip, the CT wheel its
                      screen. A strip in another mode points to the strip editor instead. -->
-                <Border Grid.Column="1" Classes="editor-panel" Padding="8">
+                <Border Grid.Column="1" Classes="editor-panel" Padding="8"
+                        IsVisible="{Binding ShowPreviewPanel}">
                     <Grid RowDefinitions="Auto,*">
                         <TextBlock Grid.Row="0" Classes="panel-title" Margin="4,0,4,8"
                                    Text="{loc:Tr TouchButton_Preview}" />
@@ -417,10 +418,6 @@
                                             Content="{loc:Tr RotaryButton_OpenStripEditor}"
                                             Command="{Binding OpenStripEditorCommand}" />
                                 </StackPanel>
-                                <TextBlock Classes="hint" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="320"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center"
-                                           Text="{loc:Tr RotaryButton_NoPreview}"
-                                           IsVisible="{Binding ShowNoPreview}" />
                             </Panel>
                         </Border>
                     </Grid>
@@ -428,7 +425,9 @@
 
                 <!-- Right: tabs with the master-detail command picker (issue #171) and the
                      installed applications (issue #582), as in the touch button editor. -->
-                <TabControl Grid.Column="2" Margin="12,0,0,0" SelectedIndex="{Binding RightTabIndex, Mode=TwoWay}">
+                <!-- Without a preview (no wheel screen, no side strip) the picker takes its place. -->
+                <TabControl Grid.Column="{Binding PickerColumn}" Grid.ColumnSpan="{Binding PickerColumnSpan}"
+                            Margin="12,0,0,0" SelectedIndex="{Binding RightTabIndex, Mode=TwoWay}">
                     <TabItem Header="{loc:Tr TouchButton_Commands}">
                         <Border BorderBrush="{DynamicResource AppBorderSubtle}" BorderThickness="1" CornerRadius="4"
                                 Padding="4">

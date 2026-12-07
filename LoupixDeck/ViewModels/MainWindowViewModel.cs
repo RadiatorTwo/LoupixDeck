@@ -893,8 +893,8 @@ public partial class MainWindowViewModel : ViewModelBase
 
     /// <summary>
     /// Tells the dial editor about the side strip next to <paramref name="dial"/>: its page (whose
-    /// mode decides what the editor offers), the strip's on-screen mirror for the preview, and how to
-    /// redraw the strip and open its editor. A dial without a strip segment is left alone.
+    /// mode decides what the editor offers), the size of the dial's segment for the preview, and how
+    /// to redraw the strip and open its editor. A dial without a strip segment is left alone.
     /// </summary>
     private void ConfigureDialStrip(RotaryButtonSettingsViewModel vm, RotaryButton dial)
     {
@@ -906,10 +906,8 @@ public partial class MainWindowViewModel : ViewModelBase
             RotaryButtonPage page = pageManager.GetCurrentRotaryPage(side);
             if (page?.RotaryButtons?.Contains(dial) != true) continue;
 
-            int slotIndex = side == RotarySide.Left ? LeftSideIndex : RightSideIndex;
-            TouchButton mirror = LoupedeckController.Config.CurrentTouchButtonPage?.TouchButtons?.FindByIndex(slotIndex);
             int count = Math.Max(1, page.RotaryButtons.Count);
-            vm.ConfigureStrip(page, side, mirror, _geometry.StripWidth, _geometry.PanelHeight / count,
+            vm.ConfigureStrip(page, side, _geometry.StripWidth, _geometry.PanelHeight / count,
                 () => LoupedeckController.RefreshSideStrip(side),
                 () => EditStripCanvas_Click(side));
             return;

@@ -3734,9 +3734,9 @@ public static class BitmapHelper
 
     /// <summary>
     /// A preview of one dial's segment of a segmented side strip, <paramref name="scale"/> times its
-    /// device size, on black. <paramref name="strip"/> is the strip as last drawn (its on-screen
-    /// mirror), cut to segment <paramref name="index"/> of <paramref name="count"/>; a recorded strip
-    /// is played back at the larger size, so the preview stays sharp. Null when the strip is null or
+    /// device size, on black. <paramref name="strip"/> is cut to segment <paramref name="index"/> of
+    /// <paramref name="count"/>; a recorded strip is played back at the larger size, so the preview
+    /// stays sharp. Null when the strip is null or
     /// already disposed. The caller owns the result.
     /// </summary>
     public static SKBitmap RenderStripSegmentPreview(SKBitmap strip, int index, int count, float scale)
