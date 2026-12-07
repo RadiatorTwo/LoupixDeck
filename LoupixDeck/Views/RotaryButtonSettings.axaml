@@ -12,10 +12,10 @@
         x:DataType="vm:RotaryButtonSettingsViewModel"
         mc:Ignorable="d"
         Title="{Binding KnobLabel}"
-        Width="1040"
-        Height="880"
-        MinWidth="860"
-        MinHeight="600"
+        Width="1360"
+        Height="900"
+        MinWidth="1100"
+        MinHeight="720"
         CanResize="True">
 
     <Window.Resources>
@@ -243,7 +243,9 @@
 
     <!-- Single-cell root so the drag-ghost canvas can float over the whole window. -->
     <Grid>
-        <Grid RowDefinitions="Auto,Auto,Auto,Auto,*" Margin="12">
+        <!-- Laid out like the touch button editor: the dial's settings on the left, the preview in
+             the middle, the command picker on the right, and the command sequences at the bottom. -->
+        <Grid RowDefinitions="Auto,*,Auto" Margin="12">
 
             <!-- Title, with undo / redo of the edits made in this editor (issue #622). -->
             <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
@@ -266,191 +268,323 @@
                 </StackPanel>
             </Grid>
 
-            <!-- OFF toggle + side-strip label sit directly under the title, above
-                 the command slots. The label shows on the dial's side-strip segment
-                 (segmented mode, Razer); ignored on devices without side strips. -->
-            <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,*" Margin="0,0,0,8">
-                <CheckBox Grid.Column="0"
-                          Content="{loc:Tr RotaryButton_RunAlsoWhenDeviceIs}"
-                          IsChecked="{Binding ButtonData.EnableWhenOff}"
-                          VerticalAlignment="Center" />
-                <!-- CT centre wheel only: split its screen into separately pressable segments. -->
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="16,0,0,0"
-                            VerticalAlignment="Center"
-                            IsVisible="{Binding IsWheel}">
-                    <TextBlock Text="{loc:Tr Wheel_SplitMode}" VerticalAlignment="Center" />
-                    <ListBox Classes="zone-picker" VerticalAlignment="Center" Margin="0,4,0,0"
-                             ItemsSource="{Binding SplitOptions}"
-                             SelectedItem="{Binding SelectedSplitOption, Mode=TwoWay}"
-                             ToolTip.Tip="{loc:Tr Wheel_SplitModeHint}">
-                        <ListBox.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <StackPanel Orientation="Horizontal" />
-                            </ItemsPanelTemplate>
-                        </ListBox.ItemsPanel>
-                        <ListBox.ItemTemplate>
-                            <DataTemplate DataType="vm:WheelSplitOption">
-                                <Viewbox Width="20" Height="20" ToolTip.Tip="{Binding Label}">
-                                    <Canvas Width="24" Height="24">
-                                        <Path Classes="zone-lines" Data="{Binding Icon}" />
-                                    </Canvas>
-                                </Viewbox>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                </StackPanel>
-                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8"
-                            HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <CheckBox Content="{loc:Tr Fn_EditBinding}"
-                              IsChecked="{Binding EditingFn}"
-                              IsVisible="{Binding SupportsFn}"
-                              ToolTip.Tip="{loc:Tr Fn_EditBindingHint}"
-                              VerticalAlignment="Center" />
-                    <!-- With a strip in Dial labels mode the label moves into the strip panel below. -->
-                    <TextBlock Text="{loc:Tr RotaryButton_StripLabel}" VerticalAlignment="Center"
-                               IsVisible="{Binding !ShowStripStyle}" />
-                    <TextBox Width="200"
-                             Text="{Binding ButtonData.DisplayText, Mode=TwoWay}"
-                             IsVisible="{Binding !ShowStripStyle}"
-                             ToolTip.Tip="{loc:Tr RotaryButton_LabelShownForThisKnob}" />
-                </StackPanel>
-            </Grid>
+            <Grid Grid.Row="1" ColumnDefinitions="290,*,550">
 
-            <!-- How far one detent goes. Shown for every dial, including the CT centre wheel. -->
-            <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
-                <TextBlock Text="{loc:Tr RotaryButton_TurnFeel}" VerticalAlignment="Center" />
-                <ComboBox MinWidth="140"
-                          ItemsSource="{Binding DialFeelOptions}"
-                          SelectedItem="{Binding SelectedDialFeel, Mode=TwoWay}"
-                          ToolTip.Tip="{Binding SelectedDialFeelTip}">
-                    <ComboBox.ItemTemplate>
-                        <DataTemplate DataType="vm:DialFeelOption">
-                            <Border Background="Transparent" ToolTip.Tip="{Binding Tip}">
-                                <TextBlock Text="{Binding Label}" />
-                            </Border>
-                        </DataTemplate>
-                    </ComboBox.ItemTemplate>
-                </ComboBox>
-                <CheckBox Content="{loc:Tr RotaryButton_InvertTurn}"
-                          IsChecked="{Binding ButtonData.InvertTurn}"
-                          VerticalAlignment="Center"
-                          Margin="16,0,0,0" />
-            </StackPanel>
+                <!-- Left: the dial's own settings, then its side-strip segment's style. -->
+                <Border Grid.Column="0" Classes="editor-panel" Margin="0,0,12,0" Padding="12,12,0,12">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Spacing="4" Margin="0,0,12,0">
+                            <TextBlock Classes="panel-title" Text="{Binding KnobLabel}" />
+                            <CheckBox Content="{loc:Tr RotaryButton_RunAlsoWhenDeviceIs}"
+                                      IsChecked="{Binding ButtonData.EnableWhenOff}" />
+                            <CheckBox Content="{loc:Tr Fn_EditBinding}"
+                                      IsChecked="{Binding EditingFn}"
+                                      IsVisible="{Binding SupportsFn}"
+                                      ToolTip.Tip="{loc:Tr Fn_EditBindingHint}" />
 
-            <!-- The dial's segment of the side strip, as in the touch button editor: the preview on
-                 the left, its label and style beside it. Only in Dial labels mode; in the other modes
-                 the strip draws its own content, so a hint points to the strip editor instead.
-                 Ignored on devices without side strips. -->
-            <Border Grid.Row="3" Classes="editor-panel" Margin="0,0,0,8"
-                    IsVisible="{Binding ShowStripStyle}">
-                <Grid ColumnDefinitions="Auto,*">
-                    <Border Grid.Column="0" Background="Black" CornerRadius="4" ClipToBounds="True"
-                            Width="120" Height="180" VerticalAlignment="Top" Margin="0,0,16,0"
-                            ToolTip.Tip="{loc:Tr RotaryButton_StripPreviewHint}">
-                        <Image Source="{Binding PreviewImage, Converter={StaticResource SkiaToBitmapConverter}}"
-                               Stretch="Uniform" />
-                    </Border>
-                    <StackPanel Grid.Column="1" Spacing="4">
-                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,4">
-                            <TextBlock Text="{loc:Tr RotaryButton_StripLabel}" VerticalAlignment="Center" />
-                            <TextBox Width="200"
-                                     Text="{Binding ButtonData.DisplayText, Mode=TwoWay}"
+                            <TextBlock Classes="label" Text="{loc:Tr RotaryButton_StripLabel}" Margin="0,8,0,2" />
+                            <TextBox Text="{Binding ButtonData.DisplayText, Mode=TwoWay}"
                                      ToolTip.Tip="{loc:Tr RotaryButton_LabelShownForThisKnob}" />
-                        </StackPanel>
-                        <WrapPanel Orientation="Horizontal"
-                                   ToolTip.Tip="{loc:Tr RotaryButton_StripStyleHint}">
-                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,20,4"
-                                        ToolTip.Tip="{loc:Tr RotaryButton_StripLookHint}">
-                                <TextBlock Text="{loc:Tr RotaryButton_StripLook}" VerticalAlignment="Center" />
-                                <ComboBox MinWidth="120"
+
+                            <!-- How far one detent goes. Shown for every dial, including the CT centre wheel. -->
+                            <TextBlock Classes="label" Text="{loc:Tr RotaryButton_TurnFeel}" Margin="0,8,0,2" />
+                            <ComboBox HorizontalAlignment="Stretch"
+                                      ItemsSource="{Binding DialFeelOptions}"
+                                      SelectedItem="{Binding SelectedDialFeel, Mode=TwoWay}"
+                                      ToolTip.Tip="{Binding SelectedDialFeelTip}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate DataType="vm:DialFeelOption">
+                                        <Border Background="Transparent" ToolTip.Tip="{Binding Tip}">
+                                            <TextBlock Text="{Binding Label}" />
+                                        </Border>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <CheckBox Content="{loc:Tr RotaryButton_InvertTurn}"
+                                      IsChecked="{Binding ButtonData.InvertTurn}" />
+
+                            <!-- CT centre wheel only: split its screen into separately pressable segments. -->
+                            <StackPanel IsVisible="{Binding IsWheel}" Margin="0,8,0,0">
+                                <TextBlock Classes="label" Text="{loc:Tr Wheel_SplitMode}" Margin="0,0,0,2" />
+                                <ListBox Classes="zone-picker" HorizontalAlignment="Left"
+                                         ItemsSource="{Binding SplitOptions}"
+                                         SelectedItem="{Binding SelectedSplitOption, Mode=TwoWay}"
+                                         ToolTip.Tip="{loc:Tr Wheel_SplitModeHint}">
+                                    <ListBox.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Orientation="Horizontal" />
+                                        </ItemsPanelTemplate>
+                                    </ListBox.ItemsPanel>
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate DataType="vm:WheelSplitOption">
+                                            <Viewbox Width="20" Height="20" ToolTip.Tip="{Binding Label}">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path Classes="zone-lines" Data="{Binding Icon}" />
+                                                </Canvas>
+                                            </Viewbox>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </StackPanel>
+
+                            <!-- Style of this dial's segment on the side strip. Only in Dial labels mode;
+                                 ignored on devices without side strips. -->
+                            <StackPanel IsVisible="{Binding ShowStripStyle}" Margin="0,16,0,0" Spacing="4">
+                                <TextBlock Classes="panel-title" Text="{loc:Tr TouchButton_SideStrip}"
+                                           ToolTip.Tip="{loc:Tr RotaryButton_StripStyleHint}" />
+                                <TextBlock Classes="label" Text="{loc:Tr RotaryButton_StripLook}" Margin="0,0,0,2" />
+                                <ComboBox HorizontalAlignment="Stretch"
                                           ItemsSource="{Binding StripLookOptions}"
-                                          SelectedItem="{Binding SelectedStripLook, Mode=TwoWay}" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,20,4">
-                                <TextBlock Text="{loc:Tr RotaryButton_StripIcon}" VerticalAlignment="Center" />
-                                <Panel MinWidth="24" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding StripIconGlyph}"
-                                               FontFamily="{Binding StripIconFontFamily}"
-                                               FontSize="22" TextAlignment="Center" />
-                                    <Image Source="{Binding StripIconImage, Converter={StaticResource SkiaToBitmapConverter}}"
-                                           Width="22" Height="22"
-                                           IsVisible="{Binding StripIconImage, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                                </Panel>
-                                <Button Content="{loc:Tr RotaryButton_StripIconChoose}"
-                                        Command="{Binding ChooseStripIconCommand}" />
-                                <Button Content="{loc:Tr RotaryButton_StripIconRemove}"
-                                        Command="{Binding ClearStripIconCommand}"
-                                        IsEnabled="{Binding HasStripIcon}" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,20,4">
-                                <TextBlock Text="{loc:Tr RotaryButton_StripIndicator}" VerticalAlignment="Center" />
-                                <ComboBox MinWidth="100"
+                                          SelectedItem="{Binding SelectedStripLook, Mode=TwoWay}"
+                                          ToolTip.Tip="{loc:Tr RotaryButton_StripLookHint}" />
+
+                                <TextBlock Classes="label" Text="{loc:Tr RotaryButton_StripIcon}" Margin="0,8,0,2" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Panel MinWidth="24" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding StripIconGlyph}"
+                                                   FontFamily="{Binding StripIconFontFamily}"
+                                                   FontSize="22" TextAlignment="Center" />
+                                        <Image Source="{Binding StripIconImage, Converter={StaticResource SkiaToBitmapConverter}}"
+                                               Width="22" Height="22"
+                                               IsVisible="{Binding StripIconImage, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                    </Panel>
+                                    <Button Content="{loc:Tr RotaryButton_StripIconChoose}"
+                                            Command="{Binding ChooseStripIconCommand}" />
+                                    <Button Content="{loc:Tr RotaryButton_StripIconRemove}"
+                                            Command="{Binding ClearStripIconCommand}"
+                                            IsEnabled="{Binding HasStripIcon}" />
+                                </StackPanel>
+
+                                <TextBlock Classes="label" Text="{loc:Tr RotaryButton_StripIndicator}" Margin="0,8,0,2" />
+                                <ComboBox HorizontalAlignment="Stretch"
                                           ItemsSource="{Binding StripIndicatorOptions}"
                                           SelectedItem="{Binding SelectedStripIndicator, Mode=TwoWay}" />
                                 <CheckBox Content="{loc:Tr RotaryButton_StripShowValue}"
                                           IsChecked="{Binding ButtonData.StripShowValue, Mode=TwoWay}" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,20,4">
-                                <TextBlock Text="{loc:Tr RotaryButton_StripAccent}" VerticalAlignment="Center" />
-                                <ccp:ColorPicker Width="120" IsAlphaEnabled="False"
-                                                 Color="{Binding ButtonData.StripAccentColor, Mode=TwoWay}" />
-                                <Button Content="{loc:Tr RotaryButton_StripAccentReset}"
-                                        Command="{Binding ResetStripAccentCommand}" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,20,4">
-                                <TextBlock Text="{loc:Tr RotaryButton_StripTextColor}" VerticalAlignment="Center" />
-                                <ccp:ColorPicker Width="120" IsAlphaEnabled="False"
-                                                 Color="{Binding ButtonData.StripTextColor, Mode=TwoWay}" />
-                                <Button Content="{loc:Tr RotaryButton_StripAccentReset}"
-                                        Command="{Binding ResetStripTextColorCommand}" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,4">
-                                <TextBlock Text="{loc:Tr RotaryButton_StripTextSize}" VerticalAlignment="Center" />
-                                <NumericUpDown Width="110" Increment="1" FormatString="0"
+
+                                <TextBlock Classes="label" Text="{loc:Tr RotaryButton_StripAccent}" Margin="0,8,0,2" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <ccp:ColorPicker Width="140" IsAlphaEnabled="False"
+                                                     Color="{Binding ButtonData.StripAccentColor, Mode=TwoWay}" />
+                                    <Button Content="{loc:Tr RotaryButton_StripAccentReset}"
+                                            Command="{Binding ResetStripAccentCommand}" />
+                                </StackPanel>
+
+                                <TextBlock Classes="label" Text="{loc:Tr RotaryButton_StripTextColor}" Margin="0,8,0,2" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <ccp:ColorPicker Width="140" IsAlphaEnabled="False"
+                                                     Color="{Binding ButtonData.StripTextColor, Mode=TwoWay}" />
+                                    <Button Content="{loc:Tr RotaryButton_StripAccentReset}"
+                                            Command="{Binding ResetStripTextColorCommand}" />
+                                </StackPanel>
+
+                                <TextBlock Classes="label" Text="{loc:Tr RotaryButton_StripTextSize}" Margin="0,8,0,2" />
+                                <NumericUpDown Width="140" HorizontalAlignment="Left" Increment="1" FormatString="0"
                                                Minimum="{Binding MinStripTextSize}"
                                                Maximum="{Binding MaxStripTextSize}"
                                                Value="{Binding StripTextSize, Mode=TwoWay}" />
                             </StackPanel>
-                        </WrapPanel>
-                    </StackPanel>
-                </Grid>
-            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Border>
 
-            <!-- Tap zones or Plugin override: the strip is not drawn from the dials. -->
-            <Border Grid.Row="3" Classes="editor-panel" Margin="0,0,0,8"
-                    IsVisible="{Binding ShowStripModeHint}">
-                <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Grid.Column="0" Classes="hint" TextWrapping="Wrap" VerticalAlignment="Center"
-                               Text="{Binding StripModeHint}" />
-                    <Button Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center"
-                            Content="{loc:Tr RotaryButton_OpenStripEditor}"
-                            Command="{Binding OpenStripEditorCommand}" />
-                </Grid>
-            </Border>
+                <!-- Center: the preview. A side dial shows its segment of the strip, the CT wheel its
+                     screen. A strip in another mode points to the strip editor instead. -->
+                <Border Grid.Column="1" Classes="editor-panel" Padding="8">
+                    <Grid RowDefinitions="Auto,*">
+                        <TextBlock Grid.Row="0" Classes="panel-title" Margin="4,0,4,8"
+                                   Text="{loc:Tr TouchButton_Preview}" />
+                        <Border Grid.Row="1" Background="{DynamicResource AppEditorCanvasBackground}"
+                                CornerRadius="6" ClipToBounds="True">
+                            <Panel>
+                                <Border Background="Black" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                        IsVisible="{Binding PreviewImage, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                        ToolTip.Tip="{loc:Tr RotaryButton_StripPreviewHint}">
+                                    <Image Source="{Binding PreviewImage, Converter={StaticResource SkiaToBitmapConverter}}"
+                                           Width="180" Height="270" Stretch="Uniform" />
+                                </Border>
+                                <Border Background="Black" CornerRadius="120" ClipToBounds="True"
+                                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                                        IsVisible="{Binding IsWheel}">
+                                    <Image Source="{Binding ButtonData.RenderedImage, Converter={StaticResource SkiaToBitmapConverter}}"
+                                           Width="240" Height="240" Stretch="Uniform" />
+                                </Border>
+                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="320"
+                                            Spacing="12" IsVisible="{Binding ShowStripModeHint}">
+                                    <TextBlock Classes="hint" TextWrapping="Wrap" TextAlignment="Center"
+                                               Text="{Binding StripModeHint}" />
+                                    <Button HorizontalAlignment="Center"
+                                            Content="{loc:Tr RotaryButton_OpenStripEditor}"
+                                            Command="{Binding OpenStripEditorCommand}" />
+                                </StackPanel>
+                                <TextBlock Classes="hint" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="320"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           Text="{loc:Tr RotaryButton_NoPreview}"
+                                           IsVisible="{Binding ShowNoPreview}" />
+                            </Panel>
+                        </Border>
+                    </Grid>
+                </Border>
 
-            <!-- Two columns: left = the command sequences, right = the command
-                 library to pick from. The left column (474 + 12 gap to the picker)
-                 holds the sequences two side by side, so each strip fits one
-                 200 px chip per row (22 gutter + 200 + 6 margin). -->
-            <Grid Grid.Row="4" ColumnDefinitions="486,*">
+                <!-- Right: tabs with the master-detail command picker (issue #171) and the
+                     installed applications (issue #582), as in the touch button editor. -->
+                <TabControl Grid.Column="2" Margin="12,0,0,0" SelectedIndex="{Binding RightTabIndex, Mode=TwoWay}">
+                    <TabItem Header="{loc:Tr TouchButton_Commands}">
+                        <Border BorderBrush="{DynamicResource AppBorderSubtle}" BorderThickness="1" CornerRadius="4"
+                                Padding="4">
+                            <views:CommandPickerView Name="PickerControl"
+                                                     DataContext="{Binding CommandPicker}" />
+                        </Border>
+                    </TabItem>
 
-                <!-- Left: the sequence strips as a grid, all visible at once. Row 0:
-                     rotate left and right. Row 1 (twice the height): the press, or a
-                     split wheel's segments two per row. Click a strip to make it the
-                     double-click target. -->
-                <Grid Grid.Column="0" Name="SlotColumn" ColumnDefinitions="*,8,*" RowDefinitions="*,2*"
-                      Margin="0,0,12,0">
+                    <!-- Double-click an application to add its launch command to the selected
+                         strip, or drag it into a strip. -->
+                    <TabItem Header="{loc:Tr ActionPanel_Apps}">
+                        <Border Classes="editor-panel">
+                            <Grid RowDefinitions="Auto,*">
+                                <TextBlock Grid.Row="0" Classes="hint" Margin="0,0,0,8" TextWrapping="Wrap"
+                                           Text="{loc:Tr RotaryButton_AppsHint}" />
+                                <views:AppListView Grid.Row="1" Name="AppListControl"
+                                                   DataContext="{Binding AppList}" />
+                            </Grid>
+                        </Border>
+                    </TabItem>
+                </TabControl>
+            </Grid>
 
-                    <!-- Rotate Left -->
-                    <Border Grid.Row="0" Grid.Column="0" Name="CommandDropZoneLeft"
+            <!-- Bottom: the command sequences side by side. Rotate left and right, then the press
+                 (with the strip tap of a side dial next to it), or a split wheel's segments. Click a
+                 strip to make it the double-click target. -->
+            <Border Grid.Row="2" Classes="editor-panel" Margin="0,12,0,0" Height="260">
+                <Grid Name="SlotColumn" ColumnDefinitions="*,8,*,8,2*">
+
+                <!-- Rotate Left -->
+                <Border Grid.Column="0" Name="CommandDropZoneLeft"
+                        x:DataType="vm:CommandSequenceSlot"
+                        DataContext="{Binding RotaryLeftSlot}"
+                        Classes="sequence-strip"
+                        Classes.active="{Binding IsActive}">
+                    <Grid RowDefinitions="Auto,*">
+                        <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,8">
+                            <TextBlock Grid.Column="0" Classes="queue-icon" Text="&#xF0465;" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold"
+                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock Classes="hint"
+                                           Text="{loc:TrFormat Common_CommandCountFmt, Commands.Count}" />
+                            </StackPanel>
+                            <Button Grid.Column="2" Content="{loc:Tr RotaryButton_Clear}"
+                                    Command="{Binding ClearCommandCommand}"
+                                    IsEnabled="{Binding HasCommand}"
+                                    VerticalAlignment="Center"
+                                    MinWidth="70"
+                                    HorizontalContentAlignment="Center"
+                                    ToolTip.Tip="{loc:Tr RotaryButton_RemoveAllCommandsInThis}" />
+                        </Grid>
+                        <Panel Grid.Row="1" MinHeight="36">
+                            <!-- Pulled left by the leading arrow gutter (22) so the first
+                                 chip of each row lines up with the strip's title, and
+                                 widened right by the chip's trailing margin (6) so the
+                                 wrap width still fits two chips per row. -->
+                            <ScrollViewer Margin="-22,0,-6,0"
+                                          HorizontalScrollBarVisibility="Disabled"
+                                          VerticalScrollBarVisibility="Auto">
+                                <ItemsControl Name="CommandListLeft"
+                                              ItemsSource="{Binding Commands}"
+                                              VerticalAlignment="Top"
+                                              ItemsPanel="{StaticResource ChipPanel}"
+                                              ItemTemplate="{StaticResource CommandChipTemplate}"
+                                              PointerMoved="CommandList_PointerMoved"
+                                              PointerReleased="CommandList_PointerReleased"
+                                              PointerCaptureLost="CommandList_PointerCaptureLost" />
+                            </ScrollViewer>
+                            <TextBlock Classes="hint" VerticalAlignment="Center"
+                                       Text="{loc:Tr RotaryButton_EmptyClickThisStripThen}"
+                                       IsVisible="{Binding !Commands.Count}" />
+                        </Panel>
+                    </Grid>
+                </Border>
+
+                <!-- Rotate Right -->
+                <Border Grid.Column="2" Name="CommandDropZoneRight"
+                        x:DataType="vm:CommandSequenceSlot"
+                        DataContext="{Binding RotaryRightSlot}"
+                        Classes="sequence-strip"
+                        Classes.active="{Binding IsActive}">
+                    <Grid RowDefinitions="Auto,*">
+                        <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,8">
+                            <TextBlock Grid.Column="0" Classes="queue-icon" Text="&#xF0467;" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold"
+                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock Classes="hint"
+                                           Text="{loc:TrFormat Common_CommandCountFmt, Commands.Count}" />
+                            </StackPanel>
+                            <Button Grid.Column="2" Content="{loc:Tr RotaryButton_Clear}"
+                                    Command="{Binding ClearCommandCommand}"
+                                    IsEnabled="{Binding HasCommand}"
+                                    VerticalAlignment="Center"
+                                    MinWidth="70"
+                                    HorizontalContentAlignment="Center"
+                                    ToolTip.Tip="{loc:Tr RotaryButton_RemoveAllCommandsInThis}" />
+                        </Grid>
+                        <Panel Grid.Row="1" MinHeight="36">
+                            <!-- Pulled left by the leading arrow gutter (22) so the first
+                                 chip of each row lines up with the strip's title, and
+                                 widened right by the chip's trailing margin (6) so the
+                                 wrap width still fits two chips per row. -->
+                            <ScrollViewer Margin="-22,0,-6,0"
+                                          HorizontalScrollBarVisibility="Disabled"
+                                          VerticalScrollBarVisibility="Auto">
+                                <ItemsControl Name="CommandListRight"
+                                              ItemsSource="{Binding Commands}"
+                                              VerticalAlignment="Top"
+                                              ItemsPanel="{StaticResource ChipPanel}"
+                                              ItemTemplate="{StaticResource CommandChipTemplate}"
+                                              PointerMoved="CommandList_PointerMoved"
+                                              PointerReleased="CommandList_PointerReleased"
+                                              PointerCaptureLost="CommandList_PointerCaptureLost" />
+                            </ScrollViewer>
+                            <TextBlock Classes="hint" VerticalAlignment="Center"
+                                       Text="{loc:Tr RotaryButton_EmptyClickThisStripThen}"
+                                       IsVisible="{Binding !Commands.Count}" />
+                        </Panel>
+                    </Grid>
+                </Border>
+
+                <!-- Split wheel: one press strip per segment instead of the single press,
+                     two per row. The negative margin takes back the cards' right and
+                     bottom gap, so the outer edges line up with the strips above. -->
+                <ItemsControl Grid.Column="4" Name="SegmentList"
+                              Margin="0,0,-8,-8"
+                              IsVisible="{Binding IsSplit}"
+                              ItemsSource="{Binding SegmentEditors}"
+                              ItemTemplate="{StaticResource SegmentStripTemplate}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Columns="2" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+
+                <!-- Button Press (hidden while the wheel is split) and, for a side dial, the
+                     tap on its side-strip segment next to it. The uniform grid only counts
+                     visible children, so the press takes the full width on the wheel. -->
+                <UniformGrid Grid.Column="4" Rows="1"
+                             IsVisible="{Binding !IsSplit}">
+                    <Border Name="CommandDropZonePress"
                             x:DataType="vm:CommandSequenceSlot"
-                            DataContext="{Binding RotaryLeftSlot}"
+                            DataContext="{Binding ButtonPressSlot}"
                             Classes="sequence-strip"
-                            Classes.active="{Binding IsActive}"
-                            Margin="0,0,0,8">
+                            Classes.active="{Binding IsActive}">
                         <Grid RowDefinitions="Auto,*">
                             <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,8">
-                                <TextBlock Grid.Column="0" Classes="queue-icon" Text="&#xF0465;" />
+                                <Viewbox Grid.Column="0" Classes="queue-icon">
+                                    <Canvas Width="24" Height="24">
+                                        <Path Classes="zone-fill" Data="M2,2 H22 V22 H2 Z" />
+                                        <Path Classes="zone-lines" Data="M2,2 H22 V22 H2 Z" />
+                                    </Canvas>
+                                </Viewbox>
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                     <TextBlock Text="{Binding Title}" FontWeight="SemiBold"
                                                TextTrimming="CharacterEllipsis" />
@@ -473,7 +607,7 @@
                                 <ScrollViewer Margin="-22,0,-6,0"
                                               HorizontalScrollBarVisibility="Disabled"
                                               VerticalScrollBarVisibility="Auto">
-                                    <ItemsControl Name="CommandListLeft"
+                                    <ItemsControl Name="CommandListPress"
                                                   ItemsSource="{Binding Commands}"
                                                   VerticalAlignment="Top"
                                                   ItemsPanel="{StaticResource ChipPanel}"
@@ -488,86 +622,19 @@
                             </Panel>
                         </Grid>
                     </Border>
-
-                    <!-- Rotate Right -->
-                    <Border Grid.Row="0" Grid.Column="2" Name="CommandDropZoneRight"
-                            x:DataType="vm:CommandSequenceSlot"
-                            DataContext="{Binding RotaryRightSlot}"
-                            Classes="sequence-strip"
-                            Classes.active="{Binding IsActive}"
-                            Margin="0,0,0,8">
-                        <Grid RowDefinitions="Auto,*">
-                            <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,8">
-                                <TextBlock Grid.Column="0" Classes="queue-icon" Text="&#xF0467;" />
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold"
-                                               TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Classes="hint"
-                                               Text="{loc:TrFormat Common_CommandCountFmt, Commands.Count}" />
-                                </StackPanel>
-                                <Button Grid.Column="2" Content="{loc:Tr RotaryButton_Clear}"
-                                        Command="{Binding ClearCommandCommand}"
-                                        IsEnabled="{Binding HasCommand}"
-                                        VerticalAlignment="Center"
-                                        MinWidth="70"
-                                        HorizontalContentAlignment="Center"
-                                        ToolTip.Tip="{loc:Tr RotaryButton_RemoveAllCommandsInThis}" />
-                            </Grid>
-                            <Panel Grid.Row="1" MinHeight="36">
-                                <!-- Pulled left by the leading arrow gutter (22) so the first
-                                     chip of each row lines up with the strip's title, and
-                                     widened right by the chip's trailing margin (6) so the
-                                     wrap width still fits two chips per row. -->
-                                <ScrollViewer Margin="-22,0,-6,0"
-                                              HorizontalScrollBarVisibility="Disabled"
-                                              VerticalScrollBarVisibility="Auto">
-                                    <ItemsControl Name="CommandListRight"
-                                                  ItemsSource="{Binding Commands}"
-                                                  VerticalAlignment="Top"
-                                                  ItemsPanel="{StaticResource ChipPanel}"
-                                                  ItemTemplate="{StaticResource CommandChipTemplate}"
-                                                  PointerMoved="CommandList_PointerMoved"
-                                                  PointerReleased="CommandList_PointerReleased"
-                                                  PointerCaptureLost="CommandList_PointerCaptureLost" />
-                                </ScrollViewer>
-                                <TextBlock Classes="hint" VerticalAlignment="Center"
-                                           Text="{loc:Tr RotaryButton_EmptyClickThisStripThen}"
-                                           IsVisible="{Binding !Commands.Count}" />
-                            </Panel>
-                        </Grid>
-                    </Border>
-
-                    <!-- Split wheel: one press strip per segment instead of the single press,
-                         two per row. The negative margin takes back the cards' right and
-                         bottom gap, so the outer edges line up with the strips above. -->
-                    <ItemsControl Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Name="SegmentList"
-                                  Margin="0,0,-8,-8"
-                                  IsVisible="{Binding IsSplit}"
-                                  ItemsSource="{Binding SegmentEditors}"
-                                  ItemTemplate="{StaticResource SegmentStripTemplate}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <UniformGrid Columns="2" />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                    </ItemsControl>
-
-                    <!-- Button Press (hidden while the wheel is split) and, for a side dial, the
-                         tap on its side-strip segment next to it. The uniform grid only counts
-                         visible children, so the press takes the full width on the wheel. -->
-                    <UniformGrid Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Rows="1"
-                                 IsVisible="{Binding !IsSplit}">
-                        <Border Name="CommandDropZonePress"
+                    <Panel Margin="8,0,0,0" IsVisible="{Binding ShowStripStyle}">
+                        <Border Name="CommandDropZoneStripTap"
+                                ToolTip.Tip="{loc:Tr RotaryButton_StripTapHint}"
                                 x:DataType="vm:CommandSequenceSlot"
-                                DataContext="{Binding ButtonPressSlot}"
+                                DataContext="{Binding StripTapSlot}"
                                 Classes="sequence-strip"
                                 Classes.active="{Binding IsActive}">
                             <Grid RowDefinitions="Auto,*">
                                 <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,8">
                                     <Viewbox Grid.Column="0" Classes="queue-icon">
                                         <Canvas Width="24" Height="24">
-                                            <Path Classes="zone-fill" Data="M2,2 H22 V22 H2 Z" />
-                                            <Path Classes="zone-lines" Data="M2,2 H22 V22 H2 Z" />
+                                            <Path Classes="zone-fill" Data="M8,2 H16 V22 H8 Z" />
+                                            <Path Classes="zone-lines" Data="M8,2 H16 V22 H8 Z M8,9 H16 M8,15 H16" />
                                         </Canvas>
                                     </Viewbox>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
@@ -592,7 +659,7 @@
                                     <ScrollViewer Margin="-22,0,-6,0"
                                                   HorizontalScrollBarVisibility="Disabled"
                                                   VerticalScrollBarVisibility="Auto">
-                                        <ItemsControl Name="CommandListPress"
+                                        <ItemsControl Name="CommandListStripTap"
                                                       ItemsSource="{Binding Commands}"
                                                       VerticalAlignment="Top"
                                                       ItemsPanel="{StaticResource ChipPanel}"
@@ -607,87 +674,10 @@
                                 </Panel>
                             </Grid>
                         </Border>
-                        <Panel Margin="8,0,0,0" IsVisible="{Binding ShowStripStyle}">
-                            <Border Name="CommandDropZoneStripTap"
-                                    ToolTip.Tip="{loc:Tr RotaryButton_StripTapHint}"
-                                    x:DataType="vm:CommandSequenceSlot"
-                                    DataContext="{Binding StripTapSlot}"
-                                    Classes="sequence-strip"
-                                    Classes.active="{Binding IsActive}">
-                                <Grid RowDefinitions="Auto,*">
-                                    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,8">
-                                        <Viewbox Grid.Column="0" Classes="queue-icon">
-                                            <Canvas Width="24" Height="24">
-                                                <Path Classes="zone-fill" Data="M8,2 H16 V22 H8 Z" />
-                                                <Path Classes="zone-lines" Data="M8,2 H16 V22 H8 Z M8,9 H16 M8,15 H16" />
-                                            </Canvas>
-                                        </Viewbox>
-                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold"
-                                                       TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Classes="hint"
-                                                       Text="{loc:TrFormat Common_CommandCountFmt, Commands.Count}" />
-                                        </StackPanel>
-                                        <Button Grid.Column="2" Content="{loc:Tr RotaryButton_Clear}"
-                                                Command="{Binding ClearCommandCommand}"
-                                                IsEnabled="{Binding HasCommand}"
-                                                VerticalAlignment="Center"
-                                                MinWidth="70"
-                                                HorizontalContentAlignment="Center"
-                                                ToolTip.Tip="{loc:Tr RotaryButton_RemoveAllCommandsInThis}" />
-                                    </Grid>
-                                    <Panel Grid.Row="1" MinHeight="36">
-                                        <!-- Pulled left by the leading arrow gutter (22) so the first
-                                             chip of each row lines up with the strip's title, and
-                                             widened right by the chip's trailing margin (6) so the
-                                             wrap width still fits two chips per row. -->
-                                        <ScrollViewer Margin="-22,0,-6,0"
-                                                      HorizontalScrollBarVisibility="Disabled"
-                                                      VerticalScrollBarVisibility="Auto">
-                                            <ItemsControl Name="CommandListStripTap"
-                                                          ItemsSource="{Binding Commands}"
-                                                          VerticalAlignment="Top"
-                                                          ItemsPanel="{StaticResource ChipPanel}"
-                                                          ItemTemplate="{StaticResource CommandChipTemplate}"
-                                                          PointerMoved="CommandList_PointerMoved"
-                                                          PointerReleased="CommandList_PointerReleased"
-                                                          PointerCaptureLost="CommandList_PointerCaptureLost" />
-                                        </ScrollViewer>
-                                        <TextBlock Classes="hint" VerticalAlignment="Center"
-                                                   Text="{loc:Tr RotaryButton_EmptyClickThisStripThen}"
-                                                   IsVisible="{Binding !Commands.Count}" />
-                                    </Panel>
-                                </Grid>
-                            </Border>
-                        </Panel>
-                    </UniformGrid>
+                    </Panel>
+                </UniformGrid>
                 </Grid>
-
-                <!-- Right: tabs with the master-detail command picker (issue #171) and the
-                     installed applications (issue #582), full height. -->
-                <TabControl Grid.Column="1" SelectedIndex="{Binding RightTabIndex, Mode=TwoWay}">
-                    <TabItem Header="{loc:Tr TouchButton_Commands}">
-                        <Border BorderBrush="{DynamicResource AppBorderSubtle}" BorderThickness="1" CornerRadius="4"
-                                Padding="4">
-                            <views:CommandPickerView Name="PickerControl"
-                                                     DataContext="{Binding CommandPicker}" />
-                        </Border>
-                    </TabItem>
-
-                    <!-- Double-click an application to add its launch command to the selected
-                         strip, or drag it into a strip. -->
-                    <TabItem Header="{loc:Tr ActionPanel_Apps}">
-                        <Border Classes="editor-panel">
-                            <Grid RowDefinitions="Auto,*">
-                                <TextBlock Grid.Row="0" Classes="hint" Margin="0,0,0,8" TextWrapping="Wrap"
-                                           Text="{loc:Tr RotaryButton_AppsHint}" />
-                                <views:AppListView Grid.Row="1" Name="AppListControl"
-                                                   DataContext="{Binding AppList}" />
-                            </Grid>
-                        </Border>
-                    </TabItem>
-                </TabControl>
-            </Grid>
+            </Border>
         </Grid>
 
         <!-- ===== Drag ghost =====

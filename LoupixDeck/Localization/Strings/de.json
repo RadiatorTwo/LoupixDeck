@@ -913,6 +913,7 @@
   "RotaryButton_FeelSlow3Tip": "Ein Schritt alle drei Klicks in dieselbe Richtung. Eine Pause oder ein Richtungswechsel beginnt die Zählung neu. Nützlich für sehr feine Änderungen.",
   "RotaryButton_InvertTurn": "Richtung umkehren",
   "RotaryButton_LabelShownForThisKnob": "Beschriftung für diesen Regler auf dem Seitenstreifen (Razer, Modus Reglerbeschriftungen)",
+  "RotaryButton_NoPreview": "Dieser Drehregler hat keine eigene Anzeige für eine Vorschau.",
   "RotaryButton_OpenStripEditor": "Streifen-Editor öffnen",
   "RotaryButton_RemoveAllCommandsInThis": "Alle Befehle dieser Folge entfernen",
   "RotaryButton_RemoveCommand": "Befehl entfernen",

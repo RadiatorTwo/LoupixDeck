@@ -96,7 +96,7 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
     private Func<Task> _openStripEditor;
 
     /// <summary>Scale of the segment preview over its device size.</summary>
-    private const float PreviewScale = 2f;
+    private const float PreviewScale = 3f;
 
     /// <summary>
     /// Tells the editor which side strip this dial's segment is on: the rotary
@@ -141,6 +141,7 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
         OnPropertyChanged(nameof(ShowStripStyle));
         OnPropertyChanged(nameof(ShowStripModeHint));
         OnPropertyChanged(nameof(StripModeHint));
+        OnPropertyChanged(nameof(ShowNoPreview));
 
         // The strip tap runs only in Dial labels mode, so its strip cannot stay the target.
         if (!ShowStripStyle && ReferenceEquals(ActiveSlot, StripTapSlot))
@@ -177,12 +178,19 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
     }
 
     /// <summary>
-    /// The dial's segment of the side strip, twice its device size. Cut from the strip as the device
+    /// The dial's segment of the side strip, three times its device size. Cut from the strip as the device
     /// last drew it, so values and plugin drawing show; drawn here from the dial's own style while the
     /// strip has not been drawn yet (no device). Null outside Dial labels mode.
     /// </summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowNoPreview))]
     public partial SkiaSharp.SKBitmap PreviewImage { get; set; }
+
+    /// <summary>
+    /// True when the preview area has nothing to show: a dial without a screen or strip segment of
+    /// its own (the Live S, a device without side strips).
+    /// </summary>
+    public bool ShowNoPreview => !IsWheel && !ShowStripModeHint && PreviewImage == null;
 
     /// <summary>Redraws <see cref="PreviewImage"/> from the strip mirror, or from the dial alone.</summary>
     private void UpdatePreview()
@@ -344,6 +352,7 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
         OnPropertyChanged(nameof(ShowStripStyle));
         OnPropertyChanged(nameof(ShowStripModeHint));
         OnPropertyChanged(nameof(StripModeHint));
+        OnPropertyChanged(nameof(ShowNoPreview));
         OnPropertyChanged(nameof(StripIconGlyph));
         OnPropertyChanged(nameof(StripIconFontFamily));
         OnPropertyChanged(nameof(StripIconImage));

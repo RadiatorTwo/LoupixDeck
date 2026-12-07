@@ -913,6 +913,7 @@
   "RotaryButton_FeelSlow3Tip": "One step every three clicks in the same direction. A pause or a change of direction starts that count again. Useful for very fine adjustments.",
   "RotaryButton_InvertTurn": "Invert direction",
   "RotaryButton_LabelShownForThisKnob": "Label shown for this dial on the side strip (Razer, Dial labels mode)",
+  "RotaryButton_NoPreview": "This dial has no display of its own to preview.",
   "RotaryButton_OpenStripEditor": "Open strip editor",
   "RotaryButton_RemoveAllCommandsInThis": "Remove all commands in this sequence",
   "RotaryButton_RemoveCommand": "Remove command",
