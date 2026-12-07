@@ -55,6 +55,28 @@ public static class DeviceRegistry
             string.Equals(d.ProductId, pid, StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>
+    /// How well content made on the model <paramref name="madeForSlug"/> fits <paramref name="device"/>.
+    /// Models with the same keys, dials and strips share content: the Loupedeck Live and the
+    /// Razer Stream Controller are the same hardware under two names. The Loupedeck CT has the
+    /// same upper part plus a wheel and extra buttons, so its content fits only partially.
+    /// </summary>
+    public static DeviceFit FitOf(string madeForSlug, DeviceInfo device)
+    {
+        if (string.IsNullOrEmpty(madeForSlug) || device is null)
+            return DeviceFit.None;
+
+        if (string.Equals(madeForSlug, device.Slug, StringComparison.OrdinalIgnoreCase))
+            return DeviceFit.Exact;
+
+        DeviceInfo madeFor = SupportedDevices.FirstOrDefault(d =>
+            string.Equals(d.Slug, madeForSlug, StringComparison.OrdinalIgnoreCase));
+        if (madeFor is null || madeFor.Geometry != device.Geometry)
+            return DeviceFit.None;
+
+        return madeFor.HasWheel == device.HasWheel ? DeviceFit.Exact : DeviceFit.Partial;
+    }
+
     private static string Slugify(string name)
     {
         var sb = new StringBuilder(name.Length);
