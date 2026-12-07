@@ -59,7 +59,8 @@ public static class DeviceRegistry
     /// How well content made on the model <paramref name="madeForSlug"/> fits <paramref name="device"/>.
     /// Models with the same keys, dials and strips share content: the Loupedeck Live and the
     /// Razer Stream Controller are the same hardware under two names. The Loupedeck CT has the
-    /// same upper part plus a wheel and extra buttons, so its content fits only partially.
+    /// same upper part plus a wheel and extra buttons: CT content fits a model without them
+    /// fully (it has nothing to put there), while other content leaves them empty on a CT.
     /// </summary>
     public static DeviceFit FitOf(string madeForSlug, DeviceInfo device)
     {
@@ -74,7 +75,7 @@ public static class DeviceRegistry
         if (madeFor is null || madeFor.Geometry != device.Geometry)
             return DeviceFit.None;
 
-        return madeFor.HasWheel == device.HasWheel ? DeviceFit.Exact : DeviceFit.Partial;
+        return madeFor.HasWheel || !device.HasWheel ? DeviceFit.Exact : DeviceFit.Partial;
     }
 
     private static string Slugify(string name)

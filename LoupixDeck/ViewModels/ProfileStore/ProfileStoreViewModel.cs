@@ -152,7 +152,7 @@ public sealed partial class ProfileStoreViewModel : DialogViewModelBase<DialogRe
 
             _allItems.Clear();
             _allItems.AddRange(result.Entries
-                .Select(e => new ProfileStoreRowViewModel(e, Fit(e), _device.Info.HasWheel))
+                .Select(e => new ProfileStoreRowViewModel(e, Fit(e)))
                 .OrderBy(r => r.Fit)
                 .ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase));
 
@@ -238,12 +238,10 @@ public sealed partial class ProfileStoreViewModel : DialogViewModelBase<DialogRe
 /// <summary>One entry of the community profile list.</summary>
 public sealed partial class ProfileStoreRowViewModel : ObservableObject
 {
-    /// <param name="deviceHasWheel">True when the connected device has the wheel; says which way a partial fit goes.</param>
-    public ProfileStoreRowViewModel(ProfileCatalogEntry entry, DeviceFit fit, bool deviceHasWheel)
+    public ProfileStoreRowViewModel(ProfileCatalogEntry entry, DeviceFit fit)
     {
         Entry = entry;
         Fit = fit;
-        _deviceHasWheel = deviceHasWheel;
         ImageUrls = new[] { entry.Preview }
             .Concat(entry.Screenshots ?? [])
             .Where(IsHttpsUrl)
@@ -251,7 +249,6 @@ public sealed partial class ProfileStoreRowViewModel : ObservableObject
             .ToList();
     }
 
-    private readonly bool _deviceHasWheel;
 
     /// <summary>The preview first, then the screenshots; only HTTPS URLs.</summary>
     private IReadOnlyList<string> ImageUrls { get; }
@@ -316,9 +313,7 @@ public sealed partial class ProfileStoreRowViewModel : ObservableObject
     public string MismatchText => Fit switch
     {
         DeviceFit.Exact => string.Empty,
-        DeviceFit.Partial => _deviceHasWheel
-            ? Loc.Tr("ProfileStore_PartialFitUnassigned", DeviceName)
-            : Loc.Tr("ProfileStore_PartialFitUnused", DeviceName),
+        DeviceFit.Partial => Loc.Tr("ProfileStore_PartialFitUnassigned", DeviceName),
         _ => Entry.SupportsCurrentPlatform()
             ? Loc.Tr("ProfileStore_OtherDevice")
             : Loc.Tr("ProfileStore_OtherPlatform")

@@ -1687,7 +1687,6 @@
   "ProfileStore_License": "Lizenz: {0}",
   "ProfileStore_OtherDevice": "Für ein anderes Gerät erstellt. Tasten und Drehregler passen eventuell nicht.",
   "ProfileStore_OtherPlatform": "Für ein anderes System erstellt. Tastenkürzel und gestartete Programme funktionieren hier eventuell nicht.",
-  "ProfileStore_PartialFitUnused": "Für {0} erstellt: Rad und Zusatztasten werden nicht genutzt.",
   "ProfileStore_PartialFitUnassigned": "Für {0} erstellt: Rad und Zusatztasten bleiben unbelegt.",
   "MainWindow_BrowseCommunityProfiles": "Community-Profile…",
   "Settings_BrowseCommunityProfiles": "Community-Profile…",
