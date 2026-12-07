@@ -3342,7 +3342,7 @@ public static class BitmapHelper
     /// key's label gets (ActionAssignment's LabelTextSizePx), so the strips match the keys
     /// and a word such as "Changes" fits the 60 px strip on one line. Values stay bold.
     /// </summary>
-    private const int StripLabelTextSize = 11;
+    private const int StripLabelTextSize = RotaryButton.DefaultStripTextSize;
 
     /// <summary>
     /// Renders a side strip in segmented mode: the strip's full height is split into
@@ -3517,7 +3517,8 @@ public static class BitmapHelper
     /// empty bar would claim a value the command never reported.
     /// </para>
     /// <paramref name="fill"/> overrides the bar's fill color and <paramref name="textTop"/>
-    /// moves the top of the text stack down (for an icon above it); null keeps the defaults.
+    /// moves the top of the text stack down (for an icon above it); <paramref name="textColor"/> and
+    /// <paramref name="textSize"/> restyle the text. Null keeps the defaults.
     /// </summary>
     private static void DrawAdjustmentIndicator(
         SKCanvas canvas,
@@ -3527,8 +3528,12 @@ public static class BitmapHelper
         float top,
         float segmentHeight,
         SKColor? fill = null,
-        float? textTop = null)
+        float? textTop = null,
+        SKColor? textColor = null,
+        float? textSize = null)
     {
+        SKColor color = textColor ?? SKColors.White;
+        float size = textSize ?? StripLabelTextSize;
         bool hasBar = !double.IsNaN(value.Normalized);
         bool hasLabel = !string.IsNullOrWhiteSpace(label);
         bool hasText = !string.IsNullOrWhiteSpace(value.Text);
@@ -3538,7 +3543,7 @@ public static class BitmapHelper
             // Caption only — same treatment a plain label gets, so the two look alike.
             if (hasText || hasLabel)
             {
-                DrawTextAt(canvas, hasText ? value.Text : label, SKColors.White, StripLabelTextSize, centered: true,
+                DrawTextAt(canvas, hasText ? value.Text : label, color, size, centered: true,
                     posX: 0, posY: top, imageWidth: width, imageHeight: segmentHeight, bold: hasText);
             }
 
@@ -3574,40 +3579,43 @@ public static class BitmapHelper
         if (hasLabel && hasText)
         {
             float half = textHeight / 2f;
-            DrawTextAt(canvas, label, SKColors.White, StripLabelTextSize, centered: true,
+            DrawTextAt(canvas, label, color, size, centered: true,
                 posX: 0, posY: textStart, imageWidth: width, imageHeight: half, bold: false);
-            DrawTextAt(canvas, value.Text, SKColors.White, StripLabelTextSize, centered: true,
+            DrawTextAt(canvas, value.Text, color, size, centered: true,
                 posX: 0, posY: textStart + half, imageWidth: width, imageHeight: half, bold: true);
             return;
         }
 
         if (hasLabel || hasText)
         {
-            DrawTextAt(canvas, hasText ? value.Text : label, SKColors.White, StripLabelTextSize, centered: true,
+            DrawTextAt(canvas, hasText ? value.Text : label, color, size, centered: true,
                 posX: 0, posY: textStart, imageWidth: width, imageHeight: textHeight, bold: hasText);
         }
     }
 
     /// <summary>
     /// How a dial's segment on a segmented side strip is styled: an optional icon, the bar or arc
-    /// indicator, its accent color and whether the value text shows. The default is today's plain
-    /// label and grey bar with the value.
+    /// indicator, its accent color, whether the value text shows, and the color and size of the
+    /// text. The default is today's plain white label and grey bar with the value.
     /// </summary>
     public readonly record struct StripSegmentStyle(
-        string Icon, StripIndicatorStyle Indicator, SKColor Accent, bool ShowValue = true)
+        string Icon, StripIndicatorStyle Indicator, SKColor Accent, bool ShowValue, SKColor TextColor, float TextSize)
     {
-        public static StripSegmentStyle Default { get; } = new(null, StripIndicatorStyle.Bar, IndicatorFill);
+        public static StripSegmentStyle Default { get; } =
+            new(null, StripIndicatorStyle.Bar, IndicatorFill, true, SKColors.White, StripLabelTextSize);
 
         public bool IsDefault => string.IsNullOrEmpty(Icon)
                                  && Indicator == StripIndicatorStyle.Bar
                                  && Accent == IndicatorFill
-                                 && ShowValue;
+                                 && ShowValue
+                                 && TextColor == SKColors.White
+                                 && TextSize == StripLabelTextSize;
 
         public static StripSegmentStyle From(RotaryButton button) =>
             button == null
                 ? Default
                 : new StripSegmentStyle(button.StripIcon, button.StripIndicator, button.StripAccentColor.ToSKColor(),
-                    button.StripShowValue);
+                    button.StripShowValue, button.StripTextColor.ToSKColor(), button.StripTextSize);
     }
 
     /// <summary>
@@ -3650,7 +3658,7 @@ public static class BitmapHelper
                 // Without an icon the caption takes the whole segment, as an unstyled one does.
                 float textTop = hasIcon ? top + 50f : top;
                 float textHeight = hasIcon ? ((top + segmentHeight) - textTop - 2f) : segmentHeight;
-                DrawTextAt(canvas, caption, SKColors.White, StripLabelTextSize, centered: true,
+                DrawTextAt(canvas, caption, style.TextColor, style.TextSize, centered: true,
                     posX: 0, posY: textTop, imageWidth: width, imageHeight: textHeight, bold: hasText);
             }
 
@@ -3668,7 +3676,8 @@ public static class BitmapHelper
                 textTop = top + 28f;
             }
 
-            DrawAdjustmentIndicator(canvas, current, label, width, top, segmentHeight, style.Accent, textTop);
+            DrawAdjustmentIndicator(canvas, current, label, width, top, segmentHeight, style.Accent, textTop,
+                style.TextColor, style.TextSize);
             return;
         }
 
@@ -3677,7 +3686,7 @@ public static class BitmapHelper
         const float ArcStroke = 4f;
         const float ArcInset = 2f;
         string text = hasText ? current.Text : null;
-        bool textInside = text != null && !hasIcon && MeasureStripText(text, bold: true) <= 34f;
+        bool textInside = text != null && !hasIcon && MeasureStripText(text, bold: true, style.TextSize) <= 34f;
         float arcSize = (text != null && !textInside && !hasIcon) ? 40f : 44f;
         float labelHeight = hasLabel ? 15f : 0f;
         float labelGap = hasLabel ? 17f : 0f;
@@ -3693,8 +3702,8 @@ public static class BitmapHelper
         if (hasLabel)
         {
             // One line only: shrunk, then ellipsized, to fit the width instead of wrapping.
-            string fitted = FitStripLine(label.Trim(), width - 4f, out float labelSize);
-            DrawTextAt(canvas, fitted, SKColors.White, labelSize, centered: true,
+            string fitted = FitStripLine(label.Trim(), width - 4f, style.TextSize, out float labelSize);
+            DrawTextAt(canvas, fitted, style.TextColor, labelSize, centered: true,
                 posX: 0, posY: blockTop + 1f, imageWidth: width, imageHeight: labelHeight, bold: false);
         }
 
@@ -3712,13 +3721,13 @@ public static class BitmapHelper
 
         if (textInside)
         {
-            DrawTextAt(canvas, text, SKColors.White, StripLabelTextSize, centered: true,
+            DrawTextAt(canvas, text, style.TextColor, style.TextSize, centered: true,
                 posX: arcLeft, posY: arcTop, imageWidth: arcSize, imageHeight: arcSize, bold: true);
             return;
         }
 
         float textTopBelow = (arcTop + arcSize) + 1f;
-        DrawTextAt(canvas, text, SKColors.White, StripLabelTextSize, centered: true,
+        DrawTextAt(canvas, text, style.TextColor, style.TextSize, centered: true,
             posX: 0, posY: textTopBelow, imageWidth: width,
             imageHeight: Math.Max(12f, ((top + segmentHeight) - textTopBelow) - 2f), bold: true);
     }
@@ -3795,12 +3804,13 @@ public static class BitmapHelper
 
     /// <summary>
     /// Fits a regular-weight caption on one line of <paramref name="maxWidth"/>: the strip text
-    /// size, shrunk down to 8 px, then cut with an ellipsis if it still does not fit.
+    /// size (<paramref name="startSize"/>), shrunk down to 8 px, then cut with an ellipsis if it
+    /// still does not fit.
     /// </summary>
-    private static string FitStripLine(string text, float maxWidth, out float size)
+    private static string FitStripLine(string text, float maxWidth, float startSize, out float size)
     {
         const float MinSize = 8f;
-        size = StripLabelTextSize;
+        size = startSize;
         while (size > MinSize && MeasureStripText(text, false, size) > maxWidth)
             size -= 1f;
 

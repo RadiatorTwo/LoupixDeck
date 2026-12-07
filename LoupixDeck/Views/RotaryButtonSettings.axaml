@@ -370,12 +370,26 @@
                     <CheckBox Content="{loc:Tr RotaryButton_StripShowValue}"
                               IsChecked="{Binding ButtonData.StripShowValue, Mode=TwoWay}" />
                 </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,4">
+                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,20,4">
                     <TextBlock Text="{loc:Tr RotaryButton_StripAccent}" VerticalAlignment="Center" />
                     <ccp:ColorPicker Width="120" IsAlphaEnabled="False"
                                      Color="{Binding ButtonData.StripAccentColor, Mode=TwoWay}" />
                     <Button Content="{loc:Tr RotaryButton_StripAccentReset}"
                             Command="{Binding ResetStripAccentCommand}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,20,4">
+                    <TextBlock Text="{loc:Tr RotaryButton_StripTextColor}" VerticalAlignment="Center" />
+                    <ccp:ColorPicker Width="120" IsAlphaEnabled="False"
+                                     Color="{Binding ButtonData.StripTextColor, Mode=TwoWay}" />
+                    <Button Content="{loc:Tr RotaryButton_StripAccentReset}"
+                            Command="{Binding ResetStripTextColorCommand}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,4">
+                    <TextBlock Text="{loc:Tr RotaryButton_StripTextSize}" VerticalAlignment="Center" />
+                    <NumericUpDown Width="110" Increment="1" FormatString="0"
+                                   Minimum="{Binding MinStripTextSize}"
+                                   Maximum="{Binding MaxStripTextSize}"
+                                   Value="{Binding StripTextSize, Mode=TwoWay}" />
                 </StackPanel>
             </WrapPanel>
 

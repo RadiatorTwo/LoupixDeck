@@ -57,6 +57,9 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
                 SelectedStripIndicator = StripIndicatorOptions.FirstOrDefault(o => o.Style == ButtonData.StripIndicator)
                                          ?? StripIndicatorOptions[0];
                 break;
+            case nameof(RotaryButton.StripTextSize):
+                OnPropertyChanged(nameof(StripTextSize));
+                break;
             case nameof(RotaryButton.StripLook):
                 SelectedStripLook = StripLookOptions.FirstOrDefault(o => o.Look == ButtonData.StripLook)
                                     ?? StripLookOptions[0];
@@ -167,6 +170,7 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
         OnPropertyChanged(nameof(StripIconFontFamily));
         OnPropertyChanged(nameof(StripIconImage));
         OnPropertyChanged(nameof(HasStripIcon));
+        OnPropertyChanged(nameof(StripTextSize));
         OnPropertyChanged(nameof(SplitOptions));
         OnPropertyChanged(nameof(KnobLabel));
         OnPropertyChanged(nameof(RotaryLeftSlot));
@@ -346,6 +350,34 @@ public partial class RotaryButtonSettingsViewModel : DialogViewModelBase<RotaryB
     {
         if (ButtonData != null)
             ButtonData.StripAccentColor = RotaryButton.DefaultStripAccent;
+    }
+
+    /// <summary>Puts the strip text color back to the default white.</summary>
+    [RelayCommand]
+    private void ResetStripTextColor()
+    {
+        if (ButtonData != null)
+            ButtonData.StripTextColor = RotaryButton.DefaultStripTextColor;
+    }
+
+    /// <summary>Smallest strip text size, for the size field.</summary>
+    public decimal MinStripTextSize => RotaryButton.MinStripTextSize;
+
+    /// <summary>Largest strip text size, for the size field.</summary>
+    public decimal MaxStripTextSize => RotaryButton.MaxStripTextSize;
+
+    /// <summary>
+    /// Size of the label and value text on the strip, as the decimal the size field binds to. Writes
+    /// through to the button, which keeps it in range.
+    /// </summary>
+    public decimal StripTextSize
+    {
+        get => ButtonData?.StripTextSize ?? RotaryButton.DefaultStripTextSize;
+        set
+        {
+            if (ButtonData != null)
+                ButtonData.StripTextSize = (int)Math.Round(value);
+        }
     }
 
     /// <summary>The split modes offered for the wheel screen. Empty for any other dial.</summary>
