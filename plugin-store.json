@@ -1045,17 +1045,17 @@
         "Wardrobe."
       ],
       "release": {
-        "version": "1.0.0",
-        "tag": "v1.0.0",
-        "publishedAt": "2026-12-07T17:35:51Z",
+        "version": "1.0.1",
+        "tag": "v1.0.1",
+        "publishedAt": "2026-12-07T17:52:10Z",
         "sdkVersion": "1.36.0",
-        "releaseNotesUrl": "https://github.com/vividflash/LoupixDeck.Plugin.Wardrobe/releases/tag/v1.0.0",
+        "releaseNotesUrl": "https://github.com/vividflash/LoupixDeck.Plugin.Wardrobe/releases/tag/v1.0.1",
         "packages": [
           {
             "platform": "any",
-            "fileName": "wardrobe-1.0.0-any.zip",
-            "downloadUrl": "https://github.com/vividflash/LoupixDeck.Plugin.Wardrobe/releases/download/v1.0.0/wardrobe-1.0.0-any.zip",
-            "sha256": "3b78c25d4908db0813ab3020510bbf143fd94056ac9eed58be4bac361d056a51"
+            "fileName": "wardrobe-1.0.1-any.zip",
+            "downloadUrl": "https://github.com/vividflash/LoupixDeck.Plugin.Wardrobe/releases/download/v1.0.1/wardrobe-1.0.1-any.zip",
+            "sha256": "c90f53d1becc07dc0fcd603b539a96231e1ca3913f14bd98bf12b97f22e363e6"
           }
         ]
       }
