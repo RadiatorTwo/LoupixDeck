@@ -44,7 +44,11 @@
                           HorizontalScrollBarVisibility="Disabled"
                           VerticalScrollBarVisibility="Auto">
             <StackPanel Spacing="12" Margin="0,0,14,0">
+            <!-- MinWidth (issue #757): the CT wheel preview alone is only 200 wide, and the
+                 generated-background card below takes this card's width; without a floor its
+                 colour row (three pickers and the middle-colour toggle) is clipped. -->
             <Border x:Name="DevicePreviewCard"
+                    MinWidth="380"
                     Background="{DynamicResource AppSurface}"
                     BorderBrush="{DynamicResource AppBorderSubtle}"
                     BorderThickness="1"
