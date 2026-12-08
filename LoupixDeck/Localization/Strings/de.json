@@ -1004,6 +1004,8 @@
   "Settings_WheelPages": "Mittleres Rad",
   "Settings_IndependentWheelPages": "Rad-Modi unabhängig von den Touch-Seiten",
   "Settings_IndependentWheelPagesHint": "Wenn aktiv, behält das mittlere Rad in diesem Arbeitsbereich eigene Rad-Modi, und ein Wechsel der Touch-Seite lässt das Rad unverändert. Ausgeschaltet hat jede Touch-Seite eigene Rad-Modi.",
+  "Settings_WheelFollowsTouchBackground": "Rad-Hintergrund folgt den Touch-Seiten",
+  "Settings_WheelFollowsTouchBackgroundHint": "Wenn aktiv, sieht der Hintergrund des mittleren Rads immer aus wie der Hintergrund, der gerade hinter den Touch-Tasten angezeigt wird. So wirkt alles einheitlich und passt sich beim Wechsel der Touch-Seite an.",
   "Settings_WheelBackgroundsHint": "Die Rad-Modi, die das Rad gerade zeigt. Klicke auf einen, um ihm einen Verlauf oder ein Bild als Hintergrund zu geben.",
   "Settings_WheelModeNumberFmt": "Rad-Modus {0}",
   "Settings_EditWheelBackground": "Hintergrund bearbeiten",

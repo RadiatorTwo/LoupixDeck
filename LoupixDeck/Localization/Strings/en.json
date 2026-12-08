@@ -1004,6 +1004,8 @@
   "Settings_WheelPages": "Centre wheel",
   "Settings_IndependentWheelPages": "Wheel modes independent of touch pages",
   "Settings_IndependentWheelPagesHint": "When on, the centre wheel of this workspace keeps its own wheel modes, and switching the touch page leaves the wheel as it is. When off, every touch page has its own wheel modes.",
+  "Settings_WheelFollowsTouchBackground": "Wheel background follows touch pages",
+  "Settings_WheelFollowsTouchBackgroundHint": "When on, the centre wheel background always looks like the background currently shown behind the touch buttons. This gives a uniform look that adapts as you change touch pages.",
   "Settings_WheelBackgroundsHint": "The wheel modes the wheel shows now. Click one to give it a gradient or a picture as background.",
   "Settings_WheelModeNumberFmt": "Wheel mode {0}",
   "Settings_EditWheelBackground": "Edit background",

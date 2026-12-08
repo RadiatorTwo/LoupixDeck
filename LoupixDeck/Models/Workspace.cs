@@ -205,6 +205,17 @@ public partial class Workspace : ObservableObject
     public bool ShouldSerializeIndependentWheelPages() => IndependentWheelPages;
 
     /// <summary>
+    /// Whether the CT centre wheel shows the background of the touch page on screen, inherited
+    /// one included, instead of the backgrounds of its own wheel modes (issue #760). Off when
+    /// absent, so a file written before this existed keeps its wheel backgrounds; workspaces
+    /// created since start with it on.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool WheelFollowsTouchBackground { get; set; }
+
+    public bool ShouldSerializeWheelFollowsTouchBackground() => WheelFollowsTouchBackground;
+
+    /// <summary>
     /// The wheel's own pages, used while <see cref="IndependentWheelPages"/> is on. Kept when the
     /// switch goes off, so switching back restores them.
     /// </summary>

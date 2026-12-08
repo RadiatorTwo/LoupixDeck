@@ -342,7 +342,7 @@ public partial class LoupedeckConfig : ObservableObject
 
         if (Profiles.Count == 0)
         {
-            var workspace = new Workspace { Name = "Home", IndependentWheelPages = true };
+            var workspace = new Workspace { Name = "Home", IndependentWheelPages = true, WheelFollowsTouchBackground = true };
             var profile = new Profile { Name = "Default", HomeWorkspaceId = workspace.Id };
             profile.Workspaces.Add(workspace);
             Profiles.Add(profile);

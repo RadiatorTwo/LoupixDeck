@@ -3875,13 +3875,10 @@ public static class BitmapHelper
     /// layers. The caller owns the bitmap and publishes it as the wheel's rendered image.
     /// </summary>
     public static SKBitmap RenderWheelCanvas(RotaryButton wheel, TouchButton canvas,
-        LoupixDeck.PluginSdk.AdjustmentValue? value, int size)
+        LoupixDeck.PluginSdk.AdjustmentValue? value, int size, WheelBackdrop backdrop)
     {
         ArgumentNullException.ThrowIfNull(wheel);
         ArgumentNullException.ThrowIfNull(canvas);
-
-        // Baked before the render gate is taken, like the touch keys resolve their wallpaper.
-        SKBitmap background = GetOrBakeSlot(wheel.WheelBackground, size, size);
 
         // Recorded, so the on-screen view can draw the wheel sharp at its own size (#251).
         using var recording = new RecordedRender(size, size);
@@ -3889,7 +3886,7 @@ public static class BitmapHelper
         lock (SkiaRenderGate.Sync)
         {
             var skCanvas = recording.Canvas;
-            DrawWheelBackground(skCanvas, background, wheel.WheelBackground.Opacity,
+            DrawWheelBackground(skCanvas, backdrop,
                 canvas.BackgroundEnabled ? canvas.BackColor.ToSKColor() : SKColors.Black, size);
             DrawLayers(skCanvas, canvas.Layers, size, size, new DialRenderContext(wheel.DisplayText, value));
             return recording.Finish();
@@ -4074,7 +4071,7 @@ public static class BitmapHelper
     /// The caller owns the bitmap.
     /// </summary>
     public static SKBitmap RenderWheelSegments(RotaryButton wheel, LoupixDeck.PluginSdk.AdjustmentValue? value,
-        int size)
+        int size, WheelBackdrop backdrop)
     {
         ArgumentNullException.ThrowIfNull(wheel);
 
@@ -4082,7 +4079,6 @@ public static class BitmapHelper
         var segments = wheel.ActiveSegments();
         var shared = wheel.SplitCanvas;
         var dial = new DialRenderContext(wheel.DisplayText, value);
-        SKBitmap background = GetOrBakeSlot(wheel.WheelBackground, size, size);
 
         // Recorded, so the on-screen view can draw the wheel sharp at its own size (#251).
         using var recording = new RecordedRender(size, size);
@@ -4090,7 +4086,7 @@ public static class BitmapHelper
         lock (SkiaRenderGate.Sync)
         {
             var canvas = recording.Canvas;
-            DrawWheelBackground(canvas, background, wheel.WheelBackground.Opacity,
+            DrawWheelBackground(canvas, backdrop,
                 shared is { BackgroundEnabled: true } ? shared.BackColor.ToSKColor() : SKColors.Black, size);
             if (shared != null)
                 DrawLayers(canvas, shared.Layers.Where(l => l is { BehindSegments: true }), size, size, dial);
@@ -4121,15 +4117,38 @@ public static class BitmapHelper
         }
     }
 
+    /// <summary>The resolved background of the wheel screen and the dim drawn over it; a null
+    /// bitmap means none.</summary>
+    public readonly record struct WheelBackdrop(SKBitmap Bitmap, double Opacity);
+
     /// <summary>
-    /// Paints the wheel screen's background: the wheel mode's own background (issue #743), baked to
-    /// the screen, with its dim on top, or <paramref name="fallback"/> when the mode has none. The
-    /// mode's background wins over the background colour of its canvas, which defaults to black and
-    /// would otherwise hide it.
+    /// Resolves the background behind the wheel screen, before the render gate is taken: the
+    /// touch page's main wallpaper as the touch keys draw it when the workspace's wheel follows the
+    /// touch pages (issue #760), otherwise the wheel mode's own background (issue #743) baked to
+    /// the screen.
     /// </summary>
-    private static void DrawWheelBackground(SKCanvas canvas, SKBitmap background, double opacity,
-        SKColor fallback, int size)
+    public static WheelBackdrop ResolveWheelBackdrop(LoupedeckConfig config, RotaryButton wheel, int size)
     {
+        if (config?.ActiveWorkspace?.WheelFollowsTouchBackground == true)
+        {
+            // The panel-sized bake the touch keys use, so following costs no extra bake.
+            var (wallpaper, opacity) = ResolveWallpaper(config);
+            return new WheelBackdrop(wallpaper, opacity);
+        }
+
+        WallpaperSlot slot = wheel?.WheelBackground;
+        return new WheelBackdrop(GetOrBakeSlot(slot, size, size), slot?.Opacity ?? 0);
+    }
+
+    /// <summary>
+    /// Paints the wheel screen's background: the resolved <paramref name="backdrop"/>, its largest
+    /// centred square scaled to the screen, with its dim on top, or <paramref name="fallback"/>
+    /// when there is none. The backdrop wins over the background colour of the mode's canvas,
+    /// which defaults to black and would otherwise hide it.
+    /// </summary>
+    private static void DrawWheelBackground(SKCanvas canvas, WheelBackdrop backdrop, SKColor fallback, int size)
+    {
+        SKBitmap background = backdrop.Bitmap;
         if (background == null)
         {
             canvas.Clear(fallback);
@@ -4137,10 +4156,13 @@ public static class BitmapHelper
         }
 
         canvas.Clear(SKColors.Black);
-        canvas.DrawBitmap(background, new SKRect(0, 0, size, size));
-        if (opacity > 0)
+        int side = Math.Min(background.Width, background.Height);
+        var source = SKRect.Create((background.Width - side) / 2f, (background.Height - side) / 2f, side, side);
+        canvas.DrawBitmap(background, source, new SKRect(0, 0, size, size),
+            new SKSamplingOptions(SKFilterMode.Linear), paint: null);
+        if (backdrop.Opacity > 0)
         {
-            using var dim = new SKPaint { Color = new SKColor(0, 0, 0, (byte)(255 * opacity)) };
+            using var dim = new SKPaint { Color = new SKColor(0, 0, 0, (byte)(255 * backdrop.Opacity)) };
             canvas.DrawRect(0, 0, size, size, dim);
         }
     }
@@ -4181,9 +4203,9 @@ public static class BitmapHelper
     /// segment's <see cref="DrawAdjustmentIndicator"/>: a <c>NaN</c> position draws the text
     /// without an arc.
     /// </summary>
-    public static SKBitmap RenderWheelScreen(RotaryButton wheel, LoupixDeck.PluginSdk.AdjustmentValue? value, int size)
+    public static SKBitmap RenderWheelScreen(RotaryButton wheel, LoupixDeck.PluginSdk.AdjustmentValue? value, int size,
+        WheelBackdrop backdrop)
     {
-        SKBitmap background = GetOrBakeSlot(wheel?.WheelBackground, size, size);
 
         // Recorded, so the on-screen view can draw the wheel sharp at its own size (#251).
         using var recording = new RecordedRender(size, size);
@@ -4191,7 +4213,7 @@ public static class BitmapHelper
         lock (SkiaRenderGate.Sync)
         {
             var canvas = recording.Canvas;
-            DrawWheelBackground(canvas, background, wheel?.WheelBackground.Opacity ?? 0, SKColors.Black, size);
+            DrawWheelBackground(canvas, backdrop, SKColors.Black, size);
 
             var label = wheel?.DisplayText;
             bool hasLabel = !string.IsNullOrWhiteSpace(label);

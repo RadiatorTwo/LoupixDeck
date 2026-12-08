@@ -1004,6 +1004,8 @@
   "Settings_WheelPages": "Rueda central",
   "Settings_IndependentWheelPages": "Modos de rueda independientes de las páginas táctiles",
   "Settings_IndependentWheelPagesHint": "Cuando está activo, la rueda central de este espacio de trabajo tiene sus propios modos de rueda y cambiar la página táctil no cambia la rueda. Desactivado, cada página táctil tiene sus propios modos de rueda.",
+  "Settings_WheelFollowsTouchBackground": "El fondo de la rueda sigue a las páginas táctiles",
+  "Settings_WheelFollowsTouchBackgroundHint": "Cuando está activo, el fondo de la rueda central siempre se ve como el fondo que se muestra en ese momento detrás de los botones táctiles. Así todo tiene un aspecto uniforme que se adapta al cambiar de página táctil.",
   "Settings_WheelBackgroundsHint": "Los modos de rueda que muestra la rueda ahora. Haz clic en uno para darle un degradado o una imagen de fondo.",
   "Settings_WheelModeNumberFmt": "Modo de rueda {0}",
   "Settings_EditWheelBackground": "Editar fondo",
