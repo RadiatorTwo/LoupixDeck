@@ -187,6 +187,7 @@
   "Device_CurrentTotalWheelModes": "Active / total wheel modes on this touch page",
   "Device_AddWheelMode": "Add wheel mode",
   "Device_DeleteWheelMode": "Delete current wheel mode",
+  "Device_DuplicateWheelMode": "Duplicate current wheel mode",
   "Device_TouchPagesTitle": "Touch pages",
   "Device_WheelModesTitle": "Wheel modes",
   "Device_WheelModeLabelPlaceholder": "Wheel label",

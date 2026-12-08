@@ -547,18 +547,28 @@ public partial class LoupedeckLiveSController
         SelectWheelModeIndex(page, page.WheelModeIndex + step);
     }
 
-    /// <summary>Adds an empty wheel mode after the active one and activates it.</summary>
-    public void AddWheelMode()
+    /// <summary>
+    /// Adds a wheel mode after the active one and activates it: empty, or filled from
+    /// <paramref name="snapshot"/> (a <see cref="Services.ButtonSnapshot"/> of a wheel mode or dial).
+    /// </summary>
+    public void AddWheelMode(string snapshot = null)
     {
         var page = config.CurrentWheelHost;
         if (page == null) return;
         CloseWheelMenu(redraw: false);
 
+        RotaryButton mode = Models.TouchButtonPage.NewWheelMode();
+        Services.ButtonSnapshot.Apply(snapshot, mode);
+
         var insertAt = Math.Clamp(page.WheelModeIndex + 1, 0, page.WheelModes.Count);
-        page.WheelModes.Insert(insertAt, Models.TouchButtonPage.NewWheelMode());
+        page.WheelModes.Insert(insertAt, mode);
         page.NotifyWheelModesChanged();
         SelectWheelModeIndex(page, insertAt);
     }
+
+    /// <summary>Adds a copy of the active wheel mode after it and activates the copy (issue #759).</summary>
+    public void DuplicateWheelMode() =>
+        AddWheelMode(Services.ButtonSnapshot.Capture(config.CurrentWheelHost?.Wheel));
 
     /// <summary>Deletes the active wheel mode; the last remaining mode is never deleted.</summary>
     public void DeleteWheelMode()

@@ -187,6 +187,7 @@
   "Device_CurrentTotalWheelModes": "Aktiver / alle Rad-Modi dieser Touch-Seite",
   "Device_AddWheelMode": "Rad-Modus hinzufügen",
   "Device_DeleteWheelMode": "Aktuellen Rad-Modus löschen",
+  "Device_DuplicateWheelMode": "Aktuellen Rad-Modus duplizieren",
   "Device_TouchPagesTitle": "Touch-Seiten",
   "Device_WheelModesTitle": "Rad-Modi",
   "Device_WheelModeLabelPlaceholder": "Rad-Beschriftung",

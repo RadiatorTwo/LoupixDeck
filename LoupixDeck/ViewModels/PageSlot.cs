@@ -15,8 +15,8 @@ public enum PageSlot
     RightRotary,
 
     /// <summary>
-    /// The CT centre wheel's modes. Only their background is copied and pasted (issue #758); the
-    /// page items stay off this pager.
+    /// The CT centre wheel's modes: copied and pasted whole (issue #759) and by their background
+    /// alone (issue #758).
     /// </summary>
     Wheel
 }

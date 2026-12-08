@@ -75,6 +75,7 @@ public partial class MainWindowViewModel : ViewModelBase
     // Loupedeck CT centre-wheel modes of the current touch page (device view pager).
     public IRelayCommand AddWheelModeCommand { get; }
     public IRelayCommand DeleteWheelModeCommand { get; }
+    public IRelayCommand DuplicateWheelModeCommand { get; }
     public IRelayCommand NextWheelModeCommand { get; }
     public IRelayCommand PreviousWheelModeCommand { get; }
 
@@ -455,6 +456,7 @@ public partial class MainWindowViewModel : ViewModelBase
 
         AddWheelModeCommand = new RelayCommand(() => LoupedeckController.AddWheelMode());
         DeleteWheelModeCommand = new RelayCommand(() => LoupedeckController.DeleteWheelMode());
+        DuplicateWheelModeCommand = new RelayCommand(() => LoupedeckController.DuplicateWheelMode());
         NextWheelModeCommand = new RelayCommand(() => LoupedeckController.StepWheelMode(1));
         PreviousWheelModeCommand = new RelayCommand(() => LoupedeckController.StepWheelMode(-1));
 
@@ -1341,6 +1343,10 @@ public partial class MainWindowViewModel : ViewModelBase
             case PageSlot.RightRotary:
                 _clipboard.CopyPage(pages.GetCurrentRotaryPage(SideOf(slot)), ButtonKind.SideRotaryPage);
                 break;
+            // A wheel page is the wheel's dial, copied like a right-click on the wheel does (issue #759).
+            case PageSlot.Wheel:
+                _clipboard.Copy(_config.CurrentWheelHost?.Wheel, ButtonKind.Rotary);
+                break;
         }
     }
 
@@ -1363,10 +1369,13 @@ public partial class MainWindowViewModel : ViewModelBase
     private bool CopiesMirroredFolder(IEnumerable<CommandBinding> commands)
         => _config.CompanionLink != null && commands.SelectMany(Services.Folders.FolderCommand.ReferencedFolders).Any();
 
-    private bool CanPastePage(PageSlot slot) => !(slot == PageSlot.Touch && IsMirroredFolderOpen) && _clipboard.CanPasteInto(slot switch
+    private bool CanPastePage(PageSlot slot) => !(slot == PageSlot.Touch && IsMirroredFolderOpen)
+        && !(slot == PageSlot.Wheel && _config.CurrentWheelHost?.Wheel == null)
+        && _clipboard.CanPasteInto(slot switch
     {
         PageSlot.Touch => ButtonKind.TouchPage,
         PageSlot.Rotary => ButtonKind.RotaryPage,
+        PageSlot.Wheel => ButtonKind.Rotary,
         _ => ButtonKind.SideRotaryPage
     });
 
@@ -1380,9 +1389,12 @@ public partial class MainWindowViewModel : ViewModelBase
         if (!CanPastePage(slot)) return;
 
         IPageManager pages = LoupedeckController.PageManager;
-        bool empty = slot == PageSlot.Touch
-            ? ButtonSnapshot.IsEmpty(pages.CurrentTouchButtonPage)
-            : ButtonSnapshot.IsEmpty(pages.GetCurrentRotaryPage(RotarySideOf(slot)));
+        bool empty = slot switch
+        {
+            PageSlot.Touch => ButtonSnapshot.IsEmpty(pages.CurrentTouchButtonPage),
+            PageSlot.Wheel => _clipboard.IsEmpty(_config.CurrentWheelHost?.Wheel),
+            _ => ButtonSnapshot.IsEmpty(pages.GetCurrentRotaryPage(RotarySideOf(slot)))
+        };
         if (!empty && !await ConfirmOverwritePage()) return;
 
         await PastePage(slot, replace: true);
@@ -1401,6 +1413,18 @@ public partial class MainWindowViewModel : ViewModelBase
         await _pastePlugins.EnableRequiredAsync(_clipboard.Snapshots);
 
         IPageManager pages = LoupedeckController.PageManager;
+        if (slot == PageSlot.Wheel)
+        {
+            if (replace)
+                _clipboard.PasteInto(_config.CurrentWheelHost?.Wheel);
+            else
+                LoupedeckController.AddWheelMode(_clipboard.Snapshots.FirstOrDefault());
+
+            LoupedeckController.SaveConfig();
+            await LoupedeckController.RefreshWheel();
+            return;
+        }
+
         if (slot == PageSlot.Touch)
         {
             EndExclusiveModeForPageChange();
