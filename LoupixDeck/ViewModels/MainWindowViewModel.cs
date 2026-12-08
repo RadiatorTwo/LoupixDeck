@@ -1441,27 +1441,47 @@ public partial class MainWindowViewModel : ViewModelBase
     private static RotarySide SideOf(PageSlot slot) => slot == PageSlot.RightRotary ? RotarySide.Right : RotarySide.Left;
 
     /// <summary>
-    /// Puts the background of the current touch page on the clipboard (issue #663). A page that
-    /// shows an earlier page's background copies that one, because that is what the user sees.
+    /// Puts the background of the current touch page or CT wheel mode on the clipboard (issues
+    /// #663, #758). A page that shows an earlier page's background copies that one, because that
+    /// is what the user sees.
     /// </summary>
     [RelayCommand]
     private void CopyPageBackground(PageSlot slot)
     {
-        if (slot != PageSlot.Touch) return;
-        _clipboard.CopyPageBackground(BitmapHelper.ResolveWallpaperSourcePage(_config));
+        if (slot == PageSlot.Wheel)
+            _clipboard.CopyWheelBackground(_config.CurrentWheelHost?.Wheel);
+        else if (slot == PageSlot.Touch)
+            _clipboard.CopyPageBackground(BitmapHelper.ResolveWallpaperSourcePage(_config));
     }
 
     private bool CanPastePageBackground(PageSlot slot)
-        => slot == PageSlot.Touch && !IsFolderOpen && _clipboard.CanPasteInto(ButtonKind.PageBackground);
+        => _clipboard.CanPasteInto(ButtonKind.PageBackground) && slot switch
+        {
+            PageSlot.Touch => !IsFolderOpen,
+            PageSlot.Wheel => true,
+            _ => false
+        };
 
     /// <summary>
-    /// Replaces the background of the current touch page with the copied one, asking first when
-    /// the page has a background of its own (issue #663). The keys stay as they are.
+    /// Replaces the background of the current touch page or CT wheel mode with the copied one,
+    /// asking first when it has a background of its own (issues #663, #758). The keys and the
+    /// wheel's controls stay as they are.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanPastePageBackground))]
     private async Task PastePageBackground(PageSlot slot)
     {
         if (!CanPastePageBackground(slot)) return;
+
+        if (slot == PageSlot.Wheel)
+        {
+            RotaryButton wheel = _config.CurrentWheelHost?.Wheel;
+            if (wheel == null) return;
+            if (wheel.WheelBackground.HasStill && !await ConfirmOverwriteBackground()) return;
+
+            _clipboard.PasteBackgroundInto(wheel);
+            LoupedeckController.SaveConfig();
+            return;
+        }
 
         TouchButtonPage page = LoupedeckController.PageManager.CurrentTouchButtonPage;
         if (page == null) return;

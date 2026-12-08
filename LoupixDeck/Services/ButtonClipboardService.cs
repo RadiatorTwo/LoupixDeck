@@ -30,7 +30,10 @@ public enum ButtonKind
     /// <summary>A whole rotary page of one dial column on a side-strip device (issue #621).</summary>
     SideRotaryPage,
 
-    /// <summary>The three wallpaper slots of a touch page, without its keys (issue #663).</summary>
+    /// <summary>
+    /// The three wallpaper slots of a touch page, without its keys (issue #663), or the background
+    /// of a CT wheel mode as the main slot alone (issue #758).
+    /// </summary>
     PageBackground,
 
     /// <summary>A Live S dial label (<see cref="RotaryButton.DialLabel"/>), issue #676.</summary>
@@ -98,6 +101,20 @@ public interface IButtonClipboardService
     /// Does nothing unless <see cref="CurrentKind"/> is <see cref="ButtonKind.PageBackground"/>.
     /// </summary>
     void PasteBackgroundInto(TouchButtonPage target);
+
+    /// <summary>
+    /// Take a snapshot of the background of a CT wheel mode (issue #758). It is held as a
+    /// <see cref="ButtonKind.PageBackground"/> with only the main slot, so it pastes onto a touch
+    /// page as well, whose side strips it then clears.
+    /// </summary>
+    void CopyWheelBackground(RotaryButton wheel);
+
+    /// <summary>
+    /// Overwrite the background of the CT wheel mode <paramref name="target"/> with the copied
+    /// main slot (issue #758). A clip is left behind: the wheel shows still backgrounds only.
+    /// Does nothing unless <see cref="CurrentKind"/> is <see cref="ButtonKind.PageBackground"/>.
+    /// </summary>
+    void PasteBackgroundInto(RotaryButton target);
 
     /// <summary>
     /// Old → new ids of the <see cref="LinkedFolders"/> already pasted into the workspace, so
@@ -194,6 +211,29 @@ public sealed class ButtonClipboardService : IButtonClipboardService
         target.MainWallpaper.CopyFrom(SlotFrom(snapshot, nameof(TouchButtonPage.MainWallpaper)));
         target.LeftWallpaper.CopyFrom(SlotFrom(snapshot, nameof(TouchButtonPage.LeftWallpaper)));
         target.RightWallpaper.CopyFrom(SlotFrom(snapshot, nameof(TouchButtonPage.RightWallpaper)));
+    }
+
+    public void CopyWheelBackground(RotaryButton wheel)
+    {
+        if (wheel == null) return;
+        _kind = ButtonKind.PageBackground;
+        _json = new JObject
+        {
+            [nameof(TouchButtonPage.MainWallpaper)] = SlotToken(wheel.WheelBackground)
+        }.ToString(Formatting.None);
+        _linkedFolders = [];
+        _pastedFolders.Clear();
+        Changed?.Invoke();
+    }
+
+    public void PasteBackgroundInto(RotaryButton target)
+    {
+        if (target == null || _json == null || _kind != ButtonKind.PageBackground) return;
+
+        WallpaperSlot slot = SlotFrom(JObject.Parse(_json), nameof(TouchButtonPage.MainWallpaper));
+        slot.VideoPath = null;
+        slot.VideoName = null;
+        target.WheelBackground.CopyFrom(slot);
     }
 
     private static JToken SlotToken(WallpaperSlot slot)

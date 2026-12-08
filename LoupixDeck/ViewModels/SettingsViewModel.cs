@@ -87,6 +87,14 @@ public partial class SettingsViewModel : DialogViewModelBase<DialogResult>
     public IRelayCommand<WheelBackgroundRow> RemoveWheelBackgroundCommand =>
         field ??= Relay.Create<WheelBackgroundRow>(RemoveWheelBackground, static r => r != null);
 
+    // A wheel background pastes onto touch pages and back (issue #758).
+    public IRelayCommand<WheelBackgroundRow> CopyWheelBackgroundCommand =>
+        field ??= Relay.Create<WheelBackgroundRow>(r => _clipboard.CopyWheelBackground(r.Wheel), static r => r != null);
+
+    public IRelayCommand<WheelBackgroundRow> PasteWheelBackgroundCommand => field ??= Relay.Create<WheelBackgroundRow>(
+        r => _ = PasteWheelBackground(r),
+        r => r != null && _clipboard.CanPasteInto(ButtonKind.PageBackground));
+
     public IRelayCommand<TouchButtonPage> EditWallpaperCommand => field ??= Relay.Create<TouchButtonPage>(p => _ = EditWallpaper(p), p => p != null);
 
     // A page that shows an earlier page's background copies that one, because that is what its
@@ -1569,7 +1577,11 @@ public partial class SettingsViewModel : DialogViewModelBase<DialogResult>
     }
 
     private void OnClipboardChanged() =>
-        Dispatcher.UIThread.Post(() => PastePageBackgroundCommand.NotifyCanExecuteChanged());
+        Dispatcher.UIThread.Post(() =>
+        {
+            PastePageBackgroundCommand.NotifyCanExecuteChanged();
+            PasteWheelBackgroundCommand.NotifyCanExecuteChanged();
+        });
 
     /// <summary>
     /// Replaces the background of <paramref name="page"/> with the copied one, asking first when
@@ -1578,19 +1590,33 @@ public partial class SettingsViewModel : DialogViewModelBase<DialogResult>
     private async Task PastePageBackground(TouchButtonPage page)
     {
         if (page == null || !_clipboard.CanPasteInto(ButtonKind.PageBackground)) return;
-
-        if (page.HasOwnBackground())
-        {
-            DialogResult result = await _dialogService.ShowDialogAsync<ConfirmDialogViewModel, DialogResult>(vm =>
-                vm.Configure(
-                    Loc.Tr("Confirm_OverwriteBackgroundMessage"),
-                    title: Loc.Tr("Confirm_OverwriteButtonTitle"),
-                    confirmText: Loc.Tr("Confirm_Overwrite"),
-                    cancelText: Loc.Tr("Confirm_Cancel")));
-            if (!result.IsConfirmed) return;
-        }
+        if (page.HasOwnBackground() && !await ConfirmOverwriteBackground()) return;
 
         _clipboard.PasteBackgroundInto(page);
+    }
+
+    /// <summary>
+    /// Replaces the background of a CT wheel mode with the copied one, asking first when it has a
+    /// background of its own (issue #758). Saved right away, like an edit of the wheel background.
+    /// </summary>
+    private async Task PasteWheelBackground(WheelBackgroundRow row)
+    {
+        if (row == null || !_clipboard.CanPasteInto(ButtonKind.PageBackground)) return;
+        if (row.HasBackground && !await ConfirmOverwriteBackground()) return;
+
+        _clipboard.PasteBackgroundInto(row.Wheel);
+        _controller.SaveConfig();
+    }
+
+    private async Task<bool> ConfirmOverwriteBackground()
+    {
+        DialogResult result = await _dialogService.ShowDialogAsync<ConfirmDialogViewModel, DialogResult>(vm =>
+            vm.Configure(
+                Loc.Tr("Confirm_OverwriteBackgroundMessage"),
+                title: Loc.Tr("Confirm_OverwriteButtonTitle"),
+                confirmText: Loc.Tr("Confirm_Overwrite"),
+                cancelText: Loc.Tr("Confirm_Cancel")));
+        return result.IsConfirmed;
     }
 
     private async Task EditPageCommands(object page)

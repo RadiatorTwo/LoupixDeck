@@ -12,5 +12,11 @@ public enum PageSlot
     Rotary,
 
     LeftRotary,
-    RightRotary
+    RightRotary,
+
+    /// <summary>
+    /// The CT centre wheel's modes. Only their background is copied and pasted (issue #758); the
+    /// page items stay off this pager.
+    /// </summary>
+    Wheel
 }

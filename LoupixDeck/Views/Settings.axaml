@@ -1351,6 +1351,16 @@
                                                                       CommandParameter="{Binding}">
                                                                 <MenuItem.Icon><TextBlock Classes="menu-icon" Text="&#xF02E9;" /></MenuItem.Icon>
                                                             </MenuItem>
+                                                            <MenuItem Header="{loc:Tr Page_CopyPageBackground}"
+                                                                      Command="{Binding $parent[Window].DataContext.CopyWheelBackgroundCommand}"
+                                                                      CommandParameter="{Binding}">
+                                                                <MenuItem.Icon><TextBlock Classes="menu-icon" Text="&#xF018F;" /></MenuItem.Icon>
+                                                            </MenuItem>
+                                                            <MenuItem Header="{loc:Tr Page_PastePageBackground}"
+                                                                      Command="{Binding $parent[Window].DataContext.PasteWheelBackgroundCommand}"
+                                                                      CommandParameter="{Binding}">
+                                                                <MenuItem.Icon><TextBlock Classes="menu-icon" Text="&#xF0192;" /></MenuItem.Icon>
+                                                            </MenuItem>
                                                             <MenuItem Classes="danger" Header="{loc:Tr Settings_RemoveBackgroundMenu}"
                                                                       Command="{Binding $parent[Window].DataContext.RemoveWheelBackgroundCommand}"
                                                                       CommandParameter="{Binding}"

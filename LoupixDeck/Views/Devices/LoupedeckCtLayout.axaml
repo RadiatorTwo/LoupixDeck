@@ -765,6 +765,7 @@
                             ToolTip.Tip="{loc:Tr Device_PreviousWheelMode}"
                             Command="{Binding PreviousWheelModeCommand}" />
                     <TextBox Classes="PageName" Width="130"
+                             Tag="{x:Static vm:PageSlot.Wheel}"
                              Text="{Binding LoupedeckController.Config.CurrentWheelHost.Wheel.DisplayText, Mode=TwoWay}"
                              PlaceholderText="{loc:Tr Device_WheelModeLabelPlaceholder}"
                              KeyDown="OnWheelLabelKeyDown" LostFocus="OnWheelLabelCommit" />
