@@ -14,15 +14,14 @@ namespace LoupixDeck.LoupedeckDevice.Serial;
 /// port taken and runs on without the deck, side by side with LoupixDeck, which is how the two
 /// coexist when LoupixDeck simply gets there first.
 ///
-/// Stopping another program is never done unasked. It happens once when the user asks for it
-/// from the notice (<see cref="Request"/>), or on every connect when the user turned on
-/// <see cref="Automatic"/>. The service runs as a normal process of the signed-in user, so no
-/// elevation is needed; where it cannot be stopped, the failure is logged and nothing else
-/// changes.
+/// It happens on its own whenever the port is denied and the service runs, unless the user
+/// turned <see cref="Automatic"/> off. The service runs as a normal process of the signed-in
+/// user, so no elevation is needed; where it cannot be stopped, the failure is logged and
+/// nothing else changes.
 /// </summary>
 public static class PortTakeover
 {
-    /// <summary><c>ui-settings.json</c> key; absent means off.</summary>
+    /// <summary><c>ui-settings.json</c> key; absent means on.</summary>
     private const string AutomaticKey = "TakePortFromLogiPluginService";
 
     /// <summary>
@@ -37,15 +36,14 @@ public static class PortTakeover
 
     private const int OpenRetryMs = 20;
 
-    private static readonly ConcurrentDictionary<string, byte> Requested = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, int> FailedTakeovers = new(StringComparer.OrdinalIgnoreCase);
 
     private static bool? _automatic;
 
-    /// <summary>Take the port over on every connect without asking. Global, off by default.</summary>
+    /// <summary>Take the port over whenever the service holds it. Global, on by default.</summary>
     public static bool Automatic
     {
-        get => _automatic ??= UiSettingsStore.GetBool(AutomaticKey, false);
+        get => _automatic ??= UiSettingsStore.GetBool(AutomaticKey, true);
         set
         {
             _automatic = value;
@@ -55,27 +53,9 @@ public static class PortTakeover
         }
     }
 
-    /// <summary>Whether the port can be taken from <paramref name="holder"/>.</summary>
-    public static bool CanTakeFrom(PortHolders.KnownHolder holder)
-        => OperatingSystem.IsWindows() && (holder == PortHolders.LogiPluginService);
-
-    /// <summary>
-    /// Asks for one takeover of <paramref name="port"/>. It runs on the next connect attempt,
-    /// which the reconnect loop makes on its own within a few seconds.
-    /// </summary>
-    public static void Request(string port)
-    {
-        if (string.IsNullOrEmpty(port))
-            return;
-
-        Requested[port] = 0;
-        FailedTakeovers.TryRemove(port, out _);
-        Console.WriteLine($"[Serial] Takeover of '{port}' from {PortHolders.LogiPluginService.DisplayName} requested.");
-    }
-
     /// <summary>
     /// Opens <paramref name="port"/> through <paramref name="open"/> after stopping the holder,
-    /// when a takeover is asked for and the holder runs. Returns false, having changed nothing,
+    /// when automatic takeover is on and the holder runs. Returns false, having changed nothing,
     /// when no takeover applies; the caller then reports its original failure. Throws the last
     /// open failure when the holder was stopped but the port could still not be opened.
     /// </summary>
@@ -84,15 +64,11 @@ public static class PortTakeover
         if (!OperatingSystem.IsWindows() || string.IsNullOrEmpty(port))
             return false;
 
-        bool requested = Requested.TryRemove(port, out _);
-        if (!requested)
-        {
-            if (!Automatic)
-                return false;
+        if (!Automatic)
+            return false;
 
-            if (FailedTakeovers.TryGetValue(port, out int failed) && (failed >= MaxFailedTakeovers))
-                return false;
-        }
+        if (FailedTakeovers.TryGetValue(port, out int failed) && (failed >= MaxFailedTakeovers))
+            return false;
 
         PortHolders.KnownHolder holder = PortHolders.LogiPluginService;
         if (!StopHolder(port, holder))
@@ -108,7 +84,7 @@ public static class PortTakeover
         catch
         {
             int count = FailedTakeovers.AddOrUpdate(port, 1, static (_, n) => n + 1);
-            Console.WriteLine(requested || (count < MaxFailedTakeovers)
+            Console.WriteLine(count < MaxFailedTakeovers
                 ? $"[Serial] {holder.DisplayName} reopened '{port}' before LoupixDeck could."
                 : $"[Serial] {holder.DisplayName} reopened '{port}' before LoupixDeck could; automatic takeover of this port stops until it opens again.");
             throw;

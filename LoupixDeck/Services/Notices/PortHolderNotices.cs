@@ -1,4 +1,3 @@
-using CommunityToolkit.Mvvm.Input;
 using LoupixDeck.Localization;
 using LoupixDeck.LoupedeckDevice.Serial;
 
@@ -12,8 +11,8 @@ namespace LoupixDeck.Services.Notices;
 /// Windows only: there a denied open means another program has the port, because COM ports open
 /// exclusively. On Linux the same failure is usually a permission problem, which the Device Doctor
 /// reports with the real owner. The notice clears itself once the port opens or the deck is gone,
-/// so it offers no dismiss button. When the holder is one the port can be taken from, the notice
-/// offers that as its action (see <see cref="PortTakeover"/>).
+/// so it offers no dismiss button. Logi Plugin Service is normally taken over without a word (see
+/// <see cref="PortTakeover"/>); the notice only stays when that is turned off or keeps failing.
 /// </summary>
 public sealed class PortHolderNotices
 {
@@ -39,9 +38,6 @@ public sealed class PortHolderNotices
             return;
         }
 
-        string port = attempt.Port;
-        bool canTakeOver = (attempt.LikelyHolder != null) && PortTakeover.CanTakeFrom(attempt.LikelyHolder);
-
         _notices.Post(new Notice
         {
             Id = id,
@@ -49,9 +45,7 @@ public sealed class PortHolderNotices
             Icon = char.ConvertFromUtf32(0xF0553),
             Message = attempt.LikelyHolder != null
                 ? Loc.Tr("PortHeld_ByKnownFmt", attempt.Port, attempt.LikelyHolder.DisplayName)
-                : Loc.Tr("PortHeld_ByUnknownFmt", attempt.Port),
-            ActionText = canTakeOver ? Loc.Tr("PortHeld_TakeOver") : null,
-            ActionCommand = canTakeOver ? new RelayCommand(() => PortTakeover.Request(port)) : null
+                : Loc.Tr("PortHeld_ByUnknownFmt", attempt.Port)
         });
     }
 }

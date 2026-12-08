@@ -836,7 +836,6 @@
   "Plugin_ZipHasNoManifest": "The zip has no plugin.json (expected at its root or in a single top-level folder).",
   "PortHeld_ByKnownFmt": "{1} holds the port of the deck on {0}, so LoupixDeck cannot reach it.",
   "PortHeld_ByUnknownFmt": "Another program holds the port of the deck on {0}, so LoupixDeck cannot reach it. Close that program and the deck connects on its own.",
-  "PortHeld_TakeOver": "Take over",
   "ProfileExport_Browse": "Browse…",
   "ProfileExport_Cancel": "Cancel",
   "ProfileExport_Close": "Close",
