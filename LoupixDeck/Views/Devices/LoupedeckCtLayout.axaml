@@ -758,6 +758,13 @@
             <!-- Centre-wheel modes of the current touch page. The name box edits the active mode's
                  label (what the wheel screen shows); double-click the wheel to edit its commands. -->
             <Border Classes="Pager" VerticalAlignment="Center">
+                <Border.ContextFlyout>
+                    <MenuFlyout>
+                        <MenuItem Header="{loc:Tr Device_AddWheelMode}" Command="{Binding AddWheelModeCommand}" />
+                        <MenuItem Header="{loc:Tr Device_DuplicateWheelMode}" Command="{Binding DuplicateWheelModeCommand}" />
+                        <MenuItem Header="{loc:Tr Device_DeleteWheelMode}" Command="{Binding DeleteWheelModeCommand}" />
+                    </MenuFlyout>
+                </Border.ContextFlyout>
                 <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
                     <TextBlock Classes="PagerIcon" Text="&#xF1B96;"
                                ToolTip.Tip="{loc:Tr Device_WheelModesTitle}" />
@@ -781,6 +788,11 @@
                     <Button Classes="PagerBtn" Content="+"
                             ToolTip.Tip="{loc:Tr Device_AddWheelMode}"
                             Command="{Binding AddWheelModeCommand}" />
+                    <Button Classes="PagerBtn"
+                            ToolTip.Tip="{loc:Tr Device_DuplicateWheelMode}"
+                            Command="{Binding DuplicateWheelModeCommand}">
+                        <TextBlock FontFamily="{StaticResource MdiFont}" Text="&#xF018F;" />
+                    </Button>
                     <Button Classes="PagerBtn delete" Content="✕"
                             ToolTip.Tip="{loc:Tr Device_DeleteWheelMode}"
                             Command="{Binding DeleteWheelModeCommand}" />

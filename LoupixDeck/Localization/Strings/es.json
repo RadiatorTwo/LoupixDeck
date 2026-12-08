@@ -187,6 +187,7 @@
   "Device_CurrentTotalWheelModes": "Modo activo / total de modos de rueda en esta página táctil",
   "Device_AddWheelMode": "Añadir modo de rueda",
   "Device_DeleteWheelMode": "Eliminar el modo de rueda actual",
+  "Device_DuplicateWheelMode": "Duplicar el modo de rueda actual",
   "Device_TouchPagesTitle": "Páginas táctiles",
   "Device_WheelModesTitle": "Modos de rueda",
   "Device_WheelModeLabelPlaceholder": "Etiqueta de la rueda",

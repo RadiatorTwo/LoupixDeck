@@ -150,15 +150,15 @@
                     <MenuItem Header="{loc:Tr Page_CopyPage}"
                               Command="{Binding CopyPageCommand}"
                               CommandParameter="{Binding $parent[TextBox].Tag}"
-                              IsVisible="{Binding $parent[TextBox].Tag, Converter={x:Static cnv:PageSlotConverters.CopiesPages}}" />
+                              IsVisible="{Binding $parent[TextBox].Tag, Converter={x:Static ObjectConverters.IsNotNull}}" />
                     <MenuItem Header="{loc:Tr Page_PastePage}"
                               Command="{Binding PastePageCommand}"
                               CommandParameter="{Binding $parent[TextBox].Tag}"
-                              IsVisible="{Binding $parent[TextBox].Tag, Converter={x:Static cnv:PageSlotConverters.CopiesPages}}" />
+                              IsVisible="{Binding $parent[TextBox].Tag, Converter={x:Static ObjectConverters.IsNotNull}}" />
                     <MenuItem Header="{loc:Tr Page_PastePageAsNew}"
                               Command="{Binding PastePageAsNewCommand}"
                               CommandParameter="{Binding $parent[TextBox].Tag}"
-                              IsVisible="{Binding $parent[TextBox].Tag, Converter={x:Static cnv:PageSlotConverters.CopiesPages}}" />
+                              IsVisible="{Binding $parent[TextBox].Tag, Converter={x:Static ObjectConverters.IsNotNull}}" />
                     <!-- Touch pages and CT wheel modes have a background (issues #663, #758); it pastes
                          across the two, so a wheel background can go on a touch page and back. -->
                     <MenuItem Header="{loc:Tr Page_CopyPageBackground}"
