@@ -39,7 +39,7 @@ public sealed class ProfileEditingService(LoupedeckConfig config, IWorkspaceActi
         // SimpleButtons is deliberately left null: the controller builds the device defaults when
         // the profile is first activated (ApplyActiveProfileButtons). Copying the current profile's
         // LED buttons here would make "add profile" quietly duplicate someone else's LED state.
-        Workspace workspace = new() { Name = "Home", IndependentWheelPages = true };
+        Workspace workspace = new() { Name = "Home", IndependentWheelPages = true, WheelFollowsTouchBackground = true };
         Profile profile = new() { Name = name, HomeWorkspaceId = workspace.Id };
         profile.Workspaces.Add(workspace);
         config.Profiles.Add(profile);
@@ -73,7 +73,7 @@ public sealed class ProfileEditingService(LoupedeckConfig config, IWorkspaceActi
         if (profile == null)
             return null;
 
-        Workspace workspace = new() { Name = name, IndependentWheelPages = true };
+        Workspace workspace = new() { Name = name, IndependentWheelPages = true, WheelFollowsTouchBackground = true };
         profile.Workspaces.Add(workspace);
         return workspace;
     }

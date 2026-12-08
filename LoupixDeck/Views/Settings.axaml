@@ -1307,10 +1307,16 @@
                             <CheckBox Content="{loc:Tr Settings_IndependentWheelPages}"
                                       IsChecked="{Binding IndependentWheelPages, Mode=TwoWay}"
                                       ToolTip.Tip="{loc:Tr Settings_IndependentWheelPagesHint}" />
-                            <!-- The wheel modes on the wheel now, each with its background. -->
+                            <CheckBox Content="{loc:Tr Settings_WheelFollowsTouchBackground}"
+                                      IsChecked="{Binding WheelFollowsTouchBackground, Mode=TwoWay}"
+                                      ToolTip.Tip="{loc:Tr Settings_WheelFollowsTouchBackgroundHint}" />
+                            <!-- The wheel modes on the wheel now, each with its background; their own
+                                 backgrounds do not show while the wheel follows the touch pages (#760). -->
                             <TextBlock Classes="hint" Margin="0,8,0,0" TextWrapping="Wrap"
+                                       IsVisible="{Binding !WheelFollowsTouchBackground}"
                                        Text="{loc:Tr Settings_WheelBackgroundsHint}" />
-                            <ItemsControl Margin="0,8,0,0" ItemsSource="{Binding WheelBackgroundRows}">
+                            <ItemsControl Margin="0,8,0,0" ItemsSource="{Binding WheelBackgroundRows}"
+                                          IsVisible="{Binding !WheelFollowsTouchBackground}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate DataType="vm:WheelBackgroundRow">
                                         <Border Classes="page-row">

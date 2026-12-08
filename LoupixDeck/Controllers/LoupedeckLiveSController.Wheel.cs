@@ -232,19 +232,22 @@ public partial class LoupedeckLiveSController
                 SchedulePluginWheel(interval);
 
                 _wheelDrawnFromCanvas = frame == null && (wheel.IsSplit || wheel.Canvas != null);
+                BitmapHelper.WheelBackdrop backdrop = frame == null
+                    ? BitmapHelper.ResolveWheelBackdrop(config, wheel, device.WheelScreenSize)
+                    : default;
                 if (frame == null && wheel.IsSplit)
                 {
                     RegisterWheelCanvas(wheel);
-                    frame = BitmapHelper.RenderWheelSegments(wheel, value, device.WheelScreenSize);
+                    frame = BitmapHelper.RenderWheelSegments(wheel, value, device.WheelScreenSize, backdrop);
                 }
                 else if (frame == null && wheel.Canvas != null)
                 {
                     RegisterWheelCanvas(wheel);
-                    frame = BitmapHelper.RenderWheelCanvas(wheel, wheel.Canvas, value, device.WheelScreenSize);
+                    frame = BitmapHelper.RenderWheelCanvas(wheel, wheel.Canvas, value, device.WheelScreenSize, backdrop);
                 }
                 else if (frame == null)
                 {
-                    frame = BitmapHelper.RenderWheelScreen(wheel, value, device.WheelScreenSize);
+                    frame = BitmapHelper.RenderWheelScreen(wheel, value, device.WheelScreenSize, backdrop);
                 }
             }
 

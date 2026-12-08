@@ -694,6 +694,7 @@ public partial class SettingsViewModel : DialogViewModelBase<DialogResult>
             SyncFallbackPageOptions();
             RefreshInheritedWallpapers();
             OnPropertyChanged(nameof(IndependentWheelPages));
+            OnPropertyChanged(nameof(WheelFollowsTouchBackground));
             RefreshWheelBackgroundRows();
             foreach (var row in ProfileRows) row.RefreshFlags();
         });
@@ -723,6 +724,25 @@ public partial class SettingsViewModel : DialogViewModelBase<DialogResult>
             workspace.IndependentWheelPages = value;
             OnPropertyChanged();
             RefreshWheelBackgroundRows();
+            _controller.ReloadWheel();
+            _controller.SaveConfig();
+        }
+    }
+
+    /// <summary>
+    /// Whether the active workspace's wheel shows the background of the touch page on screen
+    /// instead of its wheel modes' own backgrounds (issue #760).
+    /// </summary>
+    public bool WheelFollowsTouchBackground
+    {
+        get => Config?.ActiveWorkspace?.WheelFollowsTouchBackground ?? false;
+        set
+        {
+            Workspace workspace = Config?.ActiveWorkspace;
+            if (workspace == null || workspace.WheelFollowsTouchBackground == value) return;
+
+            workspace.WheelFollowsTouchBackground = value;
+            OnPropertyChanged();
             _controller.ReloadWheel();
             _controller.SaveConfig();
         }
