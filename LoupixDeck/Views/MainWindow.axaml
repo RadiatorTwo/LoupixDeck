@@ -150,24 +150,25 @@
                     <MenuItem Header="{loc:Tr Page_CopyPage}"
                               Command="{Binding CopyPageCommand}"
                               CommandParameter="{Binding $parent[TextBox].Tag}"
-                              IsVisible="{Binding $parent[TextBox].Tag, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                              IsVisible="{Binding $parent[TextBox].Tag, Converter={x:Static cnv:PageSlotConverters.CopiesPages}}" />
                     <MenuItem Header="{loc:Tr Page_PastePage}"
                               Command="{Binding PastePageCommand}"
                               CommandParameter="{Binding $parent[TextBox].Tag}"
-                              IsVisible="{Binding $parent[TextBox].Tag, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                              IsVisible="{Binding $parent[TextBox].Tag, Converter={x:Static cnv:PageSlotConverters.CopiesPages}}" />
                     <MenuItem Header="{loc:Tr Page_PastePageAsNew}"
                               Command="{Binding PastePageAsNewCommand}"
                               CommandParameter="{Binding $parent[TextBox].Tag}"
-                              IsVisible="{Binding $parent[TextBox].Tag, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                    <!-- Only touch pages have a background (issue #663). -->
+                              IsVisible="{Binding $parent[TextBox].Tag, Converter={x:Static cnv:PageSlotConverters.CopiesPages}}" />
+                    <!-- Touch pages and CT wheel modes have a background (issues #663, #758); it pastes
+                         across the two, so a wheel background can go on a touch page and back. -->
                     <MenuItem Header="{loc:Tr Page_CopyPageBackground}"
                               Command="{Binding CopyPageBackgroundCommand}"
                               CommandParameter="{Binding $parent[TextBox].Tag}"
-                              IsVisible="{Binding $parent[TextBox].Tag, Converter={StaticResource EnumToBooleanConverter}, ConverterParameter=Touch}" />
+                              IsVisible="{Binding $parent[TextBox].Tag, Converter={x:Static cnv:PageSlotConverters.HasBackground}}" />
                     <MenuItem Header="{loc:Tr Page_PastePageBackground}"
                               Command="{Binding PastePageBackgroundCommand}"
                               CommandParameter="{Binding $parent[TextBox].Tag}"
-                              IsVisible="{Binding $parent[TextBox].Tag, Converter={StaticResource EnumToBooleanConverter}, ConverterParameter=Touch}" />
+                              IsVisible="{Binding $parent[TextBox].Tag, Converter={x:Static cnv:PageSlotConverters.HasBackground}}" />
                 </MenuFlyout>
             </Setter>
         </Style>
