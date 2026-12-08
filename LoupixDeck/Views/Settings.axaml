@@ -216,7 +216,7 @@
 
                     <!-- Device card -->
                     <Border Classes="card">
-                        <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto">
+                        <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal" Spacing="10">
                                 <TextBlock FontFamily="{StaticResource MdiFont}" Text="&#xF0297;" FontSize="24" VerticalAlignment="Center"/>
                                 <TextBlock Classes="card-title" Text="{Binding DeviceName}" Margin="0,0,0,0" VerticalAlignment="Center"/>
@@ -244,6 +244,15 @@
                                         Command="{Binding ReconnectDeviceCommand}"
                                         HorizontalAlignment="Left" Margin="0,12,0,0"/>
                             </Grid>
+
+                            <!-- Issue #764: Logi Plugin Service keeps the deck's port on Windows. -->
+                            <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Margin="0,12,0,0" IsVisible="{Binding IsWindows}">
+                                <CheckBox Content="{loc:Tr Settings_TakePortFromLogi}"
+                                          HorizontalAlignment="Left"
+                                          IsChecked="{Binding TakePortFromLogiPluginService, Mode=TwoWay}" />
+                                <TextBlock Classes="hint" Margin="0,4,0,0" TextWrapping="Wrap"
+                                           Text="{loc:Tr Settings_TakePortFromLogiHint}" />
+                            </StackPanel>
                         </Grid>
                     </Border>
 

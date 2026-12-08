@@ -111,7 +111,19 @@ public class SerialConnection : ISerialConnection
         {
             _port = ISerialTransport.Create(_portName, _baudRate);
 
-            OpenWithBackoff();
+            try
+            {
+                OpenWithBackoff();
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Take the port from Logi Plugin Service when the user asked for it (issue #764);
+                // otherwise the original failure stands.
+                if (!PortTakeover.TryTakeOver(_portName, () => _port!.Open()))
+                    throw;
+                NoteOpened(_portName);
+            }
+            PortTakeover.NoteOpened(_portName);
 
             // Perform the handshake to get the device into Websocket mode on the Serial Port
             if (!PerformHandshake())
@@ -138,8 +150,15 @@ public class SerialConnection : ISerialConnection
             // so a port that could not be opened — missing udev rule, user not in
             // the 'dialout' group, or the port already in use — produced an empty
             // log and no error window (issue #146).
+            // On Windows a COM port opens exclusively, so a denied open means another program has
+            // it; udev rules and the 'dialout' group do not exist there (issue #764).
+            PortHolders.KnownHolder holder = ex is UnauthorizedAccessException ? PortHolders.FindLikelyHolder() : null;
             string hint = ex switch
             {
+                UnauthorizedAccessException when holder != null =>
+                    $" (the port is in use, probably by {holder.DisplayName})",
+                UnauthorizedAccessException when OperatingSystem.IsWindows() =>
+                    " (the port is in use by another program)",
                 UnauthorizedAccessException =>
                     " (permission denied — check the udev rule / 'dialout' group membership, or the port is already in use)",
                 _ => string.Empty
@@ -148,7 +167,7 @@ public class SerialConnection : ISerialConnection
 
             // Keep the classified cause for the diagnostics page: the log line above is for a
             // human reading a log, this is what Device Doctor reports on.
-            SerialConnectionDiagnostics.RecordFailure(_portName, _baudRate, ex);
+            SerialConnectionDiagnostics.RecordFailure(_portName, _baudRate, ex, holder);
 
             // If something fails, close the port immediately.
             _port?.Close();

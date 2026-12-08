@@ -187,6 +187,16 @@ public partial class SettingsViewModel : DialogViewModelBase<DialogResult>
     }
 
     /// <summary>
+    /// Take a deck's port from Logi Plugin Service on every connect (issue #764). Global
+    /// (ui-settings.json), Windows only.
+    /// </summary>
+    public bool TakePortFromLogiPluginService
+    {
+        get => LoupedeckDevice.Serial.PortTakeover.Automatic;
+        set { LoupedeckDevice.Serial.PortTakeover.Automatic = value; OnPropertyChanged(); }
+    }
+
+    /// <summary>
     /// App-focus page switching is available on Windows and on Linux (X11/XWayland).
     /// Gates the "App Switching" settings page — wider than <see cref="IsWindows"/>,
     /// so the editor stays hidden only on macOS / unsupported platforms.

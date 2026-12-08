@@ -169,6 +169,9 @@ public partial class App : Application
             _ = new Services.Plugins.PluginRequirementsNotices(root.GetRequiredService<Services.Plugins.IPluginManager>(),
                 root.GetRequiredService<Services.Notices.INoticeService>(),
                 pluginId => _ = shell.ShowPluginDetails(pluginId));
+            // Names the program that holds a deck's port (issue #764). Subscribed before the first
+            // device is brought up, so a port that is busy at startup is reported too.
+            _ = new Services.Notices.PortHolderNotices(root.GetRequiredService<Services.Notices.INoticeService>());
 
             // The window goes up here, before the plugins load and before a single device is
             // brought up, and it opens on the empty state it already has for a full unplug

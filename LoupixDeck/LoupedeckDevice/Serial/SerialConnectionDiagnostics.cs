@@ -23,13 +23,16 @@ public enum SerialAttemptOutcome
 
 /// <summary>
 /// The last open attempt on one port: what happened, when, and the raw message behind it.
+/// <see cref="LikelyHolder"/> names the program that probably held the port when the open was
+/// denied (see <see cref="PortHolders"/>); null when none is known.
 /// </summary>
 public sealed record SerialAttempt(
     string Port,
     int BaudRate,
     SerialAttemptOutcome Outcome,
     string Detail,
-    DateTimeOffset At);
+    DateTimeOffset At,
+    PortHolders.KnownHolder LikelyHolder = null);
 
 /// <summary>
 /// Remembers how each deck's port was last opened, so diagnostics can report the real cause
@@ -45,6 +48,12 @@ public static class SerialConnectionDiagnostics
     private static readonly ConcurrentDictionary<string, SerialAttempt> Attempts =
         new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Raised after every recorded attempt, on the thread that made it. Lets the UI tell the user
+    /// about a port another program holds (issue #764) without the serial layer knowing the UI.
+    /// </summary>
+    public static event Action<SerialAttempt> AttemptRecorded;
+
     /// <summary>The last attempt on <paramref name="port"/>, or null when it was never tried.</summary>
     public static SerialAttempt For(string port)
         => (port != null) && Attempts.TryGetValue(port, out SerialAttempt attempt) ? attempt : null;
@@ -58,7 +67,8 @@ public static class SerialConnectionDiagnostics
             DateTimeOffset.Now));
 
     /// <summary>Records a failed open, classified by the exception the attempt ended with.</summary>
-    public static void RecordFailure(string port, int baudRate, Exception exception)
+    public static void RecordFailure(string port, int baudRate, Exception exception,
+        PortHolders.KnownHolder likelyHolder = null)
     {
         SerialAttemptOutcome outcome = exception switch
         {
@@ -72,14 +82,24 @@ public static class SerialConnectionDiagnostics
         };
 
         Record(port, new SerialAttempt(port, baudRate, outcome,
-            $"{exception.GetType().Name}: {exception.Message}", DateTimeOffset.Now));
+            $"{exception.GetType().Name}: {exception.Message}", DateTimeOffset.Now, likelyHolder));
     }
 
     private static void Record(string port, SerialAttempt attempt)
     {
-        if (!string.IsNullOrEmpty(port))
+        if (string.IsNullOrEmpty(port))
+            return;
+
+        Attempts[port] = attempt;
+
+        try
         {
-            Attempts[port] = attempt;
+            AttemptRecorded?.Invoke(attempt);
+        }
+        catch (Exception ex)
+        {
+            // A failing listener must not turn into a failed connect.
+            Console.WriteLine($"[Serial] Attempt listener failed: {ex.Message}");
         }
     }
 }
