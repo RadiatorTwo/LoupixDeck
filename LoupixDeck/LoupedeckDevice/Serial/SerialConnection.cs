@@ -111,7 +111,19 @@ public class SerialConnection : ISerialConnection
         {
             _port = ISerialTransport.Create(_portName, _baudRate);
 
-            OpenWithBackoff();
+            try
+            {
+                OpenWithBackoff();
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Take the port from Logi Plugin Service when the user asked for it (issue #764);
+                // otherwise the original failure stands.
+                if (!PortTakeover.TryTakeOver(_portName, () => _port!.Open()))
+                    throw;
+                NoteOpened(_portName);
+            }
+            PortTakeover.NoteOpened(_portName);
 
             // Perform the handshake to get the device into Websocket mode on the Serial Port
             if (!PerformHandshake())
