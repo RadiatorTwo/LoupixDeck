@@ -38,17 +38,17 @@
       "minSdkVersion": "1.28.0",
       "commandPrefixes": [ "Argus." ],
       "release": {
-        "version": "1.2.0",
-        "tag": "v1.2.0",
-        "publishedAt": "2026-10-04T19:26:38Z",
+        "version": "1.2.1",
+        "tag": "v1.2.1",
+        "publishedAt": "2026-12-09T19:18:43Z",
         "sdkVersion": "1.28",
-        "releaseNotesUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.Argus/releases/tag/v1.2.0",
+        "releaseNotesUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.Argus/releases/tag/v1.2.1",
         "packages": [
           {
             "platform": "windows",
-            "fileName": "argus-1.2.0-windows.zip",
-            "downloadUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.Argus/releases/download/v1.2.0/argus-1.2.0-windows.zip",
-            "sha256": "63d047dd2cb2794f172dfcb659fc9518721db8f103aa251c6b72f0a591ece1b9"
+            "fileName": "argus-1.2.1-windows.zip",
+            "downloadUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.Argus/releases/download/v1.2.1/argus-1.2.1-windows.zip",
+            "sha256": "1be879ac2c6fed1319c0143a08e2f7188b9e1b4861ba3d2e07ca203ccb950de1"
           }
         ]
       }
