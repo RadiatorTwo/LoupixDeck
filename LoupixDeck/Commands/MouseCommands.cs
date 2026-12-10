@@ -37,6 +37,42 @@ public class MouseScrollCommand(IVirtualMouse mouse) : IExecutableCommand
     }
 }
 
+/// <summary>
+/// Sideways scrolling, as a tilt wheel or a trackpad sends it. Video players and editors often
+/// treat it as a jog wheel for scrubbing.
+/// </summary>
+[Command(
+    "System.MouseScrollHorizontal",
+    "Mouse Scroll Sideways",
+    "Macros",
+    "({Amount})",
+    ["Amount"],
+    [typeof(int)],
+    ["1"],
+    Platform = CommandPlatform.All,
+    Icon = "\U000F037D", // mdi-mouse
+    Description = "Scroll the mouse wheel sideways (positive = right, negative = left)")]
+public class MouseScrollHorizontalCommand(IVirtualMouse mouse) : IExecutableCommand
+{
+    public Task Execute(string[] parameters)
+    {
+        if (parameters.Length != 1)
+        {
+            Console.WriteLine("Usage: System.MouseScrollHorizontal(amount)");
+            return Task.CompletedTask;
+        }
+
+        if (!int.TryParse(parameters[0], out int amount))
+        {
+            Console.WriteLine($"[MouseScrollHorizontal] invalid amount '{parameters[0]}'");
+            return Task.CompletedTask;
+        }
+
+        mouse.ScrollHorizontal(amount);
+        return Task.CompletedTask;
+    }
+}
+
 [Command(
     "System.MouseClick",
     "Mouse Click",

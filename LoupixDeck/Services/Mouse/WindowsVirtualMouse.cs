@@ -24,6 +24,7 @@ public partial class WindowsVirtualMouse : IVirtualMouse
     private const uint MOUSEEVENTF_XDOWN = 0x0080;
     private const uint MOUSEEVENTF_XUP = 0x0100;
     private const uint MOUSEEVENTF_WHEEL = 0x0800;
+    private const uint MOUSEEVENTF_HWHEEL = 0x1000;
     private const uint MOUSEEVENTF_VIRTUALDESK = 0x4000;
     private const uint MOUSEEVENTF_ABSOLUTE = 0x8000;
 
@@ -130,6 +131,12 @@ public partial class WindowsVirtualMouse : IVirtualMouse
     public void Scroll(int amount)
     {
         Send([MouseInput(0, 0, unchecked((uint)(amount * WHEEL_DELTA)), MOUSEEVENTF_WHEEL)]);
+    }
+
+    public void ScrollHorizontal(int amount)
+    {
+        // HWHEEL counts positive to the right, so the amount passes through unchanged.
+        Send([MouseInput(0, 0, unchecked((uint)(amount * WHEEL_DELTA)), MOUSEEVENTF_HWHEEL)]);
     }
 
     public void Dispose()

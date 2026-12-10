@@ -94,6 +94,22 @@ public sealed partial class MacOsQuartzMouse : IVirtualMouse
         CFRelease(handle);
     }
 
+    public void ScrollHorizontal(int amount)
+    {
+        if (!Ready() || amount == 0) return;
+
+        // The horizontal wheel is the second axis, which the variadic CGEventCreateScrollWheelEvent
+        // takes as a variadic argument; Apple arm64 passes those on the stack, out of reach of a
+        // plain P/Invoke. The fixed-arity ...Event2 takes all three axes as normal arguments.
+        // Quartz counts the second axis positive to the left, so the amount is negated.
+        IntPtr handle = CGEventCreateScrollWheelEvent2(IntPtr.Zero, ScrollUnitLine, 2, 0, -amount, 0);
+        if (handle == IntPtr.Zero)
+            return;
+
+        CGEventPost(HidEventTap, handle);
+        CFRelease(handle);
+    }
+
     public void Dispose()
     {
     }
@@ -165,6 +181,10 @@ public sealed partial class MacOsQuartzMouse : IVirtualMouse
     [LibraryImport(ApplicationServices)]
     private static partial IntPtr CGEventCreateScrollWheelEvent(IntPtr source, uint units,
         uint wheelCount, int wheel1);
+
+    [LibraryImport(ApplicationServices)]
+    private static partial IntPtr CGEventCreateScrollWheelEvent2(IntPtr source, uint units,
+        uint wheelCount, int wheel1, int wheel2, int wheel3);
 
     [LibraryImport(ApplicationServices)]
     private static partial IntPtr CGEventCreate(IntPtr source);

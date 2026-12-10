@@ -36,6 +36,7 @@ public partial class InterceptionMouse : IVirtualMouse
     private const ushort StateX2Down = 0x100;
     private const ushort StateX2Up = 0x200;
     private const ushort StateWheel = 0x400;
+    private const ushort StateHWheel = 0x800;
 
     // InterceptionMouseFlag values.
     private const ushort FlagMoveRelative = 0x000;
@@ -207,7 +208,13 @@ public partial class InterceptionMouse : IVirtualMouse
         }
     }
 
-    public void Scroll(int amount)
+    public void Scroll(int amount) => SendWheel(StateWheel, amount);
+
+    // The driver passes the rolling value to the input stack like a hardware tilt wheel,
+    // positive to the right, the same sign as SendInput's HWHEEL.
+    public void ScrollHorizontal(int amount) => SendWheel(StateHWheel, amount);
+
+    private void SendWheel(ushort state, int amount)
     {
         lock (_lock)
         {
@@ -215,7 +222,7 @@ public partial class InterceptionMouse : IVirtualMouse
             Send([
                 new InterceptionStroke
                 {
-                    State = StateWheel,
+                    State = state,
                     Rolling = (short)(amount * WheelDelta)
                 }
             ]);
