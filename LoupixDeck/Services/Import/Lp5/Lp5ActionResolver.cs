@@ -244,8 +244,6 @@ internal sealed class Lp5ActionResolver
             {
                 left = WheelCommand(rotateRef, false);
                 right = WheelCommand(rotateRef, true);
-                if (left == null)
-                    rotateReason = Lp5UnsupportedReason.UnsupportedAdjustment;
             }
             else if (Resolve(rotateRef, context).Command is { } command)
             {
@@ -333,8 +331,8 @@ internal sealed class Lp5ActionResolver
         (_profileActions.TryGetValue(actionRef, out JObject action) && Lp5Json.Str(action, "templateActionName") == MouseWheelTemplate);
 
     /// <summary>
-    /// One wheel step, up for a right turn. The profile-action form can invert the direction and hold keys
-    /// while scrolling; null for a horizontal wheel, which LoupixDeck cannot scroll.
+    /// One wheel step, up (or right, for a horizontal wheel) for a right turn. The profile-action form can
+    /// invert the direction and hold keys while scrolling.
     /// </summary>
     private string WheelCommand(string actionRef, bool right)
     {
@@ -342,13 +340,20 @@ internal sealed class Lp5ActionResolver
             return right ? "System.MouseScroll(1)" : "System.MouseScroll(-1)";
 
         JObject parameters = Lp5Json.Obj(Lp5Json.Obj(_profileActions[actionRef], "actionParameters"), "parameters");
-        if (Lp5Json.Bool(parameters, "isHorizontalWheel")) return null;
-
-        bool up = right != Lp5Json.Bool(parameters, "isInverted");
+        bool horizontal = Lp5Json.Bool(parameters, "isHorizontalWheel");
+        bool forward = right != Lp5Json.Bool(parameters, "isInverted");
         string keys = Lp5KeyCombo.Normalize(Lp5Json.Str(parameters, "keyboardKey"));
+
+        if (horizontal)
+        {
+            return keys != null
+                ? $"System.MouseCombo({keys},{(forward ? "ScrollRight" : "ScrollLeft")})"
+                : $"System.MouseScrollHorizontal({(forward ? 1 : -1)})";
+        }
+
         return keys != null
-            ? $"System.MouseCombo({keys},{(up ? "ScrollUp" : "ScrollDown")})"
-            : $"System.MouseScroll({(up ? 1 : -1)})";
+            ? $"System.MouseCombo({keys},{(forward ? "ScrollUp" : "ScrollDown")})"
+            : $"System.MouseScroll({(forward ? 1 : -1)})";
     }
 
     /// <summary>
@@ -398,14 +403,7 @@ internal sealed class Lp5ActionResolver
 
             if (right is { } direction && IsWheel(step))
             {
-                string wheel = WheelCommand(step, direction);
-                if (wheel == null)
-                {
-                    failed = new Lp5Resolution(null, Lp5UnsupportedReason.UnsupportedAdjustment, step);
-                    return null;
-                }
-
-                parts.Add(wheel);
+                parts.Add(WheelCommand(step, direction));
                 continue;
             }
 

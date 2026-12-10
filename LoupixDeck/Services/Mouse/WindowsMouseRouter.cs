@@ -36,6 +36,8 @@ public class WindowsMouseRouter(
 
     public void Scroll(int amount) => Active.Scroll(amount);
 
+    public void ScrollHorizontal(int amount) => Active.ScrollHorizontal(amount);
+
     public void Dispose()
     {
         sendInput.Dispose();

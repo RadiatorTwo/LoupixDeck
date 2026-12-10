@@ -39,6 +39,7 @@ public partial class UInputMouse : IVirtualMouse
 
     private const int REL_X = 0x00;
     private const int REL_Y = 0x01;
+    private const int REL_HWHEEL = 0x06;
     private const int REL_WHEEL = 0x08;
 
     // linux-x64 input_event: timeval (16) + type/code (4) + value (4).
@@ -93,11 +94,12 @@ public partial class UInputMouse : IVirtualMouse
         ioctl(_fileDescriptor, UI_SET_KEYBIT, BTN_SIDE);
         ioctl(_fileDescriptor, UI_SET_KEYBIT, BTN_EXTRA);
 
-        // Relative axes + wheel
+        // Relative axes + both wheels
         ioctl(_fileDescriptor, UI_SET_EVBIT, EV_REL);
         ioctl(_fileDescriptor, UI_SET_RELBIT, REL_X);
         ioctl(_fileDescriptor, UI_SET_RELBIT, REL_Y);
         ioctl(_fileDescriptor, UI_SET_RELBIT, REL_WHEEL);
+        ioctl(_fileDescriptor, UI_SET_RELBIT, REL_HWHEEL);
 
         WriteUserDev("LoupixVirtualMouse", vendor: 0x1234, product: 0x5679);
         ioctl(_fileDescriptor, UI_DEV_CREATE, 0);
@@ -148,6 +150,14 @@ public partial class UInputMouse : IVirtualMouse
         if (!Connected) return;
 
         SendEvent(EV_REL, REL_WHEEL, amount);
+    }
+
+    public void ScrollHorizontal(int amount)
+    {
+        if (!Connected) return;
+
+        // REL_HWHEEL counts positive to the right.
+        SendEvent(EV_REL, REL_HWHEEL, amount);
     }
 
     public void Dispose()

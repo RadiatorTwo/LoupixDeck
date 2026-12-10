@@ -35,8 +35,7 @@ public sealed class PluginInput(string pluginId, Func<IServiceProvider> resolveD
 
     public bool Scroll(int clicks, bool horizontal = false)
     {
-        // The virtual mouse only has a vertical wheel.
-        if (horizontal || clicks == 0)
+        if (clicks == 0)
             return false;
 
         try
@@ -45,7 +44,11 @@ public sealed class PluginInput(string pluginId, Func<IServiceProvider> resolveD
             if (mouse is not { Connected: true })
                 return false;
 
-            mouse.Scroll(clicks);
+            if (horizontal)
+                mouse.ScrollHorizontal(clicks);
+            else
+                mouse.Scroll(clicks);
+
             return true;
         }
         catch (Exception ex)

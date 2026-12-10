@@ -32,4 +32,7 @@ public interface IVirtualMouse : IDisposable
 
     /// <summary>Scrolls the wheel by the given number of detents (positive = up).</summary>
     void Scroll(int amount);
+
+    /// <summary>Tilts the wheel sideways by the given number of detents (positive = right).</summary>
+    void ScrollHorizontal(int amount);
 }
