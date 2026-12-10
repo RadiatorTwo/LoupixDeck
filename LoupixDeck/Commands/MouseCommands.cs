@@ -182,6 +182,12 @@ public class MouseComboCommand(IUInputKeyboard keyboard, IVirtualMouse mouse) : 
             case MouseComboAction.ScrollDown:
                 mouse.Scroll(-1);
                 break;
+            case MouseComboAction.ScrollLeft:
+                mouse.ScrollHorizontal(-1);
+                break;
+            case MouseComboAction.ScrollRight:
+                mouse.ScrollHorizontal(1);
+                break;
             case MouseComboAction.Right:
                 mouse.Click(MouseButton.Right);
                 break;

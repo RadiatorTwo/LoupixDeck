@@ -13,5 +13,7 @@ public enum MouseComboAction
     X1,
     X2,
     ScrollUp,
-    ScrollDown
+    ScrollDown,
+    ScrollLeft,
+    ScrollRight
 }
