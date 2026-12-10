@@ -36,14 +36,16 @@ public static class DialQuickMenu
         yield return BuildPresetMenu(dial, vm, menu);
         yield return new Separator();
 
-        // The CT wheel has a screen of its own; its look is edited like a touch button's.
-        if (dial.Index == LoupedeckDevice.Device.LoupedeckDevice.WheelRotaryIndex)
+        // The CT wheel has a screen of its own; its look, gestures and dial settings are edited
+        // together, like a touch button (issue #761).
+        if (vm.IsEditableWheel(dial))
         {
             yield return new MenuItem
             {
-                Header = Loc.Tr("DialMenu_EditAppearance"),
+                Header = Loc.Tr("DialMenu_EditWheel"),
                 Command = vm.EditWheelCanvasCommand
             };
+            yield break;
         }
 
         yield return new MenuItem

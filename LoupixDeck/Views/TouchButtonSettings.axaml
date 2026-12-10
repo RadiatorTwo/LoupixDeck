@@ -212,6 +212,19 @@
             <Setter Property="StrokeThickness" Value="1" />
         </Style>
 
+        <!-- The wheel has up to six strips (two turns, a press per segment): two per row, so the
+             bottom panel stays short. The negative margin takes back the last column's gap. -->
+        <Style Selector="ItemsControl#SlotsHost.wheel">
+            <Setter Property="ItemsPanel">
+                <ItemsPanelTemplate>
+                    <UniformGrid Columns="2" Margin="0,0,-10,0" />
+                </ItemsPanelTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="ItemsControl#SlotsHost.wheel Border.sequence-strip">
+            <Setter Property="Margin" Value="0,0,10,10" />
+        </Style>
+
     </Window.Styles>
 
     <!-- The top area takes whatever height is left over after the bottom sequence, so the
@@ -284,6 +297,35 @@
                                           ToolTip.Tip="{loc:Tr TouchButton_ZoneDividersHint}" />
 
                                 <Separator Margin="0,12,0,0" />
+                            </StackPanel>
+
+                            <!-- CT centre wheel: the dial settings, edited here together with the
+                                 wheel's look and gestures (issue #761). -->
+                            <StackPanel IsVisible="{Binding IsWheelCanvas}" Spacing="4" Margin="0,0,0,12">
+                                <TextBlock Classes="panel-title" Text="{loc:Tr TouchButton_CentreWheelTitle}" />
+                                <CheckBox Content="{loc:Tr RotaryButton_RunAlsoWhenDeviceIs}"
+                                          IsChecked="{Binding Wheel.EnableWhenOff, FallbackValue=False}" />
+
+                                <TextBlock Classes="label" Text="{loc:Tr Wheel_Label}" Margin="0,8,0,2" />
+                                <TextBox Text="{Binding Wheel.DisplayText, Mode=TwoWay, FallbackValue={x:Null}}"
+                                         ToolTip.Tip="{loc:Tr Wheel_LabelHint}" />
+
+                                <TextBlock Classes="label" Text="{loc:Tr RotaryButton_TurnFeel}" Margin="0,8,0,2" />
+                                <ComboBox HorizontalAlignment="Stretch"
+                                          ItemsSource="{Binding DialFeelOptions}"
+                                          SelectedItem="{Binding SelectedDialFeel, Mode=TwoWay}"
+                                          ToolTip.Tip="{Binding SelectedDialFeelTip}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate DataType="vm:DialFeelOption">
+                                            <Border Background="Transparent" ToolTip.Tip="{Binding Tip}">
+                                                <TextBlock Text="{Binding Label}" />
+                                            </Border>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                                <CheckBox Content="{loc:Tr RotaryButton_InvertTurn}"
+                                          IsChecked="{Binding Wheel.InvertTurn, FallbackValue=False}" />
+                                <Separator Margin="0,8,0,0" />
                             </StackPanel>
 
                             <StackPanel IsVisible="{Binding ShowButtonSection}">
@@ -1671,7 +1713,9 @@
                               ToolTip.Tip="{loc:Tr Fn_EditBindingHint}"
                               Margin="0,0,0,8" />
 
+                    <!-- The wheel's turn and press strips sit two side by side (style "wheel" above). -->
                     <ItemsControl Name="SlotsHost"
+                                  Classes.wheel="{Binding IsWheelCanvas}"
                                   ItemsSource="{Binding CommandSlots}"
                                   ItemTemplate="{StaticResource SequenceStripTemplate}" />
                 </StackPanel>

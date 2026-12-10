@@ -536,6 +536,11 @@ public partial class TouchButtonSettings : Window
         if (!frame.Contains(pos))
             return null;
 
+        // On the wheel a drop presses: the segment under the pointer of a split wheel (its part of
+        // the frame is not framed separately), or the wheel's single press.
+        if (vm.IsWheelCanvas)
+            return vm.WheelDropSlotAt(pos.X, pos.Y) is { } press ? (press, frame) : null;
+
         if (!vm.IsSegmentCommandMode)
             return (vm.CommandSlots[0], frame);
 
@@ -567,7 +572,15 @@ public partial class TouchButtonSettings : Window
 
     private void Picker_CommandDragReleased(object sender, CommandDragEventArgs e)
     {
-        if (_pickerDragEntry != null && PreviewSlotUnderPointer(e.Pointer) is { } preview)
+        // A dial command group dropped anywhere on the wheel's strips or preview fills all its
+        // gestures at once, as in the dial editor.
+        if (_pickerDragEntry?.RotaryGroup is { Count: > 0 } &&
+            DataContext is TouchButtonSettingsViewModel { IsWheelCanvas: true } wheelVm)
+        {
+            if (PreviewSlotUnderPointer(e.Pointer) != null || StripUnderPointer(e.Pointer) != null)
+                wheelVm.InsertCommand(_pickerDragEntry);
+        }
+        else if (_pickerDragEntry != null && PreviewSlotUnderPointer(e.Pointer) is { } preview)
         {
             preview.Slot.InsertCommandAt(_pickerDragEntry, preview.Slot.Commands.Count);
         }
