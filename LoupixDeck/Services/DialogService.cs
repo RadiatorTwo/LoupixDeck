@@ -58,7 +58,19 @@ public class DialogService(IServiceProvider serviceProvider) : IDialogService
             _ = asyncInit.InitializeAsync();
         }
 
-        await window.ShowDialog(WindowHelper.GetMainWindow());
+        // A dialog opened from another dialog must be its child. Parented to the main window, it
+        // is a sibling of the open dialog, and GNOME stacks it behind that dialog, where it
+        // cannot be reached (issue #762).
+        Window owner = ResolveOwner();
+        OpenDialogs.Add(window);
+        try
+        {
+            await window.ShowDialog(owner);
+        }
+        finally
+        {
+            OpenDialogs.Remove(window);
+        }
 
         // The window is gone, so nothing can set the result any more. A dialog closed by
         // the title bar's X — or one that simply closes without confirming, like About —
@@ -70,4 +82,17 @@ public class DialogService(IServiceProvider serviceProvider) : IDialogService
 
         return await viewModel.DialogResult.Task;
     }
+
+    /// <summary>
+    /// The dialogs this service has open, innermost last. Shared by every device's service, since
+    /// all of them parent to the same windows.
+    /// </summary>
+    private static readonly List<Window> OpenDialogs = [];
+
+    /// <summary>
+    /// The owner for a new dialog: the innermost open dialog, else the main window. An open dialog
+    /// is modal, so the new one can only have come from it.
+    /// </summary>
+    private static Window ResolveOwner() =>
+        OpenDialogs.LastOrDefault(w => w.IsVisible) ?? WindowHelper.GetMainWindow();
 }
