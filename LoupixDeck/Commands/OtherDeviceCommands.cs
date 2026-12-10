@@ -192,6 +192,71 @@ public sealed class OtherDeviceGotoTouchPageCommand(ICompanionCoordinator device
     }
 }
 
+// Power and brightness of another device (issue #763), so one button or dial can switch or dim
+// several devices at once. They run the target's own System.Device*/System.Brightness* commands.
+
+[Command("Device.DeviceOn", "Device ON on Device", "Other Devices",
+    parameterTemplate: "({Device})",
+    parameterNames: ["Device"],
+    parameterTypes: [typeof(string)],
+    Hidden = true,
+    Description = "Restore another device from its config")]
+public sealed class OtherDeviceOnCommand(ICompanionCoordinator devices, ResolvedDevice device) : IExecutableCommand
+{
+    public Task Execute(string[] parameters) =>
+        OtherDeviceCommandArgs.Run(devices, device, parameters, "Device.DeviceOn", "System.DeviceOn");
+}
+
+[Command("Device.DeviceOff", "Device OFF on Device", "Other Devices",
+    parameterTemplate: "({Device})",
+    parameterNames: ["Device"],
+    parameterTypes: [typeof(string)],
+    Hidden = true,
+    Description = "Blank the display and LEDs of another device")]
+public sealed class OtherDeviceOffCommand(ICompanionCoordinator devices, ResolvedDevice device) : IExecutableCommand
+{
+    public Task Execute(string[] parameters) =>
+        OtherDeviceCommandArgs.Run(devices, device, parameters, "Device.DeviceOff", "System.DeviceOff");
+}
+
+[Command("Device.DeviceToggle", "Device Toggle ON/OFF on Device", "Other Devices",
+    parameterTemplate: "({Device})",
+    parameterNames: ["Device"],
+    parameterTypes: [typeof(string)],
+    Hidden = true,
+    Description = "Toggle another device on or off")]
+public sealed class OtherDeviceToggleCommand(ICompanionCoordinator devices, ResolvedDevice device) : IExecutableCommand
+{
+    public Task Execute(string[] parameters) =>
+        OtherDeviceCommandArgs.Run(devices, device, parameters, "Device.DeviceToggle", "System.DeviceToggle");
+}
+
+[Command("Device.BrightnessUp", "Brightness Up on Device", "Other Devices",
+    parameterTemplate: "({Device},{Step})",
+    parameterNames: ["Device", "Step"],
+    parameterTypes: [typeof(string), typeof(int)],
+    parameterDefaults: ["", "5"],
+    Hidden = true,
+    Description = "Increase the display brightness of another device by a step (0–100%)")]
+public sealed class OtherDeviceBrightnessUpCommand(ICompanionCoordinator devices, ResolvedDevice device) : IExecutableCommand
+{
+    public Task Execute(string[] parameters) =>
+        OtherDeviceCommandArgs.RunWithStep(devices, device, parameters, "Device.BrightnessUp", "System.BrightnessUp");
+}
+
+[Command("Device.BrightnessDown", "Brightness Down on Device", "Other Devices",
+    parameterTemplate: "({Device},{Step})",
+    parameterNames: ["Device", "Step"],
+    parameterTypes: [typeof(string), typeof(int)],
+    parameterDefaults: ["", "5"],
+    Hidden = true,
+    Description = "Decrease the display brightness of another device by a step (0–100%)")]
+public sealed class OtherDeviceBrightnessDownCommand(ICompanionCoordinator devices, ResolvedDevice device) : IExecutableCommand
+{
+    public Task Execute(string[] parameters) =>
+        OtherDeviceCommandArgs.RunWithStep(devices, device, parameters, "Device.BrightnessDown", "System.BrightnessDown");
+}
+
 /// <summary>Parameter parsing and dispatch shared by the other-device commands.</summary>
 internal static class OtherDeviceCommandArgs
 {
@@ -207,6 +272,25 @@ internal static class OtherDeviceCommandArgs
         }
 
         return RunOn(devices, caller, target, (_, commands) => commands.ExecuteCommand(command, ButtonTargets.None));
+    }
+
+    /// <summary>
+    /// Runs <paramref name="command"/> with the brightness step on the device named by the first
+    /// parameter. A missing or invalid step falls back to the brightness commands' default.
+    /// </summary>
+    public static Task RunWithStep(ICompanionCoordinator devices, ResolvedDevice caller, string[] parameters,
+        string commandName, string command)
+    {
+        string target = parameters is { Length: >= 1 } ? parameters[0].Trim() : null;
+        if (string.IsNullOrEmpty(target))
+        {
+            Console.WriteLine($"Usage: {commandName}(deviceKey, step)");
+            return Task.CompletedTask;
+        }
+
+        int step = BrightnessStep.Parse(parameters.Skip(1).ToArray());
+        return RunOn(devices, caller, target, (_, commands) =>
+            commands.ExecuteCommand($"{command}({step.ToString(System.Globalization.CultureInfo.InvariantCulture)})", ButtonTargets.None));
     }
 
     public static bool TryParseId(string[] parameters, string commandName, string idName, out string target, out Guid id)

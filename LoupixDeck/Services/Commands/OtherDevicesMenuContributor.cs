@@ -10,7 +10,7 @@ namespace LoupixDeck.Services.Commands;
 
 /// <summary>
 /// Lists every other known device in the "Other Devices" command group (issue #666), each with its
-/// paging and workspace commands and its profiles, workspaces and touch pages, so a button on one
+/// paging, power, brightness and workspace commands and its profiles, workspaces and touch pages, so a button on one
 /// device can switch another one without a companion group. Unplugged devices are listed from their
 /// config file, so their commands can be assigned while they are away. A companion that follows its
 /// master gets no profile or workspace entries, since it would refuse them.
@@ -57,6 +57,14 @@ public sealed class OtherDevicesMenuContributor(
         folder.Children.Add(Leaf("Previous Touch Page", "Device.PreviousTouchPage", key, info));
         folder.Children.Add(Leaf("Next Rotary Page", "Device.NextRotaryPage", key, info));
         folder.Children.Add(Leaf("Previous Rotary Page", "Device.PreviousRotaryPage", key, info));
+
+        // Power and brightness are the device's own, so a companion offers them too (issue #763).
+        // The labels are the local commands' names, which the menu translates.
+        folder.Children.Add(Leaf("Device ON (restore from config)", "Device.DeviceOn", key, info));
+        folder.Children.Add(Leaf("Device OFF (blank display + LEDs)", "Device.DeviceOff", key, info));
+        folder.Children.Add(Leaf("Device Toggle ON/OFF", "Device.DeviceToggle", key, info));
+        folder.Children.Add(Leaf("Brightness Up", "Device.BrightnessUp", key, info));
+        folder.Children.Add(Leaf("Brightness Down", "Device.BrightnessDown", key, info));
 
         // A companion that follows its master leaves profile and workspace switching to the master.
         if (devices.IsFollowingMaster(key))
