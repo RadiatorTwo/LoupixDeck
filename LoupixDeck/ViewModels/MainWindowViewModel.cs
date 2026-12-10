@@ -879,6 +879,14 @@ public partial class MainWindowViewModel : ViewModelBase
 
     private async Task RotaryButton_Click(RotaryButton button)
     {
+        // The CT wheel is edited in one place, its look, gestures and dial settings together
+        // (issue #761).
+        if (IsEditableWheel(button))
+        {
+            await EditWheelCanvas_Click();
+            return;
+        }
+
         await _dialogService.ShowDialogAsync<RotaryButtonSettingsViewModel, DialogResult>(vm =>
         {
             vm.HasSideStrips = LoupedeckController.HasSideStrips;
@@ -892,6 +900,15 @@ public partial class MainWindowViewModel : ViewModelBase
         // (e.g. assigning an audio command) updates its label immediately.
         await RefreshRotarySide(button);
     }
+
+    /// <summary>
+    /// True when <paramref name="dial"/> is the CT wheel showing right now, which the wheel editor
+    /// opens on. Any other dial goes to the dial editor.
+    /// </summary>
+    public bool IsEditableWheel(RotaryButton dial) =>
+        dial != null
+        && ReferenceEquals(dial, LoupedeckController.Config.CurrentWheelHost?.Wheel)
+        && LoupedeckController.WheelScreenSize > 0;
 
     /// <summary>
     /// Tells the dial editor about the side strip next to <paramref name="dial"/>: its page (whose

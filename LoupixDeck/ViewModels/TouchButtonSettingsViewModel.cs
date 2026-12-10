@@ -72,8 +72,38 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
         History?.Dispose();
         History = ButtonData == null
             ? null
-            : new ButtonEditHistory(() => ButtonSnapshot.CaptureContent(ButtonData), ApplyHistoryStep);
+            : new ButtonEditHistory(CaptureHistoryContent, ApplyHistoryContent);
         OnPropertyChanged(nameof(History));
+    }
+
+    /// <summary>
+    /// What the undo history records: the edited canvas, and on the wheel also the wheel's own
+    /// settings and gestures, which this editor edits as well.
+    /// </summary>
+    private string CaptureHistoryContent()
+    {
+        string canvas = ButtonSnapshot.CaptureContent(ButtonData);
+        return IsWheelCanvas
+            ? new Newtonsoft.Json.Linq.JArray(canvas, CaptureWheelSettings()).ToString(Newtonsoft.Json.Formatting.None)
+            : canvas;
+    }
+
+    /// <summary>Puts content recorded by <see cref="CaptureHistoryContent"/> back.</summary>
+    private void ApplyHistoryContent(string content)
+    {
+        if (!IsWheelCanvas)
+        {
+            ApplyHistoryStep(content);
+            return;
+        }
+
+        var parts = Newtonsoft.Json.Linq.JArray.Parse(content);
+        string canvas = (string)parts[0];
+        // A step that only changed the wheel leaves the layers alone, and with them the selection.
+        if (canvas != ButtonSnapshot.CaptureContent(ButtonData))
+            ApplyHistoryStep(canvas);
+
+        ApplyWheelSettings((string)parts[1]);
     }
 
     /// <summary>Undo/redo of the edits made in this editor (issue #622).</summary>
@@ -586,8 +616,20 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
         OnPropertyChanged(nameof(ActiveSlot));
     }
 
-    /// <summary>Appends a command (double-click in the tree) to the active slot.</summary>
-    public void InsertCommand(MenuEntry menuEntry) => ActiveSlot?.InsertCommand(menuEntry);
+    /// <summary>
+    /// Appends a command (double-click in the tree) to the active slot. On the wheel a command
+    /// group fills all its mapped strips at once.
+    /// </summary>
+    public void InsertCommand(MenuEntry menuEntry)
+    {
+        if (IsWheelCanvas && menuEntry?.RotaryGroup is { Count: > 0 } group)
+        {
+            ApplyWheelGroup(group);
+            return;
+        }
+
+        ActiveSlot?.InsertCommand(menuEntry);
+    }
 
     /// <summary>
     /// Gives a button that has no artwork yet the layers its first command declares — the same result
@@ -619,6 +661,7 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
     /// <summary>(Re)builds the command sequence slots for the current mode and selects the first.</summary>
     private void BuildCommandSlots()
     {
+        int previousSlot = ActiveSlot == null ? -1 : CommandSlots.IndexOf(ActiveSlot);
         foreach (var slot in CommandSlots)
             slot.Cleanup();
         CommandSlots.Clear();
@@ -626,10 +669,14 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
 
         if (ButtonData == null) return;
 
-        // The wheel canvas has no press command of its own; the wheel's gestures live on the
-        // RotaryButton and are edited in the rotary editor.
+        // The wheel canvas has no press command of its own: the strips edit the wheel's gestures,
+        // which live on the RotaryButton. Rebuilt with every surface switch, so the strip the user
+        // had picked stays picked.
         if (IsWheelCanvas)
         {
+            BuildWheelSlots();
+            if (CommandSlots.Count > 0)
+                SetActiveSlot(CommandSlots[previousSlot >= 0 && previousSlot < CommandSlots.Count ? previousSlot : 0]);
             RefreshParameterSegments();
             return;
         }
@@ -737,14 +784,19 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
     public bool HasEdits { get; private set; }
 
     /// <summary>
-    /// Marks this editor as editing <paramref name="wheel"/>'s screen canvas: no states, no
-    /// commands (the wheel's gestures are edited in the rotary editor), a round preview mask, and
-    /// a sample dial value so indicator and dial-text layers show while styling. Call after
+    /// Marks this editor as editing <paramref name="wheel"/>'s screen canvas: no states, the wheel's
+    /// gestures and dial settings instead of a key's command (issue #761), a round preview mask,
+    /// and a sample dial value so indicator and dial-text layers show while styling. Call after
     /// <see cref="SetCanvasSize"/> and before <see cref="Initialize"/>.
     /// </summary>
     public void ConfigureWheel(RotaryButton wheel)
     {
+        if (_wheel != null)
+            _wheel.PropertyChanged -= Wheel_PropertyChanged;
         _wheel = wheel;
+        _wheel.PropertyChanged += Wheel_PropertyChanged;
+        SyncWheelDialFeel();
+        OnPropertyChanged(nameof(Wheel));
         _wheelSegmentIndex = wheel.IsSplit ? 0 : -1;
         WheelSplitOptions = WheelSplitOption.All();
         _suppressWheelSplitChange = true;
@@ -783,6 +835,270 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
 
     /// <summary>True while the split wheel's all-segments surface (<see cref="RotaryButton.SplitCanvas"/>) is edited.</summary>
     private bool IsEditingSharedSurface => IsWheelSplit && _wheelSegmentIndex == SharedSurface;
+
+    // ───────── Wheel gestures and dial settings (#761) ─────────
+
+    /// <summary>The edited CT wheel, for its dial settings; null for any other surface.</summary>
+    public RotaryButton Wheel => _wheel;
+
+    /// <summary>
+    /// The wheel's strips: turn left, turn right, then the press, or one press per segment of a
+    /// split wheel. With fn on they edit the fn bindings. They write straight into the wheel, not
+    /// into the edited canvas, so they never count as a canvas edit (<see cref="HasEdits"/>).
+    /// </summary>
+    private void BuildWheelSlots()
+    {
+        bool fn = EditingFn;
+        string Title(string name) => fn ? $"{Loc.Tr("Fn_Mark")} · {name}" : name;
+
+        AddWheelSlot(Title(Loc.Tr("Gesture_RotateLeft")),
+            () => fn ? _wheel.FnRotaryLeftCommand ?? CommandBinding.Empty : _wheel.RotaryLeftCommand,
+            v =>
+            {
+                if (fn)
+                    _wheel.FnRotaryLeftCommand = CommandBinding.IsNullOrEmpty(v) ? null : v;
+                else
+                    _wheel.RotaryLeftCommand = v;
+            });
+        AddWheelSlot(Title(Loc.Tr("Gesture_RotateRight")),
+            () => fn ? _wheel.FnRotaryRightCommand ?? CommandBinding.Empty : _wheel.RotaryRightCommand,
+            v =>
+            {
+                if (fn)
+                    _wheel.FnRotaryRightCommand = CommandBinding.IsNullOrEmpty(v) ? null : v;
+                else
+                    _wheel.RotaryRightCommand = v;
+            });
+
+        if (!_wheel.IsSplit)
+        {
+            AddWheelSlot(Title(Loc.Tr("Slot_ButtonPress")),
+                () => fn ? _wheel.FnCommand ?? CommandBinding.Empty : _wheel.Command,
+                v =>
+                {
+                    if (fn)
+                        _wheel.FnCommand = CommandBinding.IsNullOrEmpty(v) ? null : v;
+                    else
+                        _wheel.Command = v;
+                });
+            return;
+        }
+
+        // A split wheel has no single press: each segment runs its own command when tapped.
+        var segments = _wheel.ActiveSegments();
+        foreach (int i in WheelSegmentEditor.DisplayOrder(_wheel.SplitMode, segments.Count))
+        {
+            var segment = segments[i];
+            AddWheelSlot(Title(Loc.Tr(WheelSplitGeometry.SegmentNameKey(_wheel.SplitMode, i))),
+                () => fn ? segment.FnCommand ?? CommandBinding.Empty : segment.Command,
+                v =>
+                {
+                    if (fn)
+                        segment.FnCommand = CommandBinding.IsNullOrEmpty(v) ? null : v;
+                    else
+                        segment.Command = v;
+                });
+        }
+    }
+
+    private void AddWheelSlot(string title, Func<CommandBinding> get, Action<CommandBinding> set)
+    {
+        var slot = new CommandSequenceSlot(title, _commandBuilder, _commandRegistry, _commandLock, _dialogService,
+            get, v =>
+            {
+                set(v);
+                History?.NotifyChanged();
+            }, _parameterOptions);
+        slot.Commands.CollectionChanged += (_, _) => RefreshParameterSegments();
+        CommandSlots.Add(slot);
+    }
+
+    /// <summary>The wheel's press strip for a segment index, or the single press strip of an unsplit wheel.</summary>
+    private CommandSequenceSlot WheelPressSlot(int segment)
+    {
+        if (!IsWheelCanvas || CommandSlots.Count < 3) return null;
+        if (!_wheel.IsSplit) return CommandSlots[2];
+
+        // The segment strips follow the turn strips, in display order.
+        var order = WheelSegmentEditor.DisplayOrder(_wheel.SplitMode, _wheel.ActiveSegments().Count).ToList();
+        int position = order.IndexOf(segment);
+        return position >= 0 && position + 2 < CommandSlots.Count ? CommandSlots[position + 2] : null;
+    }
+
+    /// <summary>
+    /// The strip a command dropped on the wheel preview goes to: the press of the segment under the
+    /// point (editor pixels) on a split wheel, the wheel's press otherwise. Null off the wheel.
+    /// </summary>
+    public CommandSequenceSlot WheelDropSlotAt(double editorX, double editorY) =>
+        !IsWheelCanvas ? null : _wheel.IsSplit ? WheelPressSlot(WheelSegmentAt(editorX, editorY)) : WheelPressSlot(-1);
+
+    /// <summary>
+    /// Applies a command group to the wheel: each gesture replaces the command of its strip. A
+    /// split wheel has no single press, so a group's press lands on the segment strip the user
+    /// picked, or nowhere.
+    /// </summary>
+    private void ApplyWheelGroup(IReadOnlyDictionary<RotaryAction, CommandBinding> group)
+    {
+        foreach (var (action, command) in group)
+        {
+            CommandSequenceSlot slot = action switch
+            {
+                RotaryAction.CounterClockwise => CommandSlots.ElementAtOrDefault(0),
+                RotaryAction.Clockwise => CommandSlots.ElementAtOrDefault(1),
+                RotaryAction.Press => _wheel.IsSplit
+                    ? CommandSlots.Skip(2).FirstOrDefault(s => ReferenceEquals(s, ActiveSlot))
+                    : CommandSlots.ElementAtOrDefault(2),
+                _ => null
+            };
+
+            slot?.SetCommand(command);
+        }
+    }
+
+    /// <summary>The turn presets offered for the wheel, labelled in the UI language.</summary>
+    public IReadOnlyList<DialFeelOption> DialFeelOptions { get; } = DialFeelOption.All();
+
+    /// <summary>
+    /// The preset that matches the wheel, or null when its stored numbers are a combination the
+    /// picker does not offer. Null does not rewrite the wheel.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SelectedDialFeelTip))]
+    public partial DialFeelOption SelectedDialFeel { get; set; }
+
+    /// <summary>Hover text for the Turn choice. Numbers that match no preset keep the general hint.</summary>
+    public string SelectedDialFeelTip => SelectedDialFeel?.Tip ?? Loc.Tr("RotaryButton_TurnFeelHint");
+
+    private bool _syncingFeel;
+
+    partial void OnSelectedDialFeelChanged(DialFeelOption value)
+    {
+        if (_syncingFeel || _wheel == null || value == null || value.Matches(_wheel)) return;
+
+        _syncingFeel = true;
+        try
+        {
+            _wheel.DetentsPerStep = value.DetentsPerStep;
+            _wheel.StepsPerDetent = value.StepsPerDetent;
+            _wheel.Accelerate = value.Accelerate;
+        }
+        finally
+        {
+            _syncingFeel = false;
+        }
+    }
+
+    /// <summary>Points the Turn picker at the preset the wheel already has, without writing back.</summary>
+    private void SyncWheelDialFeel()
+    {
+        if (_wheel == null) return;
+
+        _syncingFeel = true;
+        try
+        {
+            SelectedDialFeel = DialFeelOptions.FirstOrDefault(o => o.Matches(_wheel));
+        }
+        finally
+        {
+            _syncingFeel = false;
+        }
+    }
+
+    /// <summary>The wheel properties this editor edits besides its gestures; a change is an undo step.</summary>
+    private static readonly HashSet<string> WheelSettingProperties =
+    [
+        nameof(RotaryButton.DisplayText), nameof(RotaryButton.EnableWhenOff), nameof(RotaryButton.InvertTurn),
+        nameof(RotaryButton.DetentsPerStep), nameof(RotaryButton.StepsPerDetent), nameof(RotaryButton.Accelerate)
+    ];
+
+    private void Wheel_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == null || !WheelSettingProperties.Contains(e.PropertyName)) return;
+
+        // Undo and the Turn picker itself write these too; the picker must not be reset mid-write.
+        bool feel = e.PropertyName is nameof(RotaryButton.DetentsPerStep) or nameof(RotaryButton.StepsPerDetent)
+            or nameof(RotaryButton.Accelerate);
+        if (feel && !_syncingFeel)
+            SyncWheelDialFeel();
+
+        // The preview shows the wheel's label.
+        if (e.PropertyName == nameof(RotaryButton.DisplayText))
+            UpdateEditorPreview();
+
+        History?.NotifyChanged();
+    }
+
+    /// <summary>The wheel's own settings and gestures as JSON, for the undo history.</summary>
+    private string CaptureWheelSettings()
+    {
+        var serializer = ButtonSnapshot.Serializer;
+        Newtonsoft.Json.Linq.JToken Token(CommandBinding binding) => binding == null
+            ? Newtonsoft.Json.Linq.JValue.CreateNull()
+            : Newtonsoft.Json.Linq.JToken.FromObject(binding, serializer);
+
+        var segments = new Newtonsoft.Json.Linq.JArray();
+        foreach (WheelSegment segment in _wheel.ActiveSegments())
+            segments.Add(new Newtonsoft.Json.Linq.JObject
+            {
+                ["Command"] = Token(segment.Command),
+                ["FnCommand"] = Token(segment.FnCommand)
+            });
+
+        return new Newtonsoft.Json.Linq.JObject
+        {
+            ["Command"] = Token(_wheel.Command),
+            ["FnCommand"] = Token(_wheel.FnCommand),
+            ["RotaryLeftCommand"] = Token(_wheel.RotaryLeftCommand),
+            ["FnRotaryLeftCommand"] = Token(_wheel.FnRotaryLeftCommand),
+            ["RotaryRightCommand"] = Token(_wheel.RotaryRightCommand),
+            ["FnRotaryRightCommand"] = Token(_wheel.FnRotaryRightCommand),
+            ["DisplayText"] = _wheel.DisplayText,
+            ["EnableWhenOff"] = _wheel.EnableWhenOff,
+            ["InvertTurn"] = _wheel.InvertTurn,
+            ["DetentsPerStep"] = _wheel.DetentsPerStep,
+            ["StepsPerDetent"] = _wheel.StepsPerDetent,
+            ["Accelerate"] = _wheel.Accelerate,
+            ["Segments"] = segments
+        }.ToString(Newtonsoft.Json.Formatting.None);
+    }
+
+    /// <summary>Puts settings recorded by <see cref="CaptureWheelSettings"/> back on the wheel.</summary>
+    private void ApplyWheelSettings(string json)
+    {
+        var serializer = ButtonSnapshot.Serializer;
+        var jo = Newtonsoft.Json.Linq.JObject.Parse(json);
+        CommandBinding Binding(Newtonsoft.Json.Linq.JToken token) =>
+            token == null || token.Type == Newtonsoft.Json.Linq.JTokenType.Null
+                ? null
+                : token.ToObject<CommandBinding>(serializer);
+
+        _wheel.Command = Binding(jo["Command"]);
+        _wheel.FnCommand = Binding(jo["FnCommand"]);
+        _wheel.RotaryLeftCommand = Binding(jo["RotaryLeftCommand"]);
+        _wheel.FnRotaryLeftCommand = Binding(jo["FnRotaryLeftCommand"]);
+        _wheel.RotaryRightCommand = Binding(jo["RotaryRightCommand"]);
+        _wheel.FnRotaryRightCommand = Binding(jo["FnRotaryRightCommand"]);
+        _wheel.DisplayText = (string)jo["DisplayText"] ?? string.Empty;
+        _wheel.EnableWhenOff = (bool)jo["EnableWhenOff"];
+        _wheel.InvertTurn = (bool)jo["InvertTurn"];
+        _wheel.DetentsPerStep = (int)jo["DetentsPerStep"];
+        _wheel.StepsPerDetent = (int)jo["StepsPerDetent"];
+        _wheel.Accelerate = (bool)jo["Accelerate"];
+
+        // The split cannot change between two steps of one surface, so the segments line up.
+        var segments = _wheel.ActiveSegments();
+        if (jo["Segments"] is Newtonsoft.Json.Linq.JArray recorded)
+        {
+            for (int i = 0; i < segments.Count && i < recorded.Count; i++)
+            {
+                segments[i].Command = Binding(recorded[i]["Command"]) ?? CommandBinding.Empty;
+                segments[i].FnCommand = Binding(recorded[i]["FnCommand"]);
+            }
+        }
+
+        SyncWheelDialFeel();
+        BuildCommandSlots();
+    }
 
     // ───────── Split wheel ─────────
 
@@ -1402,7 +1718,7 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
     public ObservableCollection<CommandSegment> ParameterSegments { get; } = [];
 
     /// <summary>True when at least one command in the sequence has parameters to edit.</summary>
-    public bool ShowParametersTab => ParameterSegments.Count > 0 && !IsWheelCanvas && !IsDialLabelCanvas;
+    public bool ShowParametersTab => ParameterSegments.Count > 0 && !IsDialLabelCanvas;
 
     /// <summary>Index of the selected right-hand tab (0 Properties, 1 Commands, 2 Parameters).</summary>
     public int RightTabIndex
@@ -1587,13 +1903,14 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
     /// canvas is never pressed as a key and a wheel canvas has neither, so no flag would be read.</summary>
     public bool ShowButtonSection => !IsStripCanvas && !IsWheelCanvas && !IsDialLabelCanvas;
 
-    /// <summary>The Commands and Apps tabs and the command-sequence strip: hidden for a wheel canvas,
-    /// and for a Segmented or PluginOverride strip, which runs no user command.</summary>
-    public bool ShowCommandArea => !IsWheelCanvas && !IsDialLabelCanvas && (!IsStripCanvas || IsSegmentCommandMode);
+    /// <summary>The Commands and Apps tabs and the command-sequence strip: hidden for a dial label,
+    /// and for a Segmented or PluginOverride strip, which runs no user command. The wheel shows its
+    /// gestures there.</summary>
+    public bool ShowCommandArea => !IsDialLabelCanvas && (!IsStripCanvas || IsSegmentCommandMode);
 
-    /// <summary>True for a key on a Loupedeck CT. Strips and the wheel canvas do not shift.</summary>
+    /// <summary>True for a key or the wheel on a Loupedeck CT. Strips do not shift.</summary>
     public bool ShowFnBinding =>
-        SupportsFn && !IsWheelCanvas && !IsDialLabelCanvas && !IsStripCanvas;
+        SupportsFn && !IsDialLabelCanvas && !IsStripCanvas;
 
     /// <summary>The fn layer is a Loupedeck CT feature.</summary>
     public bool SupportsFn => _deviceInfo?.DeviceType == typeof(LoupixDeck.LoupedeckDevice.Device.LoupedeckCtDevice);
@@ -1911,7 +2228,9 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
 
     public async Task InitializeAsync()
     {
-        await _menuTreeBuilder.BuildInto(SystemCommandMenus, ButtonTargets.TouchButton);
+        // The wheel's strips are a dial's gestures, so they get the dial commands, groups included.
+        await _menuTreeBuilder.BuildInto(SystemCommandMenus,
+            IsWheelCanvas ? ButtonTargets.RotaryEncoder : ButtonTargets.TouchButton);
     }
 
     /// <summary>
@@ -2914,6 +3233,9 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
 
         History?.Dispose();
         History = null;
+
+        if (_wheel != null)
+            _wheel.PropertyChanged -= Wheel_PropertyChanged;
 
         if (ButtonData != null)
         {
