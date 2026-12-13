@@ -589,7 +589,7 @@ public partial class LoupedeckLiveSController(
                 foreach (var btn in config.SimpleButtons)
                 {
                     if (btn == null) continue;
-                    await device.SetButtonColor(btn.Id, btn.ButtonColor);
+                    await device.SetButtonColor(btn.Id, FnLed(btn));
                 }
             }
             // A paused full-display takeover (issue #124) still owns the display: resume its frames
@@ -4329,18 +4329,23 @@ public partial class LoupedeckLiveSController(
     {
         if (sender is not SimpleButton button) return;
 
-        // ItemChanged also fires for a new command, which changes neither the picture nor the LED.
+        // ItemChanged also fires for a new command, which changes neither the picture nor the LED,
+        // unless the fn layer is on: then a new state or fn binding can light or darken it (#779).
         // Whatever else sets the LEDs (switching off and on, a reconnect) sends every colour itself.
-        if (!RememberLedColor(button)) return;
+        bool colourChanged = RememberLedColor(button);
+        if (!colourChanged && !FnActive()) return;
 
         // ItemChanged is raised by whoever changed the button — a plugin thread driving a button
         // state, the serial read loop, a timer. RenderedImage is bound by the UI, so the assignment
         // has to be marshalled. Post rather than Invoke: the raising thread must not wait on the
         // dispatcher (a device write is still pending below).
-        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        if (colourChanged)
         {
-            button.RenderedImage = RenderSimpleButton(button);
-        });
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                button.RenderedImage = RenderSimpleButton(button);
+            });
+        }
         // async void: an unhandled transport failure here would tear the process down.
         // While the device is off the LED keeps its off-state look, dimmed or dark (#522).
         await TryDeviceIo($"setting the colour of button {button.Id}",

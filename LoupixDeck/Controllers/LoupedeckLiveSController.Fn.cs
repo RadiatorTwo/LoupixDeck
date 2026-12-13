@@ -144,11 +144,13 @@ public partial class LoupedeckLiveSController
     /// modifier, a button with an fn binding shows the profile's fn colour and any other button
     /// goes dark (#779). An fn key with its own command keeps its colour.
     /// </summary>
-    private Avalonia.Media.Color ShownLed(SimpleButton button)
-    {
-        if (_isDeviceOff)
-            return LedColourWhileOff(button);
+    private Avalonia.Media.Color ShownLed(SimpleButton button) =>
+        _isDeviceOff ? LedColourWhileOff(button) : FnLed(button);
 
+    /// <summary>The colour while the device is on. Also used by the restore path, which runs
+    /// before the device counts as on again.</summary>
+    private Avalonia.Media.Color FnLed(SimpleButton button)
+    {
         bool active;
         lock (_fnGate)
             active = _fn.Active;
@@ -164,8 +166,13 @@ public partial class LoupedeckLiveSController
     /// <summary>Repaints every LED button, since the layer changes all of them.</summary>
     private void PaintFnLeds() => _ = PaintFnLedsAsync();
 
+    // One repaint at a time: a quick tap starts a second one before the first is done, and the
+    // last to finish must be the one that read the final layer state.
+    private readonly SemaphoreSlim _fnPaintGate = new(1, 1);
+
     private async Task PaintFnLedsAsync()
     {
+        await _fnPaintGate.WaitAsync();
         try
         {
             if (config.SimpleButtons == null || deviceService.Device == null) return;
@@ -185,6 +192,10 @@ public partial class LoupedeckLiveSController
         catch (Exception ex)
         {
             Console.WriteLine($"[Fn] LED update failed: {ex.Message}");
+        }
+        finally
+        {
+            _fnPaintGate.Release();
         }
     }
 
