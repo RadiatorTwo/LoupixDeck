@@ -41,7 +41,7 @@ public partial class LoupedeckLiveSController
         if (e.PropertyName == nameof(Profile.FnLatch))
             SyncFnStyle();
         else if (e.PropertyName == nameof(Profile.FnLedColor) && FnActive())
-            PaintFnLeds();
+            PaintFnCues();
     }
 
     private void SyncFnStyle()
@@ -55,7 +55,7 @@ public partial class LoupedeckLiveSController
         }
 
         if (paint)
-            PaintFnLeds();
+            PaintFnCues();
         RefreshFnPresentation();
     }
 
@@ -71,7 +71,7 @@ public partial class LoupedeckLiveSController
 
         WatchFnProfile();
         if (was)
-            PaintFnLeds();
+            PaintFnCues();
         RefreshFnPresentation();
     }
 
@@ -102,7 +102,7 @@ public partial class LoupedeckLiveSController
 
         if (paint)
         {
-            PaintFnLeds();
+            PaintFnCues();
             RefreshFnPresentation();
         }
 
@@ -163,8 +163,25 @@ public partial class LoupedeckLiveSController
             : Avalonia.Media.Colors.Black;
     }
 
-    /// <summary>Repaints every LED button, since the layer changes all of them.</summary>
-    private void PaintFnLeds() => _ = PaintFnLedsAsync();
+    /// <summary>
+    /// Repaints what the layer changes on the hardware: every LED button, and the wheel for its
+    /// fn ring. RedrawWheel does nothing on a device without a wheel.
+    /// </summary>
+    private void PaintFnCues()
+    {
+        _ = PaintFnLedsAsync();
+        _ = RedrawWheel();
+    }
+
+    /// <summary>True while the layer is on and anything on the wheel has an fn binding (#779).</summary>
+    private bool ShowsFnRing(RotaryButton wheel) => FnActive() && FnPresentation.RotaryHasBinding(wheel);
+
+    /// <summary>The ring takes the same colour as the fn-bound LED buttons.</summary>
+    private SkiaSharp.SKColor FnRingColor()
+    {
+        Avalonia.Media.Color color = config.ActiveProfile?.FnLedColor ?? Profile.DefaultFnLedColor;
+        return new SkiaSharp.SKColor(color.R, color.G, color.B, color.A);
+    }
 
     // One repaint at a time: a quick tap starts a second one before the first is done, and the
     // last to finish must be the one that read the final layer state.
