@@ -249,6 +249,10 @@ public partial class LoupedeckLiveSController
                 {
                     frame = BitmapHelper.RenderWheelScreen(wheel, value, device.WheelScreenSize, backdrop);
                 }
+
+                // A takeover owns the whole screen; any other wheel look gets the fn ring.
+                if (frame != null && !_wheelDrawnByExclusive && ShowsFnRing(wheel))
+                    frame = BitmapHelper.AddWheelRing(frame, FnRingColor(), device.WheelScreenSize);
             }
 
             // The setter owns the bitmap's lifetime (deferred dispose); the push below and the

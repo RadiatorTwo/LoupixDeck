@@ -547,7 +547,7 @@
   "Fn_Latch": "Latch",
   "Fn_KeyHint": "While this key has no command, it shifts the other controls. Hold runs the fn binding only while the key is down. Latch stays on until the key is pressed again. Giving this key a command replaces the shift.",
   "Fn_LedColor": "Fn binding colour",
-  "Fn_LedColorHint": "While fn is on, buttons with an fn binding light in this colour. Buttons without one go dark.",
+  "Fn_LedColorHint": "While fn is on, buttons with an fn binding light in this colour. Buttons without one go dark. A wheel with an fn binding shows a ring in this colour.",
   "Fn_SkipUnbound": "Dark buttons do nothing while fn is on",
   "Fn_SkipUnboundHint": "A button without an fn binding is skipped while fn is on, instead of running its normal command. Knobs, touch buttons and the wheel are not affected.",
   "Gesture_Press": "Press",

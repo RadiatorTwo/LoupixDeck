@@ -547,7 +547,7 @@
   "Fn_Latch": "Enclavar",
   "Fn_KeyHint": "Mientras esta tecla no tenga un comando, cambia los demás controles. Mantener ejecuta la asignación fn solo mientras se pulsa. Enclavar sigue activo hasta que se pulse de nuevo. Asignar un comando sustituye el cambio.",
   "Fn_LedColor": "Color de la asignación fn",
-  "Fn_LedColorHint": "Mientras fn está activo, los botones con asignación fn se iluminan en este color. Los demás se apagan.",
+  "Fn_LedColorHint": "Mientras fn está activo, los botones con asignación fn se iluminan en este color. Los demás se apagan. Una rueda con asignación fn muestra un anillo de este color.",
   "Fn_SkipUnbound": "Los botones apagados no hacen nada mientras fn está activo",
   "Fn_SkipUnboundHint": "Un botón sin asignación fn se omite mientras fn está activo, en lugar de ejecutar su comando normal. Los diales, los botones táctiles y la rueda no se ven afectados.",
   "Gesture_Press": "Pulsar",

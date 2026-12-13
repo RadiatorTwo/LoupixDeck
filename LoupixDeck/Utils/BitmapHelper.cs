@@ -4196,6 +4196,45 @@ public static class BitmapHelper
     }
 
     /// <summary>
+    /// Returns <paramref name="frame"/> with a ring along the inner edge of the round wheel screen,
+    /// the cue that the wheel has an fn binding while the fn layer is on (#779). Drawn into a new
+    /// recording so the on-screen view shows the ring too. Disposes <paramref name="frame"/>.
+    /// </summary>
+    public static SKBitmap AddWheelRing(SKBitmap frame, SKColor color, int size)
+    {
+        ArgumentNullException.ThrowIfNull(frame);
+
+        SKBitmap ringed;
+        using (var recording = new RecordedRender(size, size))
+        {
+            lock (SkiaRenderGate.Sync)
+            {
+                var canvas = recording.Canvas;
+                if (frame is RecordedBitmap { Picture: { } picture })
+                    canvas.DrawPicture(picture);
+                else
+                    canvas.DrawBitmap(frame, new SKRect(0, 0, size, size));
+
+                // Kept clear of the very edge, which the bezel covers.
+                float stroke = size * 0.03f;
+                float radius = size / 2f - stroke / 2f - size * 0.015f;
+                using var paint = new SKPaint
+                {
+                    IsAntialias = true,
+                    Style = SKPaintStyle.Stroke,
+                    StrokeWidth = stroke,
+                    Color = color
+                };
+                canvas.DrawCircle(size / 2f, size / 2f, radius, paint);
+                ringed = recording.Finish();
+            }
+        }
+
+        frame.Dispose();
+        return ringed;
+    }
+
+    /// <summary>
     /// Renders the Loupedeck CT's round wheel screen (<paramref name="size"/> square, the
     /// visible area being the inscribed circle): the wheel's <see cref="RotaryButton.DisplayText"/>
     /// centred, or — when the wheel is bound to an adjustment command — a 270° arc filled to the
