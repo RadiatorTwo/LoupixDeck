@@ -797,6 +797,7 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
         _wheel.PropertyChanged += Wheel_PropertyChanged;
         SyncWheelDialFeel();
         OnPropertyChanged(nameof(Wheel));
+        OnPropertyChanged(nameof(SelectedWheelVibrationPattern));
         _wheelSegmentIndex = wheel.IsSplit ? 0 : -1;
         WheelSplitOptions = WheelSplitOption.All();
         _suppressWheelSplitChange = true;
@@ -1008,7 +1009,8 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
     private static readonly HashSet<string> WheelSettingProperties =
     [
         nameof(RotaryButton.DisplayText), nameof(RotaryButton.EnableWhenOff), nameof(RotaryButton.InvertTurn),
-        nameof(RotaryButton.DetentsPerStep), nameof(RotaryButton.StepsPerDetent), nameof(RotaryButton.Accelerate)
+        nameof(RotaryButton.DetentsPerStep), nameof(RotaryButton.StepsPerDetent), nameof(RotaryButton.Accelerate),
+        nameof(RotaryButton.VibrationEnabled), nameof(RotaryButton.VibrationPattern)
     ];
 
     private void Wheel_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -1024,6 +1026,9 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
         // The preview shows the wheel's label.
         if (e.PropertyName == nameof(RotaryButton.DisplayText))
             UpdateEditorPreview();
+
+        if (e.PropertyName == nameof(RotaryButton.VibrationPattern))
+            OnPropertyChanged(nameof(SelectedWheelVibrationPattern));
 
         History?.NotifyChanged();
     }
@@ -1058,6 +1063,8 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
             ["DetentsPerStep"] = _wheel.DetentsPerStep,
             ["StepsPerDetent"] = _wheel.StepsPerDetent,
             ["Accelerate"] = _wheel.Accelerate,
+            ["VibrationEnabled"] = _wheel.VibrationEnabled,
+            ["VibrationPattern"] = _wheel.VibrationPattern,
             ["Segments"] = segments
         }.ToString(Newtonsoft.Json.Formatting.None);
     }
@@ -1084,6 +1091,8 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
         _wheel.DetentsPerStep = (int)jo["DetentsPerStep"];
         _wheel.StepsPerDetent = (int)jo["StepsPerDetent"];
         _wheel.Accelerate = (bool)jo["Accelerate"];
+        _wheel.VibrationEnabled = (bool)jo["VibrationEnabled"];
+        _wheel.VibrationPattern = (byte)jo["VibrationPattern"];
 
         // The split cannot change between two steps of one surface, so the segments line up.
         var segments = _wheel.ActiveSegments();
@@ -1880,6 +1889,17 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
             if (ButtonData != null && value != null)
                 ButtonData.VibrationPattern = value.Value;
             OnPropertyChanged(nameof(SelectedVibrationPattern));
+        }
+    }
+
+    /// <summary>The CT wheel's own haptic effect (issue #778); null while no wheel is edited.</summary>
+    public VibrationPatternItem SelectedWheelVibrationPattern
+    {
+        get => _wheel == null ? null : VibrationPatterns.FirstOrDefault(p => p.Value == _wheel.VibrationPattern);
+        set
+        {
+            if (_wheel != null && value != null)
+                _wheel.VibrationPattern = value.Value;
         }
     }
 

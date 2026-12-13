@@ -132,6 +132,10 @@ public static class ButtonSnapshot
                     // a target's old values in place when the snapshot omits them.
                     if (!snapshot.ContainsKey("InvertTurn"))
                         rotary.InvertTurn = false;
+                    if (!snapshot.ContainsKey("VibrationEnabled"))
+                        rotary.VibrationEnabled = false;
+                    if (!snapshot.ContainsKey("VibrationPattern"))
+                        rotary.VibrationPattern = LoupedeckDevice.Constants.VibrationPattern.ShortLower;
                     if (!snapshot.ContainsKey("DetentsPerStep"))
                         rotary.DetentsPerStep = 1;
                     if (!snapshot.ContainsKey("StepsPerDetent"))
@@ -202,6 +206,8 @@ public static class ButtonSnapshot
                        && CommandBinding.IsNullOrEmpty(rotary.StripTapCommand)
                        && CommandBinding.IsNullOrEmpty(rotary.FnStripTapCommand)
                        && !rotary.InvertTurn
+                       && !rotary.VibrationEnabled
+                       && rotary.VibrationPattern == LoupedeckDevice.Constants.VibrationPattern.ShortLower
                        && rotary.DetentsPerStep == 1
                        && rotary.StepsPerDetent == 1
                        && !rotary.Accelerate

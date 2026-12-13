@@ -325,6 +325,21 @@
                                 </ComboBox>
                                 <CheckBox Content="{loc:Tr RotaryButton_InvertTurn}"
                                           IsChecked="{Binding Wheel.InvertTurn, FallbackValue=False}" />
+
+                                <!-- Haptic pulse on a wheel-screen touch (issue #778); without it the
+                                     global pattern from Settings -> Feedback applies. -->
+                                <CheckBox Content="{loc:Tr TouchButton_VibrationEnabled}"
+                                          IsChecked="{Binding Wheel.VibrationEnabled, FallbackValue=False}"
+                                          IsVisible="{Binding IsVibrationSupported}"
+                                          ToolTip.Tip="{loc:Tr Wheel_VibrationHint}"
+                                          Margin="0,4,0,0" />
+                                <StackPanel IsEnabled="{Binding Wheel.VibrationEnabled, FallbackValue=False}"
+                                            IsVisible="{Binding IsVibrationSupported}">
+                                    <TextBlock Classes="label" Text="{loc:Tr TouchButton_Pattern}" Margin="0,2,0,2" />
+                                    <ComboBox ItemsSource="{Binding VibrationPatterns}"
+                                              SelectedItem="{Binding SelectedWheelVibrationPattern}"
+                                              HorizontalAlignment="Stretch" />
+                                </StackPanel>
                                 <Separator Margin="0,8,0,0" />
                             </StackPanel>
 

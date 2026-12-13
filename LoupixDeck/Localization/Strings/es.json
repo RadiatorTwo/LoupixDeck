@@ -1425,6 +1425,7 @@
   "Wheel_AllSegments": "Todos los segmentos",
   "Wheel_Label": "Etiqueta",
   "Wheel_LabelHint": "Nombre de esta página de la rueda, se muestra en la pantalla de la rueda",
+  "Wheel_VibrationHint": "Vibración propia al tocar la pantalla de la rueda. Desactivada: se aplica el patrón de Ajustes > Respuesta.",
   "Wheel_LayersBehind": "▼ Abajo: detrás de los segmentos",
   "Wheel_LayersInFront": "▲ Arriba: delante de los segmentos",
   "Wheel_SegmentBottom": "Abajo",

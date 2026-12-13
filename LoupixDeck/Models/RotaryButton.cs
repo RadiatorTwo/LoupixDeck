@@ -42,6 +42,29 @@ public partial class RotaryButton(int index, CommandBinding rotaryLeftCommand, C
     public bool ShouldSerializeInvertTurn() => InvertTurn;
 
     /// <summary>
+    /// Gives the Loupedeck CT's wheel screen its own haptic pulse on touch, overriding the global
+    /// pattern (Settings -> Feedback), like a touch key's "Vibration enabled" (issue #778). Only the
+    /// wheel uses it. Omitted from saved profiles while false, so older files load and save unchanged.
+    /// </summary>
+    public bool VibrationEnabled
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
+
+    public bool ShouldSerializeVibrationEnabled() => VibrationEnabled;
+
+    /// <summary>The wheel's own haptic effect, used while <see cref="VibrationEnabled"/> is set.</summary>
+    public byte VibrationPattern
+    {
+        get;
+        set => SetProperty(ref field, value);
+    } = LoupedeckDevice.Constants.VibrationPattern.ShortLower;
+
+    public bool ShouldSerializeVibrationPattern() =>
+        VibrationPattern != LoupedeckDevice.Constants.VibrationPattern.ShortLower;
+
+    /// <summary>
     /// Background of the Loupedeck CT's wheel screen while this wheel mode shows: a generated
     /// gradient or an image, like a touch page's wallpaper (issue #743). Only the wheel uses it.
     /// Written only when set, so side dials and files saved before this existed keep their JSON.
