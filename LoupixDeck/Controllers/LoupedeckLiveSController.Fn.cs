@@ -12,8 +12,8 @@ namespace LoupixDeck.Controllers;
 
 public partial class LoupedeckLiveSController
 {
-    // shortcut: a latched fn key lights white, and the side strip keeps drawing the normal
-    // command. Add on/off colours and a shifted strip when those need to follow the layer.
+    // shortcut: the side strip keeps drawing the normal command. Add a shifted strip when it
+    // needs to follow the layer.
     // shortcut: a free-draw side strip's own segment commands are not shifted.
 
     private readonly FnLayer _fn = new();
@@ -40,6 +40,8 @@ public partial class LoupedeckLiveSController
     {
         if (e.PropertyName == nameof(Profile.FnLatch))
             SyncFnStyle();
+        else if (e.PropertyName == nameof(Profile.FnLedColor) && FnActive())
+            PaintFnLeds();
     }
 
     private void SyncFnStyle()
@@ -53,7 +55,7 @@ public partial class LoupedeckLiveSController
         }
 
         if (paint)
-            PaintFnKeys();
+            PaintFnLeds();
         RefreshFnPresentation();
     }
 
@@ -69,7 +71,7 @@ public partial class LoupedeckLiveSController
 
         WatchFnProfile();
         if (was)
-            PaintFnKeys();
+            PaintFnLeds();
         RefreshFnPresentation();
     }
 
@@ -100,7 +102,7 @@ public partial class LoupedeckLiveSController
 
         if (paint)
         {
-            PaintFnKeys();
+            PaintFnLeds();
             RefreshFnPresentation();
         }
 
@@ -122,7 +124,15 @@ public partial class LoupedeckLiveSController
     private static bool IsFnModifier(SimpleButton button) =>
         IsFnKey(button) && CommandBinding.IsNullOrEmpty(button.Command);
 
-    /// <summary>The colour to send. White stands in for the shift while an empty fn key is the modifier.</summary>
+    /// <summary>True when the button's next press runs an fn command while the layer is on.</summary>
+    private static bool HasFnPress(SimpleButton button) =>
+        !CommandBinding.IsNullOrEmpty(button.ActiveState?.FnCommand);
+
+    /// <summary>
+    /// The colour to send. While the layer is on, white marks an empty fn key that is the
+    /// modifier, a button with an fn binding shows the profile's fn colour and any other button
+    /// goes dark (#779). An fn key with its own command keeps its colour.
+    /// </summary>
     private Avalonia.Media.Color ShownLed(SimpleButton button)
     {
         if (_isDeviceOff)
@@ -131,19 +141,26 @@ public partial class LoupedeckLiveSController
         bool active;
         lock (_fnGate)
             active = _fn.Active;
-        return active && IsFnModifier(button) ? Avalonia.Media.Colors.White : button.ButtonColor;
+        if (!active)
+            return button.ButtonColor;
+        if (IsFnKey(button))
+            return IsFnModifier(button) ? Avalonia.Media.Colors.White : button.ButtonColor;
+        return HasFnPress(button)
+            ? config.ActiveProfile?.FnLedColor ?? Profile.DefaultFnLedColor
+            : Avalonia.Media.Colors.Black;
     }
 
-    private void PaintFnKeys() => _ = PaintFnKeysAsync();
+    /// <summary>Repaints every LED button, since the layer changes all of them.</summary>
+    private void PaintFnLeds() => _ = PaintFnLedsAsync();
 
-    private async Task PaintFnKeysAsync()
+    private async Task PaintFnLedsAsync()
     {
         try
         {
             if (config.SimpleButtons == null || deviceService.Device == null) return;
             foreach (SimpleButton button in config.SimpleButtons)
             {
-                if (!IsFnKey(button)) continue;
+                if (button == null) continue;
                 SimpleButton painted = button;
                 await TryDeviceIo($"setting the colour of button {painted.Id}", () =>
                 {

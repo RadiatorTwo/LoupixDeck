@@ -546,6 +546,8 @@
   "Fn_Hold": "Halten",
   "Fn_Latch": "Einrasten",
   "Fn_KeyHint": "Solange diese Taste keinen eigenen Befehl hat, schaltet sie die anderen Tasten um. Halten führt die Fn-Belegung nur aus, während die Taste gedrückt ist. Einrasten bleibt an, bis die Taste erneut gedrückt wird. Ein eigener Befehl ersetzt das Umschalten.",
+  "Fn_LedColor": "Farbe der Fn-Belegung",
+  "Fn_LedColorHint": "Solange fn an ist, leuchten Tasten mit Fn-Belegung in dieser Farbe. Tasten ohne Fn-Belegung gehen aus.",
   "Gesture_Press": "Drücken",
   "Gesture_RotateLeft": "Nach links drehen",
   "Gesture_RotateRight": "Nach rechts drehen",

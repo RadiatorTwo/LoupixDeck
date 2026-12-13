@@ -546,6 +546,8 @@
   "Fn_Hold": "Mantener",
   "Fn_Latch": "Enclavar",
   "Fn_KeyHint": "Mientras esta tecla no tenga un comando, cambia los demás controles. Mantener ejecuta la asignación fn solo mientras se pulsa. Enclavar sigue activo hasta que se pulse de nuevo. Asignar un comando sustituye el cambio.",
+  "Fn_LedColor": "Color de la asignación fn",
+  "Fn_LedColorHint": "Mientras fn está activo, los botones con asignación fn se iluminan en este color. Los demás se apagan.",
   "Gesture_Press": "Pulsar",
   "Gesture_RotateLeft": "Girar a la izquierda",
   "Gesture_RotateRight": "Girar a la derecha",
