@@ -2534,6 +2534,27 @@ public partial class LoupedeckLiveSController(
         return null;
     }
 
+    /// <summary>
+    /// Resolves the haptic effect a touch on the CT's wheel screen should play (issue #778): the
+    /// active wheel mode's own pattern when its "Vibration enabled" is set, otherwise the global
+    /// pattern like <see cref="ResolveVibrationPattern(TouchButton)"/>. Null means no vibration;
+    /// so does a switched-off device unless the wheel runs while off.
+    /// </summary>
+    private byte? ResolveWheelVibrationPattern()
+    {
+        RotaryButton wheel = config.CurrentWheelHost?.Wheel;
+        if (_isDeviceOff && wheel?.EnableWhenOff != true)
+            return null;
+
+        if (wheel?.VibrationEnabled == true)
+            return wheel.VibrationPattern;
+
+        if (config.HapticEnabled && config.HapticSteps.Count > 0)
+            return config.HapticSteps[0].Effect;
+
+        return null;
+    }
+
     private void OnTouchButtonPress(object sender, TouchEventArgs e)
     {
         // A lifted finger ends its trigger-press token (#185). Done before every early return

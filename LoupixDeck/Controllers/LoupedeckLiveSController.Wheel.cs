@@ -297,6 +297,11 @@ public partial class LoupedeckLiveSController
                 if (screensaver.NotifyActivity()) return;
             }
 
+            // The wheel screen pulses on touch like a touch key: fires at once, before any gesture
+            // or plugin decides what the touch means.
+            if (ResolveWheelVibrationPattern() is { } pattern)
+                deviceService.Device.Vibrate(pattern);
+
             _wheelTouchStarts[touch.Id] = (touch.X, touch.Y, Stopwatch.GetTimestamp());
             _wheelTouchLast[touch.Id] = (touch.X, touch.Y);
             _wheelTouchClaimed.Remove(touch.Id);
@@ -306,6 +311,10 @@ public partial class LoupedeckLiveSController
         }
 
         if (!_wheelTouchStarts.Remove(touch.Id, out var start)) return;
+
+        // A lifted finger silences its pulse, the same way a touch key's release does.
+        if (ResolveWheelVibrationPattern().HasValue)
+            deviceService.Device.Vibrate(Constants.VibrationPattern.Off);
         _wheelTouchLast.Remove(touch.Id, out var last);
         var claimed = _wheelTouchClaimed.Remove(touch.Id);
 

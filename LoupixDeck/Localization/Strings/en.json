@@ -1425,6 +1425,7 @@
   "Wheel_AllSegments": "All segments",
   "Wheel_Label": "Label",
   "Wheel_LabelHint": "Name of this wheel page, shown on the wheel screen",
+  "Wheel_VibrationHint": "Own vibration when the wheel screen is touched. Off: the pattern from Settings > Feedback applies.",
   "Wheel_LayersBehind": "▼ Below: behind the segments",
   "Wheel_LayersInFront": "▲ Above: in front of the segments",
   "Wheel_SegmentBottom": "Bottom",

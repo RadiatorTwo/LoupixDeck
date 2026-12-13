@@ -75,6 +75,8 @@ public static class ButtonContentReset
         button.StripTapCommand = null;
         button.FnStripTapCommand = null;
         button.InvertTurn = false;
+        button.VibrationEnabled = false;
+        button.VibrationPattern = LoupedeckDevice.Constants.VibrationPattern.ShortLower;
         button.DetentsPerStep = 1;
         button.StepsPerDetent = 1;
         button.Accelerate = false;

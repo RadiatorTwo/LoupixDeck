@@ -1425,6 +1425,7 @@
   "Wheel_AllSegments": "Alle Segmente",
   "Wheel_Label": "Beschriftung",
   "Wheel_LabelHint": "Name dieser Radseite, wird auf dem Rad angezeigt",
+  "Wheel_VibrationHint": "Eigene Vibration beim Berühren des Raddisplays. Aus: Es gilt das Muster aus Einstellungen > Feedback.",
   "Wheel_LayersBehind": "▼ Darunter: hinter den Segmenten",
   "Wheel_LayersInFront": "▲ Darüber: vor den Segmenten",
   "Wheel_SegmentBottom": "Unten",
