@@ -73,6 +73,16 @@ public partial class Profile : ObservableObject
 
     public bool ShouldSerializeFnLedColor() => FnLedColor != DefaultFnLedColor;
 
+    /// <summary>
+    /// When true, an LED button without an fn binding does nothing while the fn layer is on,
+    /// matching its dark LED (#779). When false it runs its normal command. Omitted when false,
+    /// so a profile saved before this existed is unchanged.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool FnSkipUnbound { get; set; }
+
+    public bool ShouldSerializeFnSkipUnbound() => FnSkipUnbound;
+
     /// <summary>The home workspace resolved from <see cref="HomeWorkspaceId"/>, or the first
     /// workspace when the id does not resolve. Null only when the profile has no workspaces.</summary>
     [JsonIgnore]

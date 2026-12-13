@@ -206,6 +206,9 @@
                                             <ccp:ColorPicker Width="120" Color="{Binding FnLedColor, Mode=TwoWay}"
                                                              ToolTip.Tip="{loc:Tr Fn_LedColorHint}" />
                                         </StackPanel>
+                                        <CheckBox Content="{loc:Tr Fn_SkipUnbound}"
+                                                  IsChecked="{Binding FnSkipUnbound, Mode=TwoWay}"
+                                                  ToolTip.Tip="{loc:Tr Fn_SkipUnboundHint}" />
                                     </StackPanel>
                                     <CheckBox Content="{loc:Tr Fn_EditBinding}"
                                               IsChecked="{Binding EditingFn}"

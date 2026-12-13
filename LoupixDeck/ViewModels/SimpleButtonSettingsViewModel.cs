@@ -138,6 +138,17 @@ public partial class SimpleButtonSettingsViewModel : DialogViewModelBase<SimpleB
         }
     }
 
+    /// <summary>While fn is on, LED buttons without an fn binding do nothing.</summary>
+    public bool FnSkipUnbound
+    {
+        get => _config?.ActiveProfile?.FnSkipUnbound == true;
+        set
+        {
+            if (_config?.ActiveProfile != null)
+                _config.ActiveProfile.FnSkipUnbound = value;
+        }
+    }
+
     private void WatchFnProfile()
     {
         Profile profile = _config?.ActiveProfile;
@@ -155,7 +166,7 @@ public partial class SimpleButtonSettingsViewModel : DialogViewModelBase<SimpleB
 
     private void OnFnProfileChanged(object sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(Profile.FnLatch) or nameof(Profile.FnLedColor))
+        if (e.PropertyName is nameof(Profile.FnLatch) or nameof(Profile.FnLedColor) or nameof(Profile.FnSkipUnbound))
             RaiseFnProfileProperties();
     }
 
@@ -164,6 +175,7 @@ public partial class SimpleButtonSettingsViewModel : DialogViewModelBase<SimpleB
         OnPropertyChanged(nameof(FnHold));
         OnPropertyChanged(nameof(FnLatchMode));
         OnPropertyChanged(nameof(FnLedColor));
+        OnPropertyChanged(nameof(FnSkipUnbound));
     }
 
     // ───────── States ─────────

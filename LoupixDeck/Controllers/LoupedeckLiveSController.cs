@@ -2281,6 +2281,7 @@ public partial class LoupedeckLiveSController(
         if (button != null)
         {
             if (_isDeviceOff && !button.EnableWhenOff) return;
+            if (FnSkips(button)) return;
             CommandBinding alternate = button.ActiveState?.FnCommand;
             bool shifted = FnSelects(alternate);
             CommandBinding chosen = shifted ? alternate : button.Command;

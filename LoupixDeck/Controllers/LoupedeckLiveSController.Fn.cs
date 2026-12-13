@@ -115,6 +115,17 @@ public partial class LoupedeckLiveSController
             return FnLayer.PreferAlternate(_fn.Active, !CommandBinding.IsNullOrEmpty(alternate));
     }
 
+    /// <summary>
+    /// True when the profile lets fn silence LED buttons without an fn binding and this press
+    /// would otherwise fall back to the normal command (#779). The fn keys are never silenced.
+    /// </summary>
+    private bool FnSkips(SimpleButton button)
+    {
+        if (config.ActiveProfile?.FnSkipUnbound != true || IsFnKey(button) || HasFnPress(button))
+            return false;
+        return FnActive();
+    }
+
     private CommandBinding Shifted(CommandBinding primary, CommandBinding alternate) =>
         FnSelects(alternate) ? alternate : primary;
 
