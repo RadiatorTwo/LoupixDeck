@@ -200,6 +200,15 @@
                                                          IsChecked="{Binding FnLatchMode, Mode=TwoWay}" />
                                         </StackPanel>
                                         <TextBlock Classes="hint" Text="{loc:Tr Fn_KeyHint}" TextWrapping="Wrap" />
+                                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
+                                            <TextBlock Classes="label" Text="{loc:Tr Fn_LedColor}"
+                                                       VerticalAlignment="Center" />
+                                            <ccp:ColorPicker Width="120" Color="{Binding FnLedColor, Mode=TwoWay}"
+                                                             ToolTip.Tip="{loc:Tr Fn_LedColorHint}" />
+                                        </StackPanel>
+                                        <CheckBox Content="{loc:Tr Fn_SkipUnbound}"
+                                                  IsChecked="{Binding FnSkipUnbound, Mode=TwoWay}"
+                                                  ToolTip.Tip="{loc:Tr Fn_SkipUnboundHint}" />
                                     </StackPanel>
                                     <CheckBox Content="{loc:Tr Fn_EditBinding}"
                                               IsChecked="{Binding EditingFn}"

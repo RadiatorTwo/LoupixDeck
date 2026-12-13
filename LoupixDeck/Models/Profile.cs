@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Newtonsoft.Json;
 
@@ -59,6 +60,28 @@ public partial class Profile : ObservableObject
     public partial bool FnLatch { get; set; }
 
     public bool ShouldSerializeFnLatch() => FnLatch;
+
+    /// <summary>Violet, the colour the stock Loupedeck software uses for the fn layer.</summary>
+    public static readonly Color DefaultFnLedColor = Color.FromRgb(0x8A, 0x2B, 0xE2);
+
+    /// <summary>
+    /// While the fn layer is on, LED buttons with an fn binding light in this colour and the
+    /// others go dark (#779). Omitted while it is the default, so an older profile is unchanged.
+    /// </summary>
+    [ObservableProperty]
+    public partial Color FnLedColor { get; set; } = DefaultFnLedColor;
+
+    public bool ShouldSerializeFnLedColor() => FnLedColor != DefaultFnLedColor;
+
+    /// <summary>
+    /// When true, an LED button without an fn binding does nothing while the fn layer is on,
+    /// matching its dark LED (#779). When false it runs its normal command. Omitted when false,
+    /// so a profile saved before this existed is unchanged.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool FnSkipUnbound { get; set; }
+
+    public bool ShouldSerializeFnSkipUnbound() => FnSkipUnbound;
 
     /// <summary>The home workspace resolved from <see cref="HomeWorkspaceId"/>, or the first
     /// workspace when the id does not resolve. Null only when the profile has no workspaces.</summary>

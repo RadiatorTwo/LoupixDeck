@@ -127,30 +127,55 @@ public partial class SimpleButtonSettingsViewModel : DialogViewModelBase<SimpleB
         }
     }
 
+    /// <summary>The LED colour of buttons with an fn binding while the layer is on.</summary>
+    public Avalonia.Media.Color FnLedColor
+    {
+        get => _config?.ActiveProfile?.FnLedColor ?? Profile.DefaultFnLedColor;
+        set
+        {
+            if (_config?.ActiveProfile != null)
+                _config.ActiveProfile.FnLedColor = value;
+        }
+    }
+
+    /// <summary>While fn is on, LED buttons without an fn binding do nothing.</summary>
+    public bool FnSkipUnbound
+    {
+        get => _config?.ActiveProfile?.FnSkipUnbound == true;
+        set
+        {
+            if (_config?.ActiveProfile != null)
+                _config.ActiveProfile.FnSkipUnbound = value;
+        }
+    }
+
     private void WatchFnProfile()
     {
         Profile profile = _config?.ActiveProfile;
-        if (ReferenceEquals(_fnProfile, profile))
+        if (!ReferenceEquals(_fnProfile, profile))
         {
-            OnPropertyChanged(nameof(FnHold));
-            OnPropertyChanged(nameof(FnLatchMode));
-            return;
+            if (_fnProfile != null)
+                _fnProfile.PropertyChanged -= OnFnProfileChanged;
+            _fnProfile = profile;
+            if (_fnProfile != null)
+                _fnProfile.PropertyChanged += OnFnProfileChanged;
         }
 
-        if (_fnProfile != null)
-            _fnProfile.PropertyChanged -= OnFnProfileChanged;
-        _fnProfile = profile;
-        if (_fnProfile != null)
-            _fnProfile.PropertyChanged += OnFnProfileChanged;
-        OnPropertyChanged(nameof(FnHold));
-        OnPropertyChanged(nameof(FnLatchMode));
+        RaiseFnProfileProperties();
     }
 
     private void OnFnProfileChanged(object sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(Profile.FnLatch)) return;
+        if (e.PropertyName is nameof(Profile.FnLatch) or nameof(Profile.FnLedColor) or nameof(Profile.FnSkipUnbound))
+            RaiseFnProfileProperties();
+    }
+
+    private void RaiseFnProfileProperties()
+    {
         OnPropertyChanged(nameof(FnHold));
         OnPropertyChanged(nameof(FnLatchMode));
+        OnPropertyChanged(nameof(FnLedColor));
+        OnPropertyChanged(nameof(FnSkipUnbound));
     }
 
     // ───────── States ─────────
