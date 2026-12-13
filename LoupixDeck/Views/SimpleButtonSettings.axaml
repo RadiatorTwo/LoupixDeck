@@ -56,8 +56,14 @@
             <Grid Grid.Row="2" ColumnDefinitions="536,*">
 
                 <!-- Left: States + selected-state behavior on top, the command sequence grows
-                     to fill the remaining height below. -->
-                <Grid Grid.Column="0" RowDefinitions="Auto,Auto,*" Margin="0,0,12,0">
+                     to fill the remaining height below. The column scrolls when its panels
+                     outgrow the window, e.g. with the fn settings of a CT fn key (issue #781).
+                     The inset is a content margin, not ScrollViewer padding, so the last
+                     panel stays reachable and the scrollbar gets its own gutter. -->
+                <ScrollViewer Grid.Column="0"
+                              HorizontalScrollBarVisibility="Disabled"
+                              VerticalScrollBarVisibility="Auto">
+                <Grid RowDefinitions="Auto,Auto,*" Margin="0,0,12,0">
 
                     <!-- States: compact state management (fixed-height list). -->
                     <Border Grid.Row="0" Classes="editor-panel" Margin="0,0,0,12">
@@ -186,7 +192,8 @@
                          commands never reflows the rest of the window. Doubles as
                          the drop target for tree drags. -->
                     <Border Grid.Row="2" Name="CommandDropZone"
-                            Classes="sequence-strip">
+                            Classes="sequence-strip"
+                            MinHeight="160">
                         <Grid RowDefinitions="Auto,*">
 
                             <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
@@ -379,6 +386,7 @@
                         </Grid>
                     </Border>
                 </Grid>
+                </ScrollViewer>
 
                 <!-- Right: tabs with the master-detail command picker (issue #171) and the
                      installed applications (issue #582), full height. -->
