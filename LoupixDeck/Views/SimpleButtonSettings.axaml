@@ -216,6 +216,9 @@
                                         <CheckBox Content="{loc:Tr Fn_SkipUnbound}"
                                                   IsChecked="{Binding FnSkipUnbound, Mode=TwoWay}"
                                                   ToolTip.Tip="{loc:Tr Fn_SkipUnboundHint}" />
+                                        <CheckBox Content="{loc:Tr Fn_ChordLock}"
+                                                  IsChecked="{Binding FnChordLock, Mode=TwoWay}"
+                                                  ToolTip.Tip="{loc:Tr Fn_ChordLockHint}" />
                                     </StackPanel>
                                     <CheckBox Content="{loc:Tr Fn_EditBinding}"
                                               IsChecked="{Binding EditingFn}"

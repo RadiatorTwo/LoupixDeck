@@ -334,7 +334,15 @@ public partial class LoupedeckLiveSController
 
         var dx = endX - start.X;
         var dy = endY - start.Y;
-        if (Math.Abs(dx) >= WheelSwipeMinTravel && Math.Abs(dx) >= Math.Abs(dy) * WheelSwipeDominance)
+        bool horizontal = Math.Abs(dx) >= WheelSwipeMinTravel && Math.Abs(dx) >= Math.Abs(dy) * WheelSwipeDominance;
+        bool vertical = Math.Abs(dy) >= WheelSwipeMinTravel && Math.Abs(dy) >= Math.Abs(dx) * WheelSwipeDominance;
+
+        // The fn lock blocks every swipe, so turning the wheel cannot switch the page or mode by
+        // accident (#782). A tap still works.
+        if ((horizontal || vertical) && FnLocked())
+            return;
+
+        if (horizontal)
         {
             if (TryOfferWheelSwipe(dx < 0 ? WheelSwipeDirection.Left : WheelSwipeDirection.Right)) return;
             CloseWheelMenu(redraw: false);
@@ -342,7 +350,7 @@ public partial class LoupedeckLiveSController
             return;
         }
 
-        if (Math.Abs(dy) >= WheelSwipeMinTravel && Math.Abs(dy) >= Math.Abs(dx) * WheelSwipeDominance)
+        if (vertical)
         {
             if (TryOfferWheelSwipe(dy < 0 ? WheelSwipeDirection.Up : WheelSwipeDirection.Down)) return;
 

@@ -98,7 +98,7 @@ public sealed class StarterProfileService(
         DeviceShape shape = new(deviceService.TouchButtonCount, deviceService.RotaryButtonCount,
             pageManager.SideRotaryButtonCount, pageManager.HasIndependentRotarySides, config.Geometry);
 
-        Profile profile = new() { Name = UniqueName(template.Name) };
+        Profile profile = new() { Name = UniqueName(template.Name), FnChordLock = true };
         template.Build(new StarterProfileBuilder(shape, IsWindows, art, template.Id, template.IconStyle), profile);
         PortablePayloadNormalizer.Normalize(profile, shape.TouchButtonCount, shape.RotaryButtonCount,
             shape.SideRotaryButtonCount);
