@@ -83,6 +83,16 @@ public partial class Profile : ObservableObject
 
     public bool ShouldSerializeFnSkipUnbound() => FnSkipUnbound;
 
+    /// <summary>
+    /// When true, pressing both empty fn keys together locks the fn layer on and blocks the
+    /// swipes on the CT wheel, until both are pressed together again (#782). Omitted when
+    /// false, so a profile saved before this existed is unchanged.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool FnChordLock { get; set; }
+
+    public bool ShouldSerializeFnChordLock() => FnChordLock;
+
     /// <summary>The home workspace resolved from <see cref="HomeWorkspaceId"/>, or the first
     /// workspace when the id does not resolve. Null only when the profile has no workspaces.</summary>
     [JsonIgnore]

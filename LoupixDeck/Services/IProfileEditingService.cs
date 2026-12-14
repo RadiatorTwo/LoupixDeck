@@ -40,7 +40,8 @@ public sealed class ProfileEditingService(LoupedeckConfig config, IWorkspaceActi
         // the profile is first activated (ApplyActiveProfileButtons). Copying the current profile's
         // LED buttons here would make "add profile" quietly duplicate someone else's LED state.
         Workspace workspace = new() { Name = "Home", IndependentWheelPages = true, WheelFollowsTouchBackground = true };
-        Profile profile = new() { Name = name, HomeWorkspaceId = workspace.Id };
+        // A new profile locks fn with both fn keys, like the stock CT (#782). Only the CT has them.
+        Profile profile = new() { Name = name, HomeWorkspaceId = workspace.Id, FnChordLock = true };
         profile.Workspaces.Add(workspace);
         config.Profiles.Add(profile);
         return profile;

@@ -550,6 +550,8 @@
   "Fn_LedColorHint": "Solange fn an ist, leuchten Tasten mit Fn-Belegung in dieser Farbe. Tasten ohne Fn-Belegung gehen aus. Ein Rad mit Fn-Belegung zeigt einen Ring in dieser Farbe.",
   "Fn_SkipUnbound": "Dunkle Tasten tun nichts, solange fn an ist",
   "Fn_SkipUnboundHint": "Eine Taste ohne Fn-Belegung wird übersprungen, solange fn an ist, statt ihren normalen Befehl auszuführen. Drehregler, Touch-Tasten und das Rad sind nicht betroffen.",
+  "Fn_ChordLock": "Beide Fn-Tasten zusammen sperren fn",
+  "Fn_ChordLockHint": "Beide leeren Fn-Tasten gleichzeitig gedrückt halten fn an und lassen sie rot leuchten, bis beide wieder zusammen gedrückt werden. Solange die Sperre aktiv ist, tun Wischgesten auf dem Rad nichts, sodass ein Dreh nicht versehentlich Seite oder Modus wechselt.",
   "Gesture_Press": "Drücken",
   "Gesture_RotateLeft": "Nach links drehen",
   "Gesture_RotateRight": "Nach rechts drehen",

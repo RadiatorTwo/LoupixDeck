@@ -32,6 +32,72 @@ public class DeviceToggleCommand(IDeviceController controller) : IExecutableComm
     public Task Execute(string[] parameters) => controller.ToggleDeviceState();
 }
 
+[Command("System.WheelTouchDisable", "Disable Wheel Touch", "Device Control", RequiresWheel = true,
+    Description = "Ignore taps and swipes on the CT wheel screen")]
+public sealed class WheelTouchDisableCommand(IDeviceController controller) : IExecutableCommand
+{
+    public Task Execute(string[] parameters)
+    {
+        controller.SetWheelTouchBlocked(true);
+        return Task.CompletedTask;
+    }
+}
+
+[Command("System.WheelTouchEnable", "Enable Wheel Touch", "Device Control", RequiresWheel = true,
+    Description = "Accept taps and swipes on the CT wheel screen again")]
+public sealed class WheelTouchEnableCommand(IDeviceController controller) : IExecutableCommand
+{
+    public Task Execute(string[] parameters)
+    {
+        controller.SetWheelTouchBlocked(false);
+        return Task.CompletedTask;
+    }
+}
+
+[Command("System.WheelTouchToggle", "Toggle Wheel Touch", "Device Control", RequiresWheel = true,
+    Description = "Switch touch on the CT wheel screen off or on")]
+public sealed class WheelTouchToggleCommand(IDeviceController controller) : IExecutableCommand
+{
+    public Task Execute(string[] parameters)
+    {
+        controller.SetWheelTouchBlocked(null);
+        return Task.CompletedTask;
+    }
+}
+
+[Command("System.WheelSwipesDisable", "Disable Wheel Swipes", "Device Control", RequiresWheel = true,
+    Description = "Ignore swipes on the CT wheel screen, taps still work")]
+public sealed class WheelSwipesDisableCommand(IDeviceController controller) : IExecutableCommand
+{
+    public Task Execute(string[] parameters)
+    {
+        controller.SetWheelSwipesBlocked(true);
+        return Task.CompletedTask;
+    }
+}
+
+[Command("System.WheelSwipesEnable", "Enable Wheel Swipes", "Device Control", RequiresWheel = true,
+    Description = "Accept swipes on the CT wheel screen again")]
+public sealed class WheelSwipesEnableCommand(IDeviceController controller) : IExecutableCommand
+{
+    public Task Execute(string[] parameters)
+    {
+        controller.SetWheelSwipesBlocked(false);
+        return Task.CompletedTask;
+    }
+}
+
+[Command("System.WheelSwipesToggle", "Toggle Wheel Swipes", "Device Control", RequiresWheel = true,
+    Description = "Switch swipes on the CT wheel screen off or on")]
+public sealed class WheelSwipesToggleCommand(IDeviceController controller) : IExecutableCommand
+{
+    public Task Execute(string[] parameters)
+    {
+        controller.SetWheelSwipesBlocked(null);
+        return Task.CompletedTask;
+    }
+}
+
 [Command("System.BrightnessUp", "Brightness Up", "Device Control",
     parameterTemplate: "({Step})",
     parameterNames: ["Step"],

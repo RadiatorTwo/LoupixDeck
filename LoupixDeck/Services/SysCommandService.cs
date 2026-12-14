@@ -140,6 +140,7 @@ public class SysCommandService : ISysCommandService
                 Hidden = entry.Attribute.Hidden,
                 RequiresSideStrips = entry.Attribute.RequiresSideStrips,
                 RequiresDialLabels = entry.Attribute.RequiresDialLabels,
+                RequiresWheel = entry.Attribute.RequiresWheel,
                 Parameters = CreateParameterDescriptors(entry.Attribute),
                 LastParameterTakesRest = entry.Attribute.LastParameterTakesRest
             };
@@ -165,6 +166,7 @@ public class SysCommandService : ISysCommandService
             Hidden = kvp.Value.Attribute.Hidden,
             RequiresSideStrips = kvp.Value.Attribute.RequiresSideStrips,
             RequiresDialLabels = kvp.Value.Attribute.RequiresDialLabels,
+            RequiresWheel = kvp.Value.Attribute.RequiresWheel,
             Parameters = CreateParameterDescriptors(kvp.Value.Attribute),
             LastParameterTakesRest = kvp.Value.Attribute.LastParameterTakesRest
         });

@@ -38,7 +38,7 @@ public partial class LoupedeckLiveSController
 
     private void OnFnProfileChanged(object sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(Profile.FnLatch))
+        if (e.PropertyName is nameof(Profile.FnLatch) or nameof(Profile.FnChordLock))
             SyncFnStyle();
         else if (e.PropertyName == nameof(Profile.FnLedColor) && FnActive())
             PaintFnCues();
@@ -50,13 +50,28 @@ public partial class LoupedeckLiveSController
         lock (_fnGate)
         {
             bool was = _fn.Active;
-            _fn.Style = config.ActiveProfile?.FnLatch == true ? FnStyle.Latch : FnStyle.Hold;
-            paint = was && !_fn.Active;
+            bool wasLocked = _fn.Locked;
+            ApplyFnProfile();
+            paint = (was && !_fn.Active) || (wasLocked && !_fn.Locked);
         }
 
         if (paint)
             PaintFnCues();
         RefreshFnPresentation();
+    }
+
+    /// <summary>Copies the active profile's fn options into the layer. Call under <see cref="_fnGate"/>.</summary>
+    private void ApplyFnProfile()
+    {
+        _fn.Style = config.ActiveProfile?.FnLatch == true ? FnStyle.Latch : FnStyle.Hold;
+        _fn.ChordLock = config.ActiveProfile?.FnChordLock == true;
+    }
+
+    /// <summary>True while both fn keys locked the layer (#782). Wheel swipes do nothing then.</summary>
+    private bool FnLocked()
+    {
+        lock (_fnGate)
+            return _fn.Locked;
     }
 
     /// <summary>Workspace changed. The key-up that follows must not leave the shift stuck on.</summary>
@@ -92,12 +107,15 @@ public partial class LoupedeckLiveSController
         bool hasCommand = button != null && !CommandBinding.IsNullOrEmpty(button.Command);
         bool paint;
         bool consumed;
+        FnKey key = id == Constants.ButtonType.CT_FN_L ? FnKey.Left : FnKey.Right;
         lock (_fnGate)
         {
-            _fn.Style = config.ActiveProfile?.FnLatch == true ? FnStyle.Latch : FnStyle.Hold;
+            ApplyFnProfile();
             bool was = _fn.Active;
-            consumed = _fn.OnKey(down, hasCommand);
-            paint = was != _fn.Active;
+            bool wasLocked = _fn.Locked;
+            consumed = _fn.OnKey(key, down, hasCommand);
+            // A lock taken while the layer is already on changes only the fn key colours.
+            paint = was != _fn.Active || wasLocked != _fn.Locked;
         }
 
         if (paint)
@@ -152,12 +170,20 @@ public partial class LoupedeckLiveSController
     private Avalonia.Media.Color FnLed(SimpleButton button)
     {
         bool active;
+        bool locked;
         lock (_fnGate)
+        {
             active = _fn.Active;
+            locked = _fn.Locked;
+        }
         if (!active)
             return button.ButtonColor;
         if (IsFnKey(button))
-            return IsFnModifier(button) ? Avalonia.Media.Colors.White : button.ButtonColor;
+        {
+            if (!IsFnModifier(button)) return button.ButtonColor;
+            // Red marks the lock, as on the stock Loupedeck CT (#782).
+            return locked ? Avalonia.Media.Colors.Red : Avalonia.Media.Colors.White;
+        }
         return HasFnPress(button)
             ? config.ActiveProfile?.FnLedColor ?? Profile.DefaultFnLedColor
             : Avalonia.Media.Colors.Black;

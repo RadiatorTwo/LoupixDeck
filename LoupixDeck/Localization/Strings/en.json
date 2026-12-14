@@ -550,6 +550,8 @@
   "Fn_LedColorHint": "While fn is on, buttons with an fn binding light in this colour. Buttons without one go dark. A wheel with an fn binding shows a ring in this colour.",
   "Fn_SkipUnbound": "Dark buttons do nothing while fn is on",
   "Fn_SkipUnboundHint": "A button without an fn binding is skipped while fn is on, instead of running its normal command. Knobs, touch buttons and the wheel are not affected.",
+  "Fn_ChordLock": "Both fn keys together lock fn",
+  "Fn_ChordLockHint": "Pressing both empty fn keys at the same time keeps fn on and lights them red, until both are pressed together again. While locked, swipes on the wheel do nothing, so turning it cannot change the page or mode by accident.",
   "Gesture_Press": "Press",
   "Gesture_RotateLeft": "Rotate Left",
   "Gesture_RotateRight": "Rotate Right",

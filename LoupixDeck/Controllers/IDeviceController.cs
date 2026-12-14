@@ -83,6 +83,18 @@ public interface IDeviceController
     Task ToggleDeviceState();
 
     /// <summary>
+    /// Blocks all touch input on the CT wheel screen (taps and swipes), or lets it through
+    /// again. Null flips the current setting. Kept only until the app restarts (#782).
+    /// </summary>
+    void SetWheelTouchBlocked(bool? blocked);
+
+    /// <summary>
+    /// Blocks the swipes on the CT wheel screen while taps keep working, or lets them through
+    /// again. Null flips the current setting. Kept only until the app restarts (#782).
+    /// </summary>
+    void SetWheelSwipesBlocked(bool? blocked);
+
+    /// <summary>
     /// Re-pushes the state the hardware lost across a power cycle — brightness, LED
     /// colours, the current touch page and the side strips — after the serial link was
     /// re-established (issue #195). A device blanked by <see cref="HandleSystemSuspend"/>

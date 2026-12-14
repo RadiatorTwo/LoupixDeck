@@ -77,6 +77,98 @@ public class FnLayerTests
         Assert.False(_fn.Active);
     }
 
+    private void Chord()
+    {
+        _fn.OnKey(FnKey.Left, down: true, keyHasCommand: false);
+        _fn.OnKey(FnKey.Right, down: true, keyHasCommand: false);
+        _fn.OnKey(FnKey.Right, down: false, keyHasCommand: false);
+        _fn.OnKey(FnKey.Left, down: false, keyHasCommand: false);
+    }
+
+    [Theory]
+    [InlineData(FnStyle.Hold)]
+    [InlineData(FnStyle.Latch)]
+    public void Both_keys_lock_the_layer_until_pressed_together_again(FnStyle style)
+    {
+        _fn.Style = style;
+        _fn.ChordLock = true;
+
+        Chord();
+        Assert.True(_fn.Locked);
+        Assert.True(_fn.Active);
+
+        // A single tap neither unlocks nor leaves a latch behind.
+        _fn.OnKey(FnKey.Left, down: true, keyHasCommand: false);
+        _fn.OnKey(FnKey.Left, down: false, keyHasCommand: false);
+        Assert.True(_fn.Locked);
+
+        Chord();
+        Assert.False(_fn.Locked);
+        Assert.False(_fn.Active);
+    }
+
+    [Fact]
+    public void Without_the_option_both_keys_are_a_plain_hold()
+    {
+        Chord();
+        Assert.False(_fn.Locked);
+        Assert.False(_fn.Active);
+    }
+
+    [Fact]
+    public void The_lock_survives_a_workspace_change_but_not_turning_the_option_off()
+    {
+        _fn.ChordLock = true;
+        Chord();
+
+        _fn.Release();
+        Assert.True(_fn.Locked);
+
+        _fn.ChordLock = false;
+        Assert.False(_fn.Locked);
+        Assert.False(_fn.Active);
+    }
+
+    [Fact]
+    public void An_fn_key_with_a_command_takes_no_part_in_the_chord()
+    {
+        _fn.ChordLock = true;
+        _fn.OnKey(FnKey.Left, down: true, keyHasCommand: false);
+        Assert.False(_fn.OnKey(FnKey.Right, down: true, keyHasCommand: true));
+        Assert.False(_fn.Locked);
+    }
+
+    [Fact]
+    public void A_repeated_down_frame_is_not_a_second_chord()
+    {
+        _fn.ChordLock = true;
+        _fn.OnKey(FnKey.Left, down: true, keyHasCommand: false);
+        _fn.OnKey(FnKey.Right, down: true, keyHasCommand: false);
+        _fn.OnKey(FnKey.Right, down: true, keyHasCommand: false);
+        Assert.True(_fn.Locked);
+    }
+
+    [Fact]
+    public void A_command_assigned_while_held_does_not_leave_the_key_down()
+    {
+        _fn.ChordLock = true;
+        _fn.OnKey(FnKey.Left, down: true, keyHasCommand: false);
+        // The key got a command while held, so its release arrives as a key with a command.
+        _fn.OnKey(FnKey.Left, down: false, keyHasCommand: true);
+        Assert.False(_fn.Active);
+        _fn.OnKey(FnKey.Right, down: true, keyHasCommand: false);
+        Assert.False(_fn.Locked);
+    }
+
+    [Fact]
+    public void Hold_counts_a_known_key_once_while_held()
+    {
+        _fn.OnKey(FnKey.Left, down: true, keyHasCommand: false);
+        _fn.OnKey(FnKey.Left, down: true, keyHasCommand: false);
+        _fn.OnKey(FnKey.Left, down: false, keyHasCommand: false);
+        Assert.False(_fn.Active);
+    }
+
     [Fact]
     public void The_alternate_runs_only_while_the_layer_is_on_and_one_is_set()
     {

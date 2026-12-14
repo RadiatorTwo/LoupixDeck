@@ -273,6 +273,25 @@ public partial class LoupedeckLiveSController
         }
     }
 
+    // Set by the wheel touch and swipe commands (#782). Not saved: a restart lets touch through.
+    private volatile bool _wheelTouchBlocked;
+    private volatile bool _wheelSwipesBlocked;
+
+    public void SetWheelTouchBlocked(bool? blocked) =>
+        _wheelTouchBlocked = blocked ?? !_wheelTouchBlocked;
+
+    public void SetWheelSwipesBlocked(bool? blocked) =>
+        _wheelSwipesBlocked = blocked ?? !_wheelSwipesBlocked;
+
+    /// <summary>Forgets a touch without acting on it, and silences the pulse it started.</summary>
+    private void DropWheelTouch(byte id)
+    {
+        _wheelTouchLast.Remove(id, out _);
+        _wheelTouchClaimed.Remove(id);
+        if (_wheelTouchStarts.Remove(id, out _) && ResolveWheelVibrationPattern().HasValue)
+            deviceService.Device?.Vibrate(Constants.VibrationPattern.Off);
+    }
+
     /// <summary>
     /// Turns touches on the wheel screen into presses and workspace swipes. The firmware reports a
     /// held finger as repeated TOUCH_START frames for the same id, so only the first one records the
@@ -283,6 +302,20 @@ public partial class LoupedeckLiveSController
     {
         var touch = e.ChangedTouch;
         if (touch == null) return;
+
+        if (_wheelTouchBlocked)
+        {
+            // A touch that began before the block still has to end cleanly, or its id stays
+            // recorded and the next touch with that id counts as a move.
+            if (e.EventType == Constants.TouchEventType.TOUCH_END)
+            {
+                // A plugin that claimed the touch still gets its end, or it keeps a finger down.
+                if (_wheelTouchClaimed.Contains(touch.Id))
+                    TryOfferWheelTouch(WheelTouchPhase.End, touch.X, touch.Y, touch.Id);
+                DropWheelTouch(touch.Id);
+            }
+            return;
+        }
 
         if (e.EventType != Constants.TouchEventType.TOUCH_END)
         {
@@ -334,7 +367,15 @@ public partial class LoupedeckLiveSController
 
         var dx = endX - start.X;
         var dy = endY - start.Y;
-        if (Math.Abs(dx) >= WheelSwipeMinTravel && Math.Abs(dx) >= Math.Abs(dy) * WheelSwipeDominance)
+        bool horizontal = Math.Abs(dx) >= WheelSwipeMinTravel && Math.Abs(dx) >= Math.Abs(dy) * WheelSwipeDominance;
+        bool vertical = Math.Abs(dy) >= WheelSwipeMinTravel && Math.Abs(dy) >= Math.Abs(dx) * WheelSwipeDominance;
+
+        // The fn lock and the swipe block stop every swipe, so turning the wheel cannot switch the
+        // page or mode by accident (#782). A tap still works.
+        if ((horizontal || vertical) && (_wheelSwipesBlocked || FnLocked()))
+            return;
+
+        if (horizontal)
         {
             if (TryOfferWheelSwipe(dx < 0 ? WheelSwipeDirection.Left : WheelSwipeDirection.Right)) return;
             CloseWheelMenu(redraw: false);
@@ -342,7 +383,7 @@ public partial class LoupedeckLiveSController
             return;
         }
 
-        if (Math.Abs(dy) >= WheelSwipeMinTravel && Math.Abs(dy) >= Math.Abs(dx) * WheelSwipeDominance)
+        if (vertical)
         {
             if (TryOfferWheelSwipe(dy < 0 ? WheelSwipeDirection.Up : WheelSwipeDirection.Down)) return;
 
