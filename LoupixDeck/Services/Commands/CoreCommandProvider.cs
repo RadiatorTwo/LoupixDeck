@@ -97,6 +97,7 @@ public class CoreCommandProvider : ICommandProvider
                 HiddenFromMenu = info.Hidden,
                 RequiresSideStrips = info.RequiresSideStrips,
                 RequiresDialLabels = info.RequiresDialLabels,
+                RequiresWheel = info.RequiresWheel,
                 IsDisplayCommand = isDisplay,
                 UpdateInterval = interval,
                 Execute = (parameters, _, _, _) => _sysCommandService.ExecuteCommand(capturedName, parameters),

@@ -87,4 +87,11 @@ public class CommandAttribute(
     /// listing; the command stays registered and executable by name.
     /// </summary>
     public bool RequiresDialLabels { get; set; }
+
+    /// <summary>
+    /// When true the command is only listed in the command-selection menu for devices with the
+    /// centre wheel (the Loupedeck CT). Like <see cref="RequiresSideStrips"/>, this only affects
+    /// menu listing; the command stays registered and executable by name.
+    /// </summary>
+    public bool RequiresWheel { get; set; }
 }

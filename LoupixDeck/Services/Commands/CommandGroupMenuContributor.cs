@@ -44,6 +44,7 @@ public class CommandGroupMenuContributor : IMenuContributor
         // devices with separate side-display rotary areas; other devices never see them.
         var hasSideStrips = _deviceService.Device?.HasSideStrips == true;
         var hasDialLabels = _deviceService.Device is LoupedeckDevice.Device.LoupedeckLiveSDevice;
+        bool hasWheel = _deviceService.Device?.HasWheel == true;
 
         var groups = _registry.GetAll()
             .Where(c => c.Info != null && !string.IsNullOrEmpty(c.Info.Group))
@@ -51,6 +52,7 @@ public class CommandGroupMenuContributor : IMenuContributor
             .Where(c => !c.HiddenFromMenu)
             .Where(c => !c.RequiresSideStrips || hasSideStrips)
             .Where(c => !c.RequiresDialLabels || hasDialLabels)
+            .Where(c => !c.RequiresWheel || hasWheel)
             .Where(c => !CompanionCommandPolicy.IsBlocked(_companions, _device.ScopeKey, c.CommandName))
             // Any overlap, so a combined target (the action panel's) lists every command that
             // fits at least one of its button types.

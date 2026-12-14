@@ -799,6 +799,8 @@ While the shift is on, the LED buttons show which of them have an fn binding: th
 
 With Both fn keys together lock fn turned on in the fn key's editor, pressing both empty fn keys at the same time locks the shift on, and both fn keys light red. While the lock is on, swipes on the centre wheel do nothing, so turning the wheel cannot switch its page or mode by accident. Taps on the wheel still work. Press both fn keys together again to unlock. The lock stays on across a workspace change. New profiles have this option turned on. Profiles that existed before keep it off until you turn it on.
 
+Device Control also has commands for the wheel screen, listed only for a device with a centre wheel: Disable, Enable, and Toggle Wheel Swipes block or allow swipes while taps keep working, and Disable, Enable, and Toggle Wheel Touch block or allow every touch on the wheel screen. Put them on any control or in a command sequence. What they set lasts until the app restarts.
+
 On Loupedeck Live, Loupedeck CT, and Razer Stream Controller, the settings-window title uses the round-button number printed on the hardware. This is a display label; saved assignments and internal button indices are unchanged.
 
 On devices with round LED buttons, their commands, states, and colours belong to the active profile. Switching profiles repaints that profile's LED row; switching workspaces within the same profile leaves it unchanged. Existing configurations are migrated by copying the former shared LED row into every existing profile. A newly created profile starts with dark LED buttons until you assign them.

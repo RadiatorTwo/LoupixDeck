@@ -37,6 +37,10 @@ public sealed class RegisteredCommand
     /// labels (the Live S). It stays registered and executable on all devices.</summary>
     public bool RequiresDialLabels { get; init; }
 
+    /// <summary>When true the command is only listed in the selection menu for devices with the
+    /// centre wheel (the CT). It stays registered and executable on all devices.</summary>
+    public bool RequiresWheel { get; init; }
+
     /// <summary>True when the command renders dynamic text onto a touch button.</summary>
     public bool IsDisplayCommand { get; init; }
 

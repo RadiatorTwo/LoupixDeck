@@ -18,6 +18,7 @@ public class CommandInfo
     public bool Hidden { get; set; }
     public bool RequiresSideStrips { get; set; }
     public bool RequiresDialLabels { get; set; }
+    public bool RequiresWheel { get; set; }
     public List<ParameterDescriptor> Parameters { get; set; } = [];
 
     /// <summary>See <see cref="CommandAttribute.LastParameterTakesRest"/>. False for plugin commands.</summary>
