@@ -105,6 +105,15 @@ public partial class SimpleButtonSettingsViewModel : DialogViewModelBase<SimpleB
         SupportsFn && ButtonData != null &&
         ButtonData.Id is Constants.ButtonType.CT_FN_L or Constants.ButtonType.CT_FN_R;
 
+    /// <summary>
+    /// True when this button can have an fn binding that a press can reach. An fn key without
+    /// its own command is the modifier and swallows every press, so its fn binding would never
+    /// run (#782). An fn key with a command still runs its fn binding while the other fn key
+    /// holds the layer.
+    /// </summary>
+    public bool CanEditFn =>
+        SupportsFn && !(IsFnKey && CommandBinding.IsNullOrEmpty(ButtonData?.Command));
+
     /// <summary>Hold is the default: the shift lasts only while the fn key is down.</summary>
     public bool FnHold
     {
@@ -594,6 +603,11 @@ public partial class SimpleButtonSettingsViewModel : DialogViewModelBase<SimpleB
     private void NotifyCommandChanged()
     {
         OnPropertyChanged(nameof(HasCommand));
+        OnPropertyChanged(nameof(CanEditFn));
+        // A hidden toggle must not keep the editor on the fn binding, e.g. after switching to
+        // a state whose fn key has no command.
+        if (EditingFn && !CanEditFn)
+            EditingFn = false;
     }
 
     /// <summary>True while the editor switches the edited state, see <see cref="SelectedState"/>.</summary>

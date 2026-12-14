@@ -219,7 +219,7 @@
                                     </StackPanel>
                                     <CheckBox Content="{loc:Tr Fn_EditBinding}"
                                               IsChecked="{Binding EditingFn}"
-                                              IsVisible="{Binding SupportsFn}"
+                                              IsVisible="{Binding CanEditFn}"
                                               ToolTip.Tip="{loc:Tr Fn_EditBindingHint}"
                                               Margin="0,0,0,6" />
                                     <TextBlock Text="{loc:Tr SimpleButton_Sequence}" FontWeight="SemiBold" />
