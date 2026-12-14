@@ -139,6 +139,37 @@ public class FnLayerTests
     }
 
     [Fact]
+    public void A_repeated_down_frame_is_not_a_second_chord()
+    {
+        _fn.ChordLock = true;
+        _fn.OnKey(FnKey.Left, down: true, keyHasCommand: false);
+        _fn.OnKey(FnKey.Right, down: true, keyHasCommand: false);
+        _fn.OnKey(FnKey.Right, down: true, keyHasCommand: false);
+        Assert.True(_fn.Locked);
+    }
+
+    [Fact]
+    public void A_command_assigned_while_held_does_not_leave_the_key_down()
+    {
+        _fn.ChordLock = true;
+        _fn.OnKey(FnKey.Left, down: true, keyHasCommand: false);
+        // The key got a command while held, so its release arrives as a key with a command.
+        _fn.OnKey(FnKey.Left, down: false, keyHasCommand: true);
+        Assert.False(_fn.Active);
+        _fn.OnKey(FnKey.Right, down: true, keyHasCommand: false);
+        Assert.False(_fn.Locked);
+    }
+
+    [Fact]
+    public void Hold_counts_a_known_key_once_while_held()
+    {
+        _fn.OnKey(FnKey.Left, down: true, keyHasCommand: false);
+        _fn.OnKey(FnKey.Left, down: true, keyHasCommand: false);
+        _fn.OnKey(FnKey.Left, down: false, keyHasCommand: false);
+        Assert.False(_fn.Active);
+    }
+
+    [Fact]
     public void The_alternate_runs_only_while_the_layer_is_on_and_one_is_set()
     {
         Assert.False(FnLayer.PreferAlternate(active: false, alternateAssigned: true));

@@ -79,18 +79,37 @@ public sealed class FnLayer
     /// <inheritdoc cref="OnKey(bool, bool)"/>
     public bool OnKey(FnKey key, bool down, bool keyHasCommand)
     {
-        if (keyHasCommand) return false;
-
+        bool wasDown = key switch
+        {
+            FnKey.Left => _leftDown,
+            FnKey.Right => _rightDown,
+            _ => false
+        };
         bool otherDown = key switch
         {
             FnKey.Left => _rightDown,
             FnKey.Right => _leftDown,
             _ => false
         };
-        if (key == FnKey.Left) _leftDown = down;
-        else if (key == FnKey.Right) _rightDown = down;
 
-        if (down && otherDown && _chordLock)
+        // Tracked even for a key with a command, so a command assigned while the key is held
+        // cannot leave it counted as down and turn the next press of the other key into a chord.
+        if (key == FnKey.Left) _leftDown = down && !keyHasCommand;
+        else if (key == FnKey.Right) _rightDown = down && !keyHasCommand;
+
+        if (keyHasCommand)
+        {
+            // Its press still counted as a hold: the release must end it.
+            if (!down && wasDown && _style == FnStyle.Hold && _held > 0)
+            {
+                _held--;
+                UpdateActive();
+            }
+            return false;
+        }
+
+        // A repeated down frame for a key already held is not a new press.
+        if (down && otherDown && !wasDown && _chordLock)
         {
             // The chord replaces what the first key's press did on its own, so a latch it
             // toggled is dropped. Unlocking therefore leaves the layer off.
@@ -98,15 +117,17 @@ public sealed class FnLayer
             _latched = false;
             _chord = true;
         }
-        else if (_style == FnStyle.Latch && down && !_chord && !Locked)
+        else if (_style == FnStyle.Latch && down && !wasDown && !_chord && !Locked)
         {
             _latched = !_latched;
         }
 
         if (_style == FnStyle.Hold)
         {
-            if (down) _held++;
-            else if (_held > 0) _held--;
+            // A known key counts once while held; an unknown one counts every event.
+            bool known = key != FnKey.Unknown;
+            if (down && !(known && wasDown)) _held++;
+            else if (!down && (!known || wasDown) && _held > 0) _held--;
         }
 
         if (!_leftDown && !_rightDown)
