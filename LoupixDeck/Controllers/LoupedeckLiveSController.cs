@@ -4154,41 +4154,30 @@ public partial class LoupedeckLiveSController(
 
         // The Loupedeck CT has 8 round + 12 named square buttons (20 total, sized via
         // its own Buttons[] in LoupedeckCtDevice). The round ones match the Razer/Live
-        // page selectors. Home, Undo, Save and Enter follow their printed legend. The
-        // keyboard key toggles the desktop on-screen keyboard. Fn and A–E stay blank.
+        // page selectors. The named keys follow their printed legend (A–D arrows, E escape),
+        // most keys carry an fn binding, and every key gets its own LED colour; see
+        // CtLabeledButtonDefaults. Fn stays without a command so it shifts the others.
         // A key already stored on the profile is kept.
         if (device is LoupedeckDevice.Device.LoupedeckCtDevice)
         {
-            var ctDefaults = new (Constants.ButtonType Id, string Cmd)[]
+            var ctIds = new[]
             {
-                (Constants.ButtonType.BUTTON0, "System.GotoPage(1)"),
-                (Constants.ButtonType.BUTTON1, "System.GotoPage(2)"),
-                (Constants.ButtonType.BUTTON2, "System.GotoPage(3)"),
-                (Constants.ButtonType.BUTTON3, "System.GotoPage(4)"),
-                (Constants.ButtonType.BUTTON4, "System.GotoPage(5)"),
-                (Constants.ButtonType.BUTTON5, "System.GotoPage(6)"),
-                (Constants.ButtonType.BUTTON6, "System.GotoPage(7)"),
-                (Constants.ButtonType.BUTTON7, "System.NextPage"),
-                (Constants.ButtonType.CT_HOME, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_HOME)),
-                (Constants.ButtonType.CT_UNDO, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_UNDO)),
-                (Constants.ButtonType.CT_KEYBOARD, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_KEYBOARD)),
-                (Constants.ButtonType.CT_ENTER, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_ENTER)),
-                (Constants.ButtonType.CT_SAVE, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_SAVE)),
-                (Constants.ButtonType.CT_FN_L, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_FN_L)),
-                (Constants.ButtonType.CT_A, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_A)),
-                (Constants.ButtonType.CT_B, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_B)),
-                (Constants.ButtonType.CT_C, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_C)),
-                (Constants.ButtonType.CT_D, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_D)),
-                (Constants.ButtonType.CT_FN_R, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_FN_R)),
-                (Constants.ButtonType.CT_E, CtLabeledButtonDefaults.For(Constants.ButtonType.CT_E))
+                Constants.ButtonType.BUTTON0, Constants.ButtonType.BUTTON1, Constants.ButtonType.BUTTON2,
+                Constants.ButtonType.BUTTON3, Constants.ButtonType.BUTTON4, Constants.ButtonType.BUTTON5,
+                Constants.ButtonType.BUTTON6, Constants.ButtonType.BUTTON7,
+                Constants.ButtonType.CT_HOME, Constants.ButtonType.CT_UNDO, Constants.ButtonType.CT_KEYBOARD,
+                Constants.ButtonType.CT_ENTER, Constants.ButtonType.CT_SAVE, Constants.ButtonType.CT_FN_L,
+                Constants.ButtonType.CT_A, Constants.ButtonType.CT_B, Constants.ButtonType.CT_C,
+                Constants.ButtonType.CT_D, Constants.ButtonType.CT_FN_R, Constants.ButtonType.CT_E
             };
 
             var ctCount = device.Buttons?.Length ?? 0;
             var ctResult = new SimpleButton[ctCount];
-            for (var i = 0; i < ctCount && i < ctDefaults.Length; i++)
+            for (var i = 0; i < ctCount && i < ctIds.Length; i++)
             {
-                ctResult[i] = await CreateSimpleButton(ctDefaults[i].Id, DefaultLedColor(ctDefaults[i].Cmd),
-                    ctDefaults[i].Cmd ?? string.Empty);
+                Constants.ButtonType id = ctIds[i];
+                ctResult[i] = await CreateSimpleButton(id, CtLabeledButtonDefaults.LedColorFor(id),
+                    CtLabeledButtonDefaults.For(id) ?? string.Empty, CtLabeledButtonDefaults.FnFor(id));
             }
             return ctResult;
         }
@@ -4232,7 +4221,7 @@ public partial class LoupedeckLiveSController(
 
     /// <summary>
     /// Colour a newly created LED button starts at: blue for one that comes with a default command,
-    /// dark for one that does nothing yet (the Live S BUTTON4-7 and a blank CT key), so an
+    /// dark for one that does nothing yet (the Live S BUTTON4-7), so an
     /// untouched device does not light up buttons that are not wired to anything. This only reaches
     /// buttons <see cref="CreateSimpleButton"/> creates from scratch — a button restored from the
     /// config always keeps its saved colour, so an existing file looks exactly as it did.
@@ -4279,14 +4268,22 @@ public partial class LoupedeckLiveSController(
     }
 
     private async Task<SimpleButton> CreateSimpleButton(Constants.ButtonType id, Avalonia.Media.Color color,
-        string command)
+        string command, string fnCommand = null)
     {
-        var button = config.SimpleButtons.FindById(id) ?? new SimpleButton
+        var button = config.SimpleButtons.FindById(id);
+        if (button == null)
         {
-            Id = id,
-            Command = command,
-            ButtonColor = color
-        };
+            button = new SimpleButton
+            {
+                Id = id,
+                Command = command,
+                ButtonColor = color
+            };
+
+            // Only a key created here gets the default fn binding; a stored key keeps its own.
+            if (fnCommand != null && button.DefaultState != null)
+                button.DefaultState.FnCommand = fnCommand;
+        }
 
         Avalonia.Threading.Dispatcher.UIThread.Invoke(() =>
         {
