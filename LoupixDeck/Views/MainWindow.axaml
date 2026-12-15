@@ -481,6 +481,14 @@
                     <!-- mdi-puzzle-outline -->
                     <TextBlock Classes="HeaderGlyph" Text="&#xF0A66;" />
                 </Button>
+                <!-- Usable without a device: a phone may be the only deck. -->
+                <Button Classes="HeaderAction"
+                        VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                        Command="{Binding RemoteDecksMenuCommand}"
+                        ToolTip.Tip="{loc:Tr RemoteDecks_Title}">
+                    <!-- mdi-cellphone-link -->
+                    <TextBlock Classes="HeaderGlyph" Text="&#xF0121;" />
+                </Button>
                 <!-- Community profiles import into the selected device, so they need one. -->
                 <Button Classes="HeaderAction"
                         VerticalContentAlignment="Center" HorizontalContentAlignment="Center"

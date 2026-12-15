@@ -152,6 +152,7 @@ public partial class App : Application
             router.Default = primaryProvider ?? (registry.Hosts.Count is > 0 ? registry.Hosts[0]?.Provider : null);
 
             var primaryHost = registry.Primary;
+            Services.RemoteDeck.IRemoteDeckService remoteDecks = CreateRemoteDecks(root);
             // The shell owns the menu entries that reach no hardware — About, the plugins
             // window, the update dialog — so it needs the dialog service. It comes from the
             // primary device's container, and that container may not exist yet: the app starts
@@ -162,7 +163,8 @@ public partial class App : Application
                 root.GetRequiredService<Services.Updates.IUpdateService>(),
                 root.GetRequiredService<Services.Updates.IUpdateNotifier>(),
                 root.GetRequiredService<Services.PluginStore.IPluginStoreService>(),
-                root.GetRequiredService<Services.Notices.INoticeService>());
+                root.GetRequiredService<Services.Notices.INoticeService>(),
+                remoteDecks);
             _shell = shell;
             // Reports the unmet requirements of plugins (issue #315) in the shell's notice strip. It stays
             // alive through its subscription to the plugin manager.
@@ -276,6 +278,9 @@ public partial class App : Application
             // Arm runtime hot-plug now that the initial device set is up.
             StartHotPlug();
 
+            // Let phones in once everything they could reach is up. Starts in the background.
+            remoteDecks?.StartIfEnabled();
+
             // Configs that use commands of plugins that are not installed (issue #234): point to the store.
             // Not awaited, so a slow catalog download never holds up the rest of startup.
             _ = shell.PromptForMissingPluginsAsync();
@@ -286,6 +291,21 @@ public partial class App : Application
         {
             Console.WriteLine($"InitializeDevices failed: {ex}");
             desktop.Shutdown();
+        }
+    }
+
+    /// <summary>The remote deck service, or null when its file cannot be read. An optional feature
+    /// must not keep the app from starting.</summary>
+    private static Services.RemoteDeck.IRemoteDeckService CreateRemoteDecks(IServiceProvider root)
+    {
+        try
+        {
+            return root.GetRequiredService<Services.RemoteDeck.IRemoteDeckService>();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Console.WriteLine($"[RemoteDeck] Unavailable: {ex.Message}");
+            return null;
         }
     }
 

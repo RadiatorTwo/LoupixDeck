@@ -1,0 +1,205 @@
+using System.Buffers.Text;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace LoupixDeck.Services.RemoteDeck;
+
+/// <summary>A device that was paired at some point.</summary>
+/// <param name="IsRemoved">The user removed it. It stays known, so another phone can take it over.</param>
+public sealed record RemoteDevice(string Id, string Name, string Kind, bool IsRemoved, DateTimeOffset? LastSeen);
+
+/// <summary>
+/// The server settings and the paired devices in <c>remote-devices.json</c>. Fields this version does
+/// not know are kept on save.
+/// </summary>
+public sealed class RemoteDeviceStore
+{
+    private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+    };
+
+    private readonly Lock _gate = new();
+    private readonly string _path;
+    private StoredData _data;
+
+    public RemoteDeviceStore(string path)
+    {
+        _path = path;
+        _data = Load(path);
+        _data.Devices = [.. (_data.Devices ?? []).Where(static d => !string.IsNullOrEmpty(d?.Id))];
+        if (string.IsNullOrEmpty(_data.HostId))
+            _data.HostId = NewId();
+        if (_data.Port is < 1 or > 65535)
+            _data.Port = RemoteDeckProtocol.DefaultPort;
+    }
+
+    /// <summary>Raised after the devices changed, on the thread that changed them.</summary>
+    public event Action Changed;
+
+    public string HostId => _data.HostId;
+    public bool Enabled => _data.Enabled;
+    public int Port => _data.Port;
+
+    public IReadOnlyList<RemoteDevice> Devices
+    {
+        get
+        {
+            lock (_gate)
+                return [.. _data.Devices.Select(ToDevice)];
+        }
+    }
+
+    public void SetEnabled(bool enabled) => Update(() => _data.Enabled = enabled);
+
+    public void SetPort(int port)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(port, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(port, 65535);
+        Update(() => _data.Port = port);
+    }
+
+    /// <summary>Adds a device, or gives the known device <paramref name="takeOverId"/> to a new phone.</summary>
+    /// <param name="token">The secret the device authenticates with. Only its hash is stored.</param>
+    public RemoteDevice Pair(string name, string kind, string takeOverId, out string token)
+    {
+        string issued = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
+        StoredDevice device = null;
+        Update(() =>
+        {
+            device = takeOverId == null ? null : Find(takeOverId);
+            if (device == null)
+            {
+                device = new StoredDevice { Id = NewId() };
+                _data.Devices.Add(device);
+            }
+
+            device.Name = name;
+            device.Kind = kind;
+            device.TokenHash = Hash(issued);
+            device.LastSeen = DateTimeOffset.UtcNow;
+        });
+        token = issued;
+        return ToDevice(device);
+    }
+
+    /// <summary>The device, or null when the id is unknown, the device was removed or the token is wrong.</summary>
+    public RemoteDevice Authenticate(string id, string token)
+    {
+        lock (_gate)
+        {
+            if (Find(id) is not { TokenHash: { } expected } device || token == null ||
+                !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(Hash(token)), Encoding.UTF8.GetBytes(expected)))
+            {
+                return null;
+            }
+
+            return ToDevice(device);
+        }
+    }
+
+    /// <summary>Records a connection and the name the device goes by now. Not worth refusing a device
+    /// for, so a write error is only logged.</summary>
+    public void Seen(string id, string name)
+    {
+        try
+        {
+            Update(() =>
+            {
+                if (Find(id) is not { } device) return;
+                device.LastSeen = DateTimeOffset.UtcNow;
+                device.Name = name;
+            }, true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Console.WriteLine($"[RemoteDeck] Could not store the last connection: {ex.Message}");
+        }
+    }
+
+    /// <summary>Makes the device's token worthless. The entry stays for a later takeover. When the file
+    /// cannot be written, this throws and the token is worthless only until the app restarts.</summary>
+    public void Remove(string id) => Update(() =>
+    {
+        if (Find(id) is { } device)
+            device.TokenHash = null;
+    }, true);
+
+    private StoredDevice Find(string id) => _data.Devices.Find(d => d.Id == id);
+
+    /// <param name="keepOnError">Whether the change stays in effect when it cannot be written.</param>
+    private void Update(Action change, bool keepOnError = false)
+    {
+        try
+        {
+            lock (_gate)
+            {
+                byte[] before = JsonSerializer.SerializeToUtf8Bytes(_data, Options);
+                change();
+                try
+                {
+                    PrivateFile.Write(_path, JsonSerializer.SerializeToUtf8Bytes(_data, Options));
+                }
+                catch when (!keepOnError)
+                {
+                    _data = JsonSerializer.Deserialize<StoredData>(before, Options);
+                    throw;
+                }
+            }
+        }
+        finally
+        {
+            Changed?.Invoke();
+        }
+    }
+
+    private static StoredData Load(string path)
+    {
+        if (!File.Exists(path))
+            return new StoredData();
+
+        byte[] content = File.ReadAllBytes(path);
+        try
+        {
+            if (JsonSerializer.Deserialize<StoredData>(content, Options) is { } data)
+                return data;
+        }
+        catch (JsonException ex)
+        {
+            Console.WriteLine($"[RemoteDeck] '{Path.GetFileName(path)}' is damaged and is replaced: {ex.Message}");
+        }
+
+        File.Copy(path, path + ".bad", true);
+        return new StoredData();
+    }
+
+    private static RemoteDevice ToDevice(StoredDevice device) =>
+        new(device.Id, device.Name ?? device.Id, device.Kind, device.TokenHash == null, device.LastSeen);
+
+    private static string NewId() => RandomNumberGenerator.GetHexString(16, true);
+
+    // A plain hash is enough: the token has 256 random bits, so there is nothing to guess.
+    private static string Hash(string token) => Base64Url.EncodeToString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+
+    private sealed class StoredData
+    {
+        public string HostId { get; set; }
+        public bool Enabled { get; set; }
+        public int Port { get; set; } = RemoteDeckProtocol.DefaultPort;
+        public List<StoredDevice> Devices { get; set; }
+        [JsonExtensionData] public Dictionary<string, JsonElement> Unknown { get; set; }
+    }
+
+    private sealed class StoredDevice
+    {
+        public string Id { get; set; }
+        public string Name { get; set; }
+        public string Kind { get; set; }
+        public string TokenHash { get; set; }
+        public DateTimeOffset? LastSeen { get; set; }
+        [JsonExtensionData] public Dictionary<string, JsonElement> Unknown { get; set; }
+    }
+}

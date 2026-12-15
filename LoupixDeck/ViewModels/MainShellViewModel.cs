@@ -4,9 +4,11 @@ using CommunityToolkit.Mvvm.Input;
 using LoupixDeck.Localization;
 using LoupixDeck.Services.Notices;
 using LoupixDeck.Services.PluginStore;
+using LoupixDeck.Services.RemoteDeck;
 using LoupixDeck.Services.Updates;
 using LoupixDeck.ViewModels.Base;
 using LoupixDeck.ViewModels.Plugins;
+using LoupixDeck.ViewModels.RemoteDeck;
 
 namespace LoupixDeck.ViewModels;
 
@@ -34,10 +36,13 @@ public sealed class MainShellViewModel : ViewModelBase
     /// <param name="updateService">The app-wide update check (root container); drives the update hint.</param>
     /// <param name="updateNotifier">OS notification used while the window sits in the tray.</param>
     /// <param name="pluginStore">The app-wide plugin store (root container); drives the plugin update hint.</param>
+    /// <param name="remoteDecks">The app-wide remote deck service (root container).</param>
     public MainShellViewModel(Func<LoupixDeck.Services.IDialogService> dialogService = null,
         IUpdateService updateService = null, IUpdateNotifier updateNotifier = null,
-        IPluginStoreService pluginStore = null, INoticeService notices = null)
+        IPluginStoreService pluginStore = null, INoticeService notices = null,
+        IRemoteDeckService remoteDecks = null)
     {
+        RemoteDecksMenuCommand = new AsyncRelayCommand(() => ShowRemoteDecks(remoteDecks), () => remoteDecks != null);
         _dialogService = dialogService;
         _updateService = updateService;
         _updateNotifier = updateNotifier;
@@ -341,6 +346,20 @@ public sealed class MainShellViewModel : ViewModelBase
         if (dialogs == null) return;
 
         await dialogs.ShowDialogAsync<AboutViewModel, LoupixDeck.Models.DialogResult>();
+    }
+
+    /// <summary>Opens the remote decks window. It is built here rather than by a device's dialog
+    /// service, because there is none while no device is connected.</summary>
+    public IAsyncRelayCommand RemoteDecksMenuCommand { get; }
+
+    private static Task ShowRemoteDecks(IRemoteDeckService service)
+    {
+        Views.RemoteDecksWindow window = new()
+        {
+            DataContext = new RemoteDecksViewModel(service),
+            WindowStartupLocation = Avalonia.Controls.WindowStartupLocation.CenterOwner
+        };
+        return window.ShowDialog(Utils.WindowHelper.GetMainWindow());
     }
 
     /// <summary>Quit has to work with no device connected too, so the shell owns it rather
