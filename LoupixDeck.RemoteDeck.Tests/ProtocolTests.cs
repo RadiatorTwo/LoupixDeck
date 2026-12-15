@@ -1,0 +1,104 @@
+using System.Net;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using LoupixDeck.Services.RemoteDeck;
+
+namespace LoupixDeck.RemoteDeck.Tests;
+
+public sealed class ProtocolTests
+{
+    private static bool Parse(string json, out RemoteDeckMessage message) =>
+        RemoteDeckProtocol.TryParse(Encoding.UTF8.GetBytes(json), out message);
+
+    [Fact]
+    public void PairMessageIsParsed()
+    {
+        Assert.True(Parse("""
+            {"type":"pair","protocol":{"major":1,"minor":3},"capabilities":["x"],"code":"abc","future":[1],
+             "client":{"name":"Phone","kind":"android","version":"0.1.0"}}
+            """, out RemoteDeckMessage message));
+
+        Assert.Equal("pair", message.Type);
+        Assert.Equal(1, message.Protocol.Major);
+        Assert.Equal(3, message.Protocol.Minor);
+        Assert.Equal("abc", message.Code);
+        Assert.Equal("Phone", message.Client.Name);
+        Assert.Equal("android", message.Client.Kind);
+    }
+
+    [Fact]
+    public void UnknownTypeIsNotAnError()
+    {
+        Assert.True(Parse("""{"type":"from-the-future","a":1}""", out RemoteDeckMessage message));
+        Assert.Equal("from-the-future", message.Type);
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("{}")]
+    [InlineData("null")]
+    [InlineData("""{"type":5}""")]
+    [InlineData("""{"type":"pair","client":7}""")]
+    [InlineData("""{"type":"pair",""")]
+    [InlineData("")]
+    public void InvalidMessagesAreRefused(string json) => Assert.False(Parse(json, out _));
+
+    [Fact]
+    public void AbsentFieldsAreNotWritten()
+    {
+        string json = Encoding.UTF8.GetString(RemoteDeckProtocol.Write(new RemoteDeckMessage { Type = "ping", N = 17 }));
+        Assert.Equal("""{"type":"ping","n":17}""", json);
+    }
+
+    [Fact]
+    public void CertificateIsKept()
+    {
+        using TempDir dir = new();
+        using X509Certificate2 first = RemoteDeckCertificate.LoadOrCreate(dir.File("cert.pfx"));
+        using X509Certificate2 second = RemoteDeckCertificate.LoadOrCreate(dir.File("cert.pfx"));
+
+        Assert.True(second.HasPrivateKey);
+        Assert.Equal(43, RemoteDeckCertificate.Fingerprint(first).Length);
+        Assert.Equal(RemoteDeckCertificate.Fingerprint(first), RemoteDeckCertificate.Fingerprint(second));
+        if (!OperatingSystem.IsWindows())
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(dir.File("cert.pfx")));
+    }
+
+    [Fact]
+    public void DamagedCertificateIsReplacedAndKept()
+    {
+        using TempDir dir = new();
+        File.WriteAllText(dir.File("cert.pfx"), "not a certificate");
+
+        using X509Certificate2 certificate = RemoteDeckCertificate.LoadOrCreate(dir.File("cert.pfx"));
+
+        Assert.True(certificate.HasPrivateKey);
+        Assert.Equal("not a certificate", File.ReadAllText(dir.File("cert.pfx.bad")));
+    }
+
+    [Fact]
+    public void PairingLinkEscapesItsValues()
+    {
+        string link = PairingLink.Build(new PairingLinkData("host1", "Büro & Co #1",
+            ["192.168.1.5", "10.0.0.2"], 47815, "finger_print-x", "code-1"));
+
+        // The same link is parsed by PairingLinkTest in the LoupixPad repository.
+        Assert.Equal("https://192.168.1.5:47815/pair#v=1&h=host1&n=B%C3%BCro%20%26%20Co%20%231" +
+                     "&a=192.168.1.5,10.0.0.2&f=finger_print-x&c=code-1", link);
+    }
+
+    [Fact]
+    public void AddressesWithGatewayComeFirst()
+    {
+        IReadOnlyList<string> ordered = LanAddresses.Order(
+        [
+            (IPAddress.Parse("192.168.142.1"), false),
+            (IPAddress.Loopback, false),
+            (IPAddress.Parse("169.254.2.119"), true),
+            (IPAddress.Parse("192.168.1.179"), true),
+            (IPAddress.Parse("fe80::1"), true)
+        ]);
+
+        Assert.Equal(["192.168.1.179", "192.168.142.1"], ordered);
+    }
+}
