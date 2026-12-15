@@ -88,6 +88,25 @@ public sealed class ProtocolTests
     }
 
     [Fact]
+    public void DialMessagesFollowTheSpecification()
+    {
+        Assert.Equal(3, RemoteDeckProtocol.Minor);
+        Assert.Equal(
+            """{"type":"dials","values":[{"index":0,"label":"Volume","value":0.42,"text":"42%"},{"index":1,"label":""}]}""",
+            Encoding.UTF8.GetString(RemoteDeckProtocol.Write(new RemoteDeckMessage
+            {
+                Type = RemoteDeckMessageTypes.Dials,
+                Values = [new DialValue(0, "Volume", 0.42, "42%"), new DialValue(1, "", null, null)]
+            })));
+
+        Assert.True(Parse("""{"type":"dial","index":0,"turn":-3}""", out RemoteDeckMessage turn));
+        Assert.Equal((RemoteDeckMessageTypes.Dial, 0, -3, (bool?)null), (turn.Type, turn.Index, turn.Turn, turn.Down));
+        Assert.True(Parse("""{"type":"dial","index":0,"down":true}""", out RemoteDeckMessage press));
+        Assert.Equal((0, (int?)null, true), (press.Index, press.Turn, press.Down));
+        Assert.False(Parse("""{"type":"dial","index":0,"turn":1.5}""", out _));
+    }
+
+    [Fact]
     public void CertificateIsKept()
     {
         using TempDir dir = new();
