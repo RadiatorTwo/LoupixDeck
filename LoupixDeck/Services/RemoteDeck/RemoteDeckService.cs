@@ -73,6 +73,7 @@ public sealed class RemoteDeckService : IRemoteDeckService, IAsyncDisposable
     private readonly RemoteDeviceStore _store;
     private readonly PairingCodes _codes = new(TimeProvider.System);
     private readonly RemoteDeckServer _server;
+    private readonly HostAnnouncement _announcement;
     private readonly SemaphoreSlim _switching = new(1, 1);
     private X509Certificate2 _certificate;
 
@@ -89,6 +90,7 @@ public sealed class RemoteDeckService : IRemoteDeckService, IAsyncDisposable
         Links = new RemoteDeckLinks(options.DetachDelay);
         _server = new RemoteDeckServer(_store,
             new RemoteDeckAuthenticator(_store, _codes, new AttemptLimiter(TimeProvider.System)), Links, options);
+        _announcement = options.Announce ? new HostAnnouncement() : null;
         _store.Changed += RaiseChanged;
         _server.SessionsChanged += RaiseChanged;
         _server.Paired += device => Paired?.Invoke(device);
@@ -156,12 +158,17 @@ public sealed class RemoteDeckService : IRemoteDeckService, IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         AppDomain.CurrentDomain.ProcessExit -= OnProcessExit;
+        _announcement?.Dispose();
         await _server.StopAsync();
         _certificate?.Dispose();
         _certificate = null;
     }
 
-    private void OnProcessExit(object sender, EventArgs e) => _certificate?.Dispose();
+    private void OnProcessExit(object sender, EventArgs e)
+    {
+        _announcement?.Dispose();
+        _certificate?.Dispose();
+    }
 
     /// <summary>Applies a change of the settings and brings the server in line with them.</summary>
     private async Task SwitchAsync(Action change)
@@ -169,6 +176,7 @@ public sealed class RemoteDeckService : IRemoteDeckService, IAsyncDisposable
         await _switching.WaitAsync();
         try
         {
+            _announcement?.Stop();
             // First, so that turning it off works even when the setting cannot be stored.
             await _server.StopAsync();
             _codes.Cancel();
@@ -184,6 +192,7 @@ public sealed class RemoteDeckService : IRemoteDeckService, IAsyncDisposable
             await _server.StartAsync(Port, _certificate);
             Console.WriteLine($"[RemoteDeck] Listening on port {Port}.");
             SetState(RemoteDeckState.Running);
+            _announcement?.Start(HostId, Environment.MachineName, Port);
         }
         catch (Exception ex)
         {
