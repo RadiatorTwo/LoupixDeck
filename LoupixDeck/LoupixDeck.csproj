@@ -59,11 +59,12 @@
       <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>
     </PackageReference>
     <PackageReference Include="CommunityToolkit.Mvvm" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="Microsoft.Win32.SystemEvents" />
     <!-- Was previously pulled in transitively via obs-websocket-dotnet, which
          moved into the OBS plugin; the core uses Newtonsoft.Json directly. -->
     <PackageReference Include="Newtonsoft.Json" />
+    <!-- Pairing code of the remote decks. -->
+    <PackageReference Include="QRCoder" />
     <!-- Direct refs so CPM's SkiaSharp/HarfBuzzSharp pins win over Svg.Controls /
          Avalonia transitives. The setup extracts these same Win32 natives from the
          payload; a drift (e.g. 4.148 vs 4.151) crash-exits the installer UI. -->

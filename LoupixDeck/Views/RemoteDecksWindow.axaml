@@ -1,0 +1,107 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="using:LoupixDeck.Localization"
+        xmlns:vm="using:LoupixDeck.ViewModels.RemoteDeck"
+        x:Class="LoupixDeck.Views.RemoteDecksWindow"
+        x:DataType="vm:RemoteDecksViewModel"
+        Title="{loc:Tr RemoteDecks_Title}"
+        Width="560" Height="760" MinWidth="460" MinHeight="420"
+        ShowInTaskbar="False">
+
+    <Window.Styles>
+        <StyleInclude Source="avares://LoupixDeck/Views/Styles/SettingsStyles.axaml" />
+        <Style Selector="Border.card">
+            <Setter Property="Margin" Value="0,0,0,12" />
+        </Style>
+    </Window.Styles>
+
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="24,16,24,16">
+            <TextBlock Classes="page-title" Text="{loc:Tr RemoteDecks_Title}" />
+
+            <!-- Server -->
+            <Border Classes="card">
+                <StackPanel Spacing="10">
+                    <TextBlock Classes="hint" TextWrapping="Wrap" Text="{loc:Tr RemoteDecks_Intro}" />
+                    <Grid ColumnDefinitions="*,Auto">
+                        <CheckBox Content="{loc:Tr RemoteDecks_Enable}" IsChecked="{Binding IsAllowed, Mode=TwoWay}" />
+                        <Border Grid.Column="1" Classes="pill" VerticalAlignment="Center"
+                                Classes.ok="{Binding IsRunning}" Classes.error="{Binding IsFailed}">
+                            <TextBlock Text="{Binding StateText}" />
+                        </Border>
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <TextBlock Classes="label" Text="{loc:Tr RemoteDecks_Port}" VerticalAlignment="Center" />
+                        <TextBox Width="90" MaxLength="5" Text="{Binding PortText, Mode=TwoWay}" />
+                        <Button Content="{loc:Tr RemoteDecks_Apply}" Command="{Binding ApplyPortCommand}" />
+                    </StackPanel>
+                    <TextBlock Classes="hint" TextWrapping="Wrap" Foreground="#E6A23C"
+                               IsVisible="{Binding IsPortInvalid}" Text="{loc:Tr RemoteDecks_PortInvalid}" />
+                    <TextBlock Classes="hint" TextWrapping="Wrap" Text="{loc:Tr RemoteDecks_PortHint}" />
+                    <TextBlock TextWrapping="Wrap" Foreground="#E6A23C"
+                               IsVisible="{Binding HasError}" Text="{Binding ErrorText}" />
+                </StackPanel>
+            </Border>
+
+            <!-- Add device -->
+            <Border Classes="card" IsVisible="{Binding IsRunning}">
+                <StackPanel Spacing="10">
+                    <TextBlock Classes="card-title" Text="{loc:Tr RemoteDecks_AddDevice}" />
+                    <StackPanel Spacing="10" IsVisible="{Binding !HasCode}">
+                        <TextBlock Classes="label" Text="{loc:Tr RemoteDecks_PairAs}" />
+                        <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding PairAsOptions}"
+                                  SelectedItem="{Binding SelectedPairAs, Mode=TwoWay}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:PairAsOption">
+                                    <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBlock Classes="hint" TextWrapping="Wrap" Text="{loc:Tr RemoteDecks_TakeOverHint}" />
+                        <Button Classes="accent" Content="{loc:Tr RemoteDecks_ShowCode}" Command="{Binding ShowCodeCommand}" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="10" IsVisible="{Binding HasCode}">
+                        <TextBlock Classes="hint" TextWrapping="Wrap" Text="{loc:Tr RemoteDecks_ScanHint}" />
+                        <!-- White in both themes: scanners need the light quiet zone. -->
+                        <Border Background="White" CornerRadius="8" Padding="4" HorizontalAlignment="Center">
+                            <Image Source="{Binding QrCode}" Width="300" Height="300"
+                                   RenderOptions.BitmapInterpolationMode="None" />
+                        </Border>
+                        <TextBlock Classes="value" HorizontalAlignment="Center" Text="{Binding RemainingText}" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="10">
+                            <Button Content="{loc:Tr RemoteDecks_CopyLink}" Command="{Binding CopyLinkCommand}" />
+                            <Button Content="{loc:Tr RemoteDecks_Cancel}" Command="{Binding CancelCodeCommand}" />
+                        </StackPanel>
+                        <TextBlock Classes="hint" TextWrapping="Wrap" Text="{loc:Tr RemoteDecks_FirewallHint}" />
+                    </StackPanel>
+
+                    <TextBlock TextWrapping="Wrap" IsVisible="{Binding HasPairingStatus}" Text="{Binding PairingStatus}" />
+                </StackPanel>
+            </Border>
+
+            <!-- Devices -->
+            <Border Classes="card">
+                <StackPanel Spacing="10">
+                    <TextBlock Classes="card-title" Text="{loc:Tr RemoteDecks_Devices}" />
+                    <TextBlock Classes="hint" IsVisible="{Binding HasNoDevices}" Text="{loc:Tr RemoteDecks_NoDevices}" />
+                    <ItemsControl ItemsSource="{Binding Devices}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:RemoteDeviceRow">
+                                <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Classes="hint" Text="{Binding StatusText}" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" VerticalAlignment="Center" Content="{loc:Tr RemoteDecks_Remove}"
+                                            Command="{Binding $parent[Window].((vm:RemoteDecksViewModel)DataContext).RemoveDeviceCommand}"
+                                            CommandParameter="{Binding}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Window>
