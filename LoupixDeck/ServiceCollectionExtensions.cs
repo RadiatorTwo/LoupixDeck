@@ -288,6 +288,9 @@ public static class ServiceCollectionExtensions
         collection.AddSingleton<Services.HotPlug.IDeviceWatcher>(_ => Services.HotPlug.DeviceWatcher.Create());
         collection.AddSingleton<Services.HotPlug.IHotPlugManager, Services.HotPlug.HotPlugManager>();
 
+        // Remote decks: the server phones connect to and the devices paired with it.
+        collection.AddSingleton<Services.RemoteDeck.IRemoteDeckService, Services.RemoteDeck.RemoteDeckService>();
+
         // Companion system: the master/companion relationships between devices live in one
         // companions.json (they span devices, so they are not part of any device config), and
         // the coordinator that derives roles and permissions from them is process-wide.
