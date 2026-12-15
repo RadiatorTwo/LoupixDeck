@@ -63,6 +63,9 @@ public partial class LoupedeckLiveSController(
     /// Lets the UI tell a side-strip touch button apart from a normal grid button.</summary>
     public bool HasSideStrips => deviceService.Device?.HasSideStrips == true;
 
+    /// <summary>Dials the device has.</summary>
+    public int DialCount => deviceService.Device?.RotaryCount ?? 0;
+
     /// <summary>
     /// Edge length of one centre-grid key in device pixels — the calibrated size, so a tile
     /// rendered here is the size <c>DrawKey</c> will accept. Read from the config rather

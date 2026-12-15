@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Data.Converters;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
@@ -10,6 +11,10 @@ namespace LoupixDeck.Views.Devices;
 
 public sealed partial class RemoteDeckLayout : UserControl
 {
+    /// <summary>The dials of a page that the device has. A page keeps more when their number was reduced.</summary>
+    public static FuncMultiValueConverter<object, IReadOnlyList<RotaryButton>> ShownDials { get; } = new(static values =>
+        values.ToArray() is [IEnumerable<RotaryButton> dials, int count] ? [.. dials.Take(count)] : []);
+
     public RemoteDeckLayout()
     {
         InitializeComponent();
@@ -20,8 +25,8 @@ public sealed partial class RemoteDeckLayout : UserControl
         AvaloniaXamlLoader.Load(this);
     }
 
-    // The keys come from a template, so they do not exist yet when the layout is created.
-    private void OnKeyLoaded(object sender, RoutedEventArgs e) => DeviceButtonToolTip.Attach((Button)sender);
+    // Keys and dials come from a template, so they do not exist yet when the layout is created.
+    private void OnButtonLoaded(object sender, RoutedEventArgs e) => DeviceButtonToolTip.Attach((Button)sender);
 
     // The page-name text box binds its Name two-way (updated as you type), so a commit
     // only needs to persist the config. Enter commits and drops focus.
@@ -48,10 +53,17 @@ public sealed partial class RemoteDeckLayout : UserControl
 
     private void OnButtonDoubleTapped(object sender, TappedEventArgs e)
     {
-        if (DataContext is MainWindowViewModel vm &&
-            (sender as Button)?.CommandParameter is TouchButton touch)
+        if (DataContext is not MainWindowViewModel vm)
+            return;
+
+        switch ((sender as Button)?.CommandParameter)
         {
-            vm.TouchButtonCommand.Execute(touch);
+            case TouchButton touch:
+                vm.TouchButtonCommand.Execute(touch);
+                break;
+            case RotaryButton dial:
+                vm.RotaryButtonCommand.Execute(dial);
+                break;
         }
     }
 

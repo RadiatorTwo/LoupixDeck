@@ -88,7 +88,7 @@
                     <ItemsControl ItemsSource="{Binding Devices}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:RemoteDeviceRow">
-                                <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="8" Margin="0,4">
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                                         <TextBlock Classes="hint" Text="{Binding StatusText}" />
@@ -96,10 +96,29 @@
                                     <Button Grid.Column="1" VerticalAlignment="Center" Content="{loc:Tr RemoteDecks_Remove}"
                                             Command="{Binding $parent[Window].((vm:RemoteDecksViewModel)DataContext).RemoveDeviceCommand}"
                                             CommandParameter="{Binding}" />
+                                    <WrapPanel Grid.Row="1" Grid.ColumnSpan="2" ItemSpacing="8" LineSpacing="8">
+                                        <TextBlock Classes="label" VerticalAlignment="Center" Text="{loc:Tr RemoteDecks_Columns}" />
+                                        <ComboBox ItemsSource="{x:Static vm:RemoteDeviceRow.ColumnChoices}"
+                                                  SelectedItem="{Binding Columns, Mode=TwoWay}"
+                                                  AutomationProperties.Name="{loc:Tr RemoteDecks_Columns}" />
+                                        <TextBlock Classes="label" VerticalAlignment="Center" Text="{loc:Tr RemoteDecks_Rows}" />
+                                        <ComboBox ItemsSource="{x:Static vm:RemoteDeviceRow.RowChoices}"
+                                                  SelectedItem="{Binding Rows, Mode=TwoWay}"
+                                                  AutomationProperties.Name="{loc:Tr RemoteDecks_Rows}" />
+                                        <TextBlock Classes="label" VerticalAlignment="Center" Text="{loc:Tr RemoteDecks_Dials}" />
+                                        <ComboBox ItemsSource="{x:Static vm:RemoteDeviceRow.DialChoices}"
+                                                  SelectedItem="{Binding Dials, Mode=TwoWay}"
+                                                  AutomationProperties.Name="{loc:Tr RemoteDecks_Dials}" />
+                                        <Button Content="{loc:Tr RemoteDecks_Apply}" IsEnabled="{Binding HasNewShape}"
+                                                Command="{Binding $parent[Window].((vm:RemoteDecksViewModel)DataContext).ApplyShapeCommand}"
+                                                CommandParameter="{Binding}" />
+                                    </WrapPanel>
                                 </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    <TextBlock Classes="hint" TextWrapping="Wrap" IsVisible="{Binding !HasNoDevices}"
+                               Text="{loc:Tr RemoteDecks_ShapeHint}" />
                 </StackPanel>
             </Border>
         </StackPanel>

@@ -6,11 +6,55 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:models="clr-namespace:LoupixDeck.Models"
+             xmlns:devices="using:LoupixDeck.Views.Devices"
              mc:Ignorable="d"
              x:Class="LoupixDeck.Views.Devices.RemoteDeckLayout"
              x:DataType="vm:MainWindowViewModel"
              x:Name="RootControl">
     <UserControl.Styles>
+        <!-- Dials take a row of their own below the keys. -->
+        <Style Selector="Grid.Body">
+            <Setter Property="Height" Value="592" />
+        </Style>
+        <Style Selector="Grid.Body.dials">
+            <Setter Property="Height" Value="672" />
+        </Style>
+        <Style Selector="Border.Bezel">
+            <Setter Property="Height" Value="536" />
+        </Style>
+        <Style Selector="Border.Bezel.dials">
+            <Setter Property="Height" Value="504" />
+        </Style>
+        <Style Selector="StackPanel.Pagers">
+            <Setter Property="controls:DeviceZoomPanel.AnchorY" Value="546" />
+        </Style>
+        <Style Selector="StackPanel.Pagers.dials">
+            <Setter Property="controls:DeviceZoomPanel.AnchorY" Value="684" />
+        </Style>
+        <!-- The knob is baked into its image; a ring shows hover and selection. -->
+        <Style Selector="Button.Dial">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Grid>
+                        <ContentPresenter Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}" />
+                        <Ellipse Name="HighlightRing" Margin="3" StrokeThickness="3"
+                                 Stroke="Transparent" IsHitTestVisible="False"
+                                 Classes.selected="{Binding ((models:LoupedeckButton)CommandParameter).IsSelected, RelativeSource={RelativeSource TemplatedParent}, FallbackValue=False}" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="Button.Dial:pointerover /template/ Ellipse#HighlightRing">
+            <Setter Property="Stroke" Value="#803D9BFF" />
+        </Style>
+        <Style Selector="Button.Dial /template/ Ellipse#HighlightRing.selected">
+            <Setter Property="Stroke" Value="{StaticResource PageActiveBorderBrush}" />
+        </Style>
         <!-- Touch keys: chrome-free so only the rendered image shows, with the dark
              bezel behind it filling the gaps and rounded corners. No grey button
              background in any state (hover, press, focus, dialog). -->
@@ -61,20 +105,22 @@
     </UserControl.Styles>
 
     <!-- A phone or another client that acts as a deck: the key grid and nothing around it. The grid
-         comes from the config, so it follows the device's columns. There is no picture of the device,
-         because its look and orientation are not known. Body units are design units of 720x592. -->
+         and the number of dials are chosen per device. There is no picture of the device, because its
+         look and orientation are not known. -->
     <controls:DeviceZoomPanel BaseWidth="620" Zoom="{Binding ViewZoom}" HorizontalAlignment="Center"
                               Tapped="OnBackgroundTapped"
                               ContextRequested="OnButtonContextRequested">
 
-        <Grid Width="720" Height="592" controls:DeviceZoomPanel.IsBody="True">
+        <Grid Classes="Body" Classes.dials="{Binding HasDials}" Width="720" controls:DeviceZoomPanel.IsBody="True">
 
             <Border CornerRadius="36" Background="{DynamicResource DeviceBodyBrush}"
                     BorderBrush="{DynamicResource DeviceButtonBorder}" BorderThickness="2" />
-            <Border Margin="28" CornerRadius="20" Background="{DynamicResource DeviceBezelBrush}" />
+            <Border Classes="Bezel" Classes.dials="{Binding HasDials}" Margin="28" VerticalAlignment="Top"
+                    CornerRadius="20" Background="{DynamicResource DeviceBezelBrush}" />
 
-            <ItemsControl Width="640" Height="480" Margin="0,40,0,0"
-                          HorizontalAlignment="Center" VerticalAlignment="Top"
+            <Panel Height="480" Margin="0,40,0,0" VerticalAlignment="Top">
+            <ItemsControl Width="{Binding GridWidth}" Height="{Binding GridHeight}"
+                          HorizontalAlignment="Center" VerticalAlignment="Center"
                           ItemsSource="{Binding LoupedeckController.Config.CurrentTouchButtonPage.TouchButtons}">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
@@ -86,12 +132,43 @@
                         <Button Tag="Touch" Margin="5" CommandParameter="{Binding}"
                                 HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                                 HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
-                                Loaded="OnKeyLoaded"
+                                Loaded="OnButtonLoaded"
                                 Tapped="OnButtonTapped" DoubleTapped="OnButtonDoubleTapped">
                             <Border CornerRadius="14" ClipToBounds="True">
                                 <controls:DevicePreviewImage DeviceImage="{Binding RenderedImage}" />
                             </Border>
                         </Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            </Panel>
+
+            <ItemsControl Margin="0,544,0,0" HorizontalAlignment="Center" VerticalAlignment="Top"
+                          IsVisible="{Binding HasDials}">
+                <ItemsControl.ItemsSource>
+                    <MultiBinding Converter="{x:Static devices:RemoteDeckLayout.ShownDials}">
+                        <Binding Path="LoupedeckController.Config.CurrentRotaryButtonPage.RotaryButtons" />
+                        <Binding Path="DialCount" />
+                    </MultiBinding>
+                </ItemsControl.ItemsSource>
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="models:RotaryButton">
+                        <StackPanel Width="106">
+                            <Button Classes="Dial" Width="84" Height="84" HorizontalAlignment="Center"
+                                    CommandParameter="{Binding}"
+                                    Loaded="OnButtonLoaded"
+                                    Tapped="OnButtonTapped" DoubleTapped="OnButtonDoubleTapped">
+                                <controls:DevicePreviewImage Width="84" Height="84"
+                                    DeviceImage="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).RotaryKnobImage}" />
+                            </Button>
+                            <TextBlock Text="{Binding DisplayText}" FontSize="14" Margin="4,0"
+                                       HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
@@ -120,10 +197,49 @@
             </Border>
         </Grid>
 
-        <!-- Touch page pager, below the key grid it controls. -->
-        <Panel HorizontalAlignment="Center" Margin="0,0,0,12"
-               controls:DeviceZoomPanel.Edge="Bottom"
-               controls:DeviceZoomPanel.AnchorY="546">
+        <StackPanel Classes="Pagers" Classes.dials="{Binding HasDials}" Spacing="6"
+                    HorizontalAlignment="Center" Margin="0,0,0,12"
+                    controls:DeviceZoomPanel.Edge="Bottom">
+        <!-- Rotary page pager, below the dials it controls. -->
+        <Border Classes="Pager" HorizontalAlignment="Center" IsVisible="{Binding HasDials}">
+            <Border.ContextFlyout>
+                <MenuFlyout>
+                    <MenuItem Header="{loc:Tr Device_AddRotaryPage}" Command="{Binding AddRotaryPageCommand}" />
+                    <MenuItem Header="{loc:Tr Device_DuplicateRotaryPage}" Command="{Binding DuplicateRotaryPageCommand}" />
+                    <MenuItem Header="{loc:Tr Device_DeleteCurrentRotaryPage}" Command="{Binding DeleteRotaryPageCommand}" />
+                </MenuFlyout>
+            </Border.ContextFlyout>
+            <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                <Button Classes="PagerBtn PagerNav" Content="&#8249;"
+                        ToolTip.Tip="{loc:Tr Device_PreviousRotaryPage}"
+                        Command="{Binding PreviousRotaryPageCommand}" />
+                <TextBox Classes="PageName"
+                         Tag="{x:Static vm:PageSlot.Rotary}"
+                         Text="{Binding LoupedeckController.Config.CurrentRotaryButtonPage.Name, Mode=TwoWay}"
+                         PlaceholderText="{Binding LoupedeckController.Config.CurrentRotaryButtonPage.PageName}"
+                         KeyDown="OnPageNameKeyDown" LostFocus="OnPageNameCommit" />
+                <Button Classes="PagerBtn PagerNav" Content="&#8250;"
+                        ToolTip.Tip="{loc:Tr Device_NextRotaryPage}"
+                        Command="{Binding NextRotaryPageCommand}" />
+                <TextBlock Classes="PageCount"
+                           Text="{Binding LoupedeckController.Config.RotaryPageLabel}"
+                           ToolTip.Tip="{loc:Tr Device_CurrentTotalRotaryPages}" />
+                <Button Classes="PagerBtn" Content="+"
+                        ToolTip.Tip="{loc:Tr Device_AddRotaryPage}"
+                        Command="{Binding AddRotaryPageCommand}" />
+                <Button Classes="PagerBtn"
+                        ToolTip.Tip="{loc:Tr Device_DuplicateRotaryPage}"
+                        Command="{Binding DuplicateRotaryPageCommand}">
+                    <TextBlock FontFamily="{StaticResource MdiFont}" Text="&#xF018F;" />
+                </Button>
+                <Button Classes="PagerBtn delete" Content="&#10005;"
+                        ToolTip.Tip="{loc:Tr Device_DeleteCurrentRotaryPage}"
+                        Command="{Binding DeleteRotaryPageCommand}" />
+            </StackPanel>
+        </Border>
+
+        <!-- Touch page pager. -->
+        <Panel HorizontalAlignment="Center">
             <!-- While a custom folder is open its breadcrumbs take the pager's place. -->
             <controls:FolderBreadcrumbBar HorizontalAlignment="Center" IsVisible="{Binding IsFolderOpen}" />
             <Border Classes="Pager" HorizontalAlignment="Center" IsVisible="{Binding !IsFolderOpen}">
@@ -163,6 +279,7 @@
                 </StackPanel>
             </Border>
         </Panel>
+        </StackPanel>
 
     </controls:DeviceZoomPanel>
 </UserControl>

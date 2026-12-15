@@ -145,6 +145,14 @@ public partial class MainWindowViewModel : ViewModelBase
     /// <summary>Columns of the key grid, for a layout that is not made for one model.</summary>
     public int GridColumns => _geometry.Columns;
 
+    /// <summary>Size of such a grid in a layout: square keys, as large as fits into 640 x 480.</summary>
+    public double GridWidth => GridKeySize * _geometry.Columns;
+    public double GridHeight => GridKeySize * _geometry.Rows;
+    private double GridKeySize => Math.Min(640.0 / _geometry.Columns, 480.0 / _geometry.Rows);
+
+    public int DialCount => LoupedeckController.DialCount;
+    public bool HasDials => DialCount > 0;
+
     private readonly string _modelName;
     private readonly string _serial;
     private readonly string _ownName;
