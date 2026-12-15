@@ -20,6 +20,9 @@
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="0" />
             <Setter Property="Focusable" Value="False" />
+            <!-- The window's style gives every touch key a fixed size; these fill their cell. -->
+            <Setter Property="Width" Value="NaN" />
+            <Setter Property="Height" Value="NaN" />
             <Setter Property="Template">
                 <ControlTemplate>
                     <Grid>
