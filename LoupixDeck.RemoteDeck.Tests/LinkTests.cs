@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text;
 using LoupixDeck.LoupedeckDevice;
 using LoupixDeck.LoupedeckDevice.Device;
+using LoupixDeck.Models.Converter;
 using LoupixDeck.Services.RemoteDeck;
 using SkiaSharp;
 
@@ -268,6 +269,59 @@ public sealed class LinkTests
         Assert.True(device.IsConnected);
         device.Close();
         Assert.False(device.IsConnected);
+    }
+
+    [Fact]
+    public async Task BrightnessIsSentOnChangeAndToANewClient()
+    {
+        RemoteDeckDevice device = new(_link);
+        _link.Connect(_client, null);
+        Assert.Equal(["layout"], _client.Messages.Select(m => m.Type));
+
+        await device.SetBrightness(0.5);
+        await device.SetBrightness(0.5);
+        Assert.Equal(["layout", "brightness"], _client.Messages.Select(m => m.Type));
+        Assert.Equal(0.5, _client.Messages.Last().Level);
+        await device.SetBrightness(1.7);
+        Assert.Equal(1, _client.Messages.Last().Level);
+
+        // Switched off while the client is away.
+        _link.Disconnect(_client);
+        await device.SetBrightness(0);
+        Assert.Equal(1, _client.Messages.Last().Level);
+        FakeClient next = new();
+        _link.Connect(next, null);
+        Assert.Equal(["layout", "brightness"], next.Messages.Select(m => m.Type));
+        Assert.Equal(0, next.Messages.Last().Level);
+    }
+
+    [Fact]
+    public void VibrationReachesOnlyAConnectedClient()
+    {
+        RemoteDeckDevice device = new(_link);
+        device.Vibrate(Constants.VibrationPattern.Short);
+        _link.Connect(_client, null);
+        Assert.Equal(["layout"], _client.Messages.Select(m => m.Type));
+
+        device.Vibrate(Constants.VibrationPattern.Short);
+        Assert.Equal("vibrate", _client.Messages.Last().Type);
+        Assert.Equal([new VibrationStep(20, 1)], _client.Messages.Last().Steps);
+        device.Vibrate(Constants.VibrationPattern.Off);
+        Assert.Equal("vibrate", _client.Messages.Last().Type);
+        Assert.Empty(_client.Messages.Last().Steps);
+    }
+
+    [Fact]
+    public void EveryEffectHasSteps()
+    {
+        Assert.Empty(RemoteVibration.Steps(Constants.VibrationPattern.Off));
+        foreach (byte effect in VibrationPatternCatalog.All.Select(item => item.Value).Append((byte)0xfe))
+        {
+            IReadOnlyList<VibrationStep> steps = RemoteVibration.Steps(effect);
+            Assert.InRange(steps.Count, 1, 32);
+            Assert.InRange(steps.Sum(step => step.Ms), 1, 15_000);
+            Assert.All(steps, step => Assert.True(step is { Ms: > 0, Strength: >= 0 and <= 1 }));
+        }
     }
 
     /// <summary>Keeps what a client would get.</summary>

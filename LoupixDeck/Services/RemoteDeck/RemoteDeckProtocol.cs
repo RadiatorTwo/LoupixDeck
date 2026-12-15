@@ -11,7 +11,7 @@ namespace LoupixDeck.Services.RemoteDeck;
 public static class RemoteDeckProtocol
 {
     public const int Major = 1;
-    public const int Minor = 1;
+    public const int Minor = 2;
     public const int DefaultPort = 47815;
     public const string Path = "/deck";
 
@@ -73,6 +73,8 @@ public static class RemoteDeckMessageTypes
     public const string Forget = "forget";
     public const string Shown = "shown";
     public const string Key = "key";
+    public const string Brightness = "brightness";
+    public const string Vibrate = "vibrate";
 }
 
 public static class RejectReasons
@@ -98,6 +100,9 @@ public sealed record DeviceCredentials(string Id, string Token);
 /// <summary>The image a key shows.</summary>
 public sealed record KeyImageRef(int Index, string Image);
 
+/// <summary>A part of a vibration. A strength of 0 is a pause, 1 is the strongest.</summary>
+public sealed record VibrationStep(int Ms, double Strength);
+
 /// <summary>Every control message; the fields a type does not use are null and not written.</summary>
 public sealed record RemoteDeckMessage
 {
@@ -121,4 +126,6 @@ public sealed record RemoteDeckMessage
     public IReadOnlyList<string> Images { get; init; }
     public int? Index { get; init; }
     public bool? Down { get; init; }
+    public double? Level { get; init; }
+    public IReadOnlyList<VibrationStep> Steps { get; init; }
 }

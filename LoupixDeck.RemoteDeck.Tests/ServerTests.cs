@@ -18,7 +18,7 @@ public sealed class ServerTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         _service = new RemoteDeckService(_dir.File("remote-devices.json"), _dir.File("cert.pfx"),
-            new RemoteDeckServerOptions { GreetingTimeout = TimeSpan.FromSeconds(1), DetachDelay = TimeSpan.FromSeconds(1) });
+            new RemoteDeckServerOptions { GreetingTimeout = TimeSpan.FromSeconds(1), DetachDelay = TimeSpan.FromSeconds(1), Announce = false });
         await _service.SetPortAsync(FreePort());
         await _service.SetEnabledAsync(true);
         Assert.Equal(RemoteDeckState.Running, _service.State);
@@ -242,7 +242,7 @@ public sealed class ServerTests : IAsyncLifetime
         await _service.DisposeAsync();
         _service = new RemoteDeckService(_dir.File("remote-devices.json"), _dir.File("cert.pfx"), new RemoteDeckServerOptions
         {
-            PingInterval = TimeSpan.FromMilliseconds(100), SilenceTimeout = TimeSpan.FromMilliseconds(600)
+            PingInterval = TimeSpan.FromMilliseconds(100), SilenceTimeout = TimeSpan.FromMilliseconds(600), Announce = false
         });
         _service.StartIfEnabled();
         await Eventually(() => _service.State == RemoteDeckState.Running);

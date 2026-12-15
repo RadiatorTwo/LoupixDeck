@@ -23,6 +23,9 @@ public sealed record RemoteDeckServerOptions
 
     /// <summary>How long a deck stays attached after its connection dropped.</summary>
     public TimeSpan DetachDelay { get; init; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>Whether the network is told about the server.</summary>
+    public bool Announce { get; init; } = true;
 }
 
 /// <summary>The WebSocket endpoint and the sessions of the connected devices.</summary>
