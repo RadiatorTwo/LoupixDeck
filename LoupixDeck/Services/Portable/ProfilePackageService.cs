@@ -164,6 +164,8 @@ public sealed class ProfilePackageService(
                 SourceDeviceSlug = deviceInfo?.Slug,
                 SourceDeviceName = deviceInfo?.Name,
                 SourceTouchButtonCount = deviceService.TouchButtonCount,
+                SourceColumns = deviceInfo?.Geometry?.Columns,
+                SourceRows = deviceInfo?.Geometry?.Rows,
                 SourceRotaryButtonCount = deviceService.RotaryButtonCount,
                 SourceHasSideStrips = pageManager.HasIndependentRotarySides,
                 AppVersion = ResolveAppVersion(),
@@ -434,7 +436,9 @@ public sealed class ProfilePackageService(
         bool sideStripData = manifest.SourceHasSideStrips && !pageManager.HasIndependentRotarySides &&
                              HasSideSpecificRotaryPages(payloadJson);
 
-        if (fit == DeviceFit.Exact && surplus == 0 && !sideStripData)
+        string gridWarning = GridWarning(manifest, deviceInfo?.Geometry);
+
+        if (fit == DeviceFit.Exact && surplus == 0 && !sideStripData && gridWarning == null)
             return (false, null, 0, false);
 
         List<string> parts = [];
@@ -457,6 +461,9 @@ public sealed class ProfilePackageService(
                       "configuration but are not shown, and reappear if you export back to the original device.");
         }
 
+        if (gridWarning != null)
+            parts.Add(gridWarning);
+
         if (sideStripData)
         {
             parts.Add("The package pages its dial columns independently (side strips); this device does not, " +
@@ -466,6 +473,19 @@ public sealed class ProfilePackageService(
         // Not a blocker on purpose: Live and Live S share most layouts, and a surplus page simply
         // carries buttons this device cannot show.
         return (parts.Count > 0, string.Join(" ", parts), surplus, sideStripData);
+    }
+
+    /// <summary>A warning when the keys were laid out on another grid, or null. Keys are numbered row by
+    /// row, so even an equal number of keys ends up in other places.</summary>
+    public static string GridWarning(ProfilePackageManifest manifest, DeviceGeometry target)
+    {
+        if (target == null || manifest.Kind == PackageKind.RotaryPage ||
+            manifest is not { SourceColumns: { } columns, SourceRows: { } rows } ||
+            (columns == target.Columns && rows == target.Rows))
+            return null;
+
+        return $"The keys were laid out on a grid of {columns} x {rows}; this device has {target.Columns} x {target.Rows}, " +
+               "so they appear in other places.";
     }
 
     /// <summary>True when the payload contains a rotary page bound to a single side.</summary>

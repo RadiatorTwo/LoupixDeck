@@ -1,7 +1,5 @@
 using System.Diagnostics;
 using System.Threading.Channels;
-using LoupixDeck.Registry;
-
 namespace LoupixDeck.Services.RemoteDeck;
 
 /// <summary>Sends to a connected client. Both methods only queue.</summary>
@@ -16,42 +14,55 @@ public interface IRemoteDeckSession
 /// <summary>
 /// Connects the device class of a remote deck with its client. It outlives the single connection: while
 /// the client is away, drawing goes on into <see cref="Screen"/>, and the next connection gets all of it.
+/// Its shape is fixed; a deck with a new shape gets a new link.
 /// </summary>
 public sealed class RemoteDeckLink
 {
     /// <summary>Cache size of a client that states none, and the smallest one accepted.</summary>
     public const int MinImageCache = 64;
 
+    private const int MaxTurn = 100;
     private const int MaxUnansweredBatches = 2;
     private static readonly TimeSpan MinBatchInterval = TimeSpan.FromMilliseconds(33);
 
     private readonly Lock _gate = new();
-    private readonly HashSet<int> _held = [];
+    private readonly HashSet<int> _heldKeys = [];
+    private readonly HashSet<int> _heldDials = [];
+    private readonly DialValue[] _dials;
     private readonly Channel<bool> _wake = Channel.CreateBounded<bool>(new BoundedChannelOptions(1)
     {
         FullMode = BoundedChannelFullMode.DropWrite
     });
-    private readonly Channel<(int Index, bool Down)> _input =
-        Channel.CreateUnbounded<(int Index, bool Down)>(new UnboundedChannelOptions { SingleReader = true });
+    private readonly Channel<Action> _input = Channel.CreateUnbounded<Action>(new UnboundedChannelOptions { SingleReader = true });
     private Client _client;
     private double? _brightness;
 
-    public RemoteDeckLink(string deviceId, DeviceGeometry geometry)
+    public RemoteDeckLink(string deviceId, RemoteDeckShape shape)
     {
         DeviceId = deviceId;
-        Geometry = geometry;
-        Screen = new RemoteDeckScreen(geometry.GridSlots, geometry.KeySize);
+        Shape = shape;
+        Geometry = shape.Geometry;
+        Screen = new RemoteDeckScreen(Geometry.GridSlots, Geometry.KeySize);
+        _dials = new DialValue[shape.Dials];
         _ = Task.Run(SendLoopAsync);
         _ = Task.Run(InputLoopAsync);
     }
 
-    /// <summary>A key went down or up. Raised in order and apart from the connection, so a slow handler
-    /// holds up neither it nor the drawing.</summary>
+    /// <summary>A key went down or up. All input is raised in order and apart from the connection, so a
+    /// slow handler holds up neither it nor the drawing.</summary>
     public event Action<int, bool> Key;
+
+    /// <summary>A dial was turned by a number of steps; positive is clockwise.</summary>
+    public event Action<int, int> DialTurned;
+
+    /// <summary>A dial went down or up.</summary>
+    public event Action<int, bool> DialPressed;
 
     public string DeviceId { get; }
 
-    public DeviceGeometry Geometry { get; }
+    public RemoteDeckShape Shape { get; }
+
+    public Registry.DeviceGeometry Geometry { get; }
 
     public RemoteDeckScreen Screen { get; }
 
@@ -59,6 +70,26 @@ public sealed class RemoteDeckLink
     public void Show()
     {
         Screen.Show();
+        Wake();
+    }
+
+    /// <summary>Sets what the listed dials show, also for a client that connects later. The client gets
+    /// the ones that changed.</summary>
+    public void SetDials(IReadOnlyList<DialValue> dials)
+    {
+        lock (_gate)
+        {
+            foreach (DialValue dial in dials)
+            {
+                if (dial.Index < 0 || dial.Index >= _dials.Length)
+                    continue;
+
+                // Plugins report the values, so they can be anything.
+                double? value = dial.Value is { } number && double.IsFinite(number) ? Math.Clamp(number, 0, 1) : null;
+                _dials[dial.Index] = dial with { Label = dial.Label ?? string.Empty, Value = value };
+            }
+        }
+
         Wake();
     }
 
@@ -92,18 +123,18 @@ public sealed class RemoteDeckLink
     {
         lock (_gate)
         {
-            ReleaseHeldKeys();
+            ReleaseHeldInput();
             session.Send(new RemoteDeckMessage
             {
                 Type = RemoteDeckMessageTypes.Layout,
                 Columns = Geometry.Columns,
                 Rows = Geometry.Rows,
-                Dials = 0,
+                Dials = Shape.Dials,
                 KeySize = Geometry.KeySize
             });
             if (_brightness is { } level)
                 SendBrightness(session, level);
-            _client = new Client(session, Geometry.GridSlots, Math.Max(imageCache ?? MinImageCache, MinImageCache));
+            _client = new Client(session, Geometry.GridSlots, Shape.Dials, Math.Max(imageCache ?? MinImageCache, MinImageCache));
         }
 
         Wake();
@@ -118,8 +149,21 @@ public sealed class RemoteDeckLink
                 return false;
 
             _client = null;
-            ReleaseHeldKeys();
+            ReleaseHeldInput();
             return true;
+        }
+    }
+
+    /// <summary>Ends the link for good: releases what is held and stops its loops. Drawing into it and
+    /// messages of its client have no effect any more.</summary>
+    public void Close()
+    {
+        lock (_gate)
+        {
+            _client = null;
+            ReleaseHeldInput();
+            _input.Writer.TryComplete();
+            _wake.Writer.TryComplete();
         }
     }
 
@@ -134,8 +178,11 @@ public sealed class RemoteDeckLink
             switch (message.Type)
             {
                 case RemoteDeckMessageTypes.Key when message is { Index: { } index, Down: { } down }:
-                    if (index >= 0 && index < Geometry.GridSlots && (down ? _held.Add(index) : _held.Remove(index)))
-                        _input.Writer.TryWrite((index, down));
+                    if (index >= 0 && index < Geometry.GridSlots && (down ? _heldKeys.Add(index) : _heldKeys.Remove(index)))
+                        _input.Writer.TryWrite(() => Key?.Invoke(index, down));
+                    break;
+                case RemoteDeckMessageTypes.Dial when message.Index is { } dial && dial >= 0 && dial < Shape.Dials:
+                    ReceiveDial(dial, message);
                     break;
                 case RemoteDeckMessageTypes.Shown when message.N is { } n && n <= _client.Sent:
                     _client.Answered = Math.Max(_client.Answered, n);
@@ -145,31 +192,47 @@ public sealed class RemoteDeckLink
         }
     }
 
+    private void ReceiveDial(int index, RemoteDeckMessage message)
+    {
+        if (message.Turn is { } steps)
+        {
+            if (steps is >= -MaxTurn and <= MaxTurn and not 0)
+                _input.Writer.TryWrite(() => DialTurned?.Invoke(index, steps));
+        }
+        else if (message.Down is { } down && (down ? _heldDials.Add(index) : _heldDials.Remove(index)))
+        {
+            _input.Writer.TryWrite(() => DialPressed?.Invoke(index, down));
+        }
+    }
+
     private static void SendBrightness(IRemoteDeckSession session, double level) =>
         session.Send(new RemoteDeckMessage { Type = RemoteDeckMessageTypes.Brightness, Level = level });
 
     private bool IsClient(IRemoteDeckSession session) => _client != null && ReferenceEquals(_client.Session, session);
 
-    private void ReleaseHeldKeys()
+    private void ReleaseHeldInput()
     {
-        foreach (int index in _held)
-            _input.Writer.TryWrite((index, false));
-        _held.Clear();
+        foreach (int index in _heldKeys)
+            _input.Writer.TryWrite(() => Key?.Invoke(index, false));
+        foreach (int index in _heldDials)
+            _input.Writer.TryWrite(() => DialPressed?.Invoke(index, false));
+        _heldKeys.Clear();
+        _heldDials.Clear();
     }
 
     private void Wake() => _wake.Writer.TryWrite(true);
 
     private async Task InputLoopAsync()
     {
-        await foreach ((int index, bool down) in _input.Reader.ReadAllAsync())
+        await foreach (Action raise in _input.Reader.ReadAllAsync())
         {
             try
             {
-                Key?.Invoke(index, down);
+                raise();
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[RemoteDeck] Handling a press failed: {ex.Message}");
+                Console.WriteLine($"[RemoteDeck] Handling a press or turn failed: {ex.Message}");
             }
         }
     }
@@ -191,27 +254,29 @@ public sealed class RemoteDeckLink
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[RemoteDeck] Sending the keys failed: {ex.Message}");
+                Console.WriteLine($"[RemoteDeck] Sending keys or dials failed: {ex.Message}");
             }
         }
     }
 
-    /// <summary>Sends the keys that differ from what the client shows. False when there was nothing to
-    /// send, or the client still has to answer; its answer wakes the loop again.</summary>
+    /// <summary>Sends the dials and keys that differ from what the client shows. False when there was
+    /// nothing to send, or the client still has to answer; its answer wakes the loop again.</summary>
     private bool SendChanges()
     {
         Client client;
+        bool dialsSent;
         lock (_gate)
         {
             client = _client;
             if (client == null || client.Sent - client.Answered >= MaxUnansweredBatches)
                 return false;
+            dialsSent = SendDials(client);
         }
 
         KeyImage[] shown = Screen.Shown;
         int[] changed = [.. Enumerable.Range(0, shown.Length).Where(i => shown[i] != null && shown[i].Id != client.Keys[i])];
         if (changed.Length == 0)
-            return false;
+            return dialsSent;
 
         KeyImage[] missing =
         [
@@ -251,6 +316,18 @@ public sealed class RemoteDeckLink
         }
     }
 
+    private bool SendDials(Client client)
+    {
+        DialValue[] changed = [.. _dials.Where(dial => dial != null && dial != client.Dials[dial.Index])];
+        if (changed.Length == 0)
+            return false;
+
+        foreach (DialValue dial in changed)
+            client.Dials[dial.Index] = dial;
+        client.Session.Send(new RemoteDeckMessage { Type = RemoteDeckMessageTypes.Dials, Values = changed });
+        return true;
+    }
+
     private static void ForgetOldImages(Client client)
     {
         int excess = client.Images.Count - client.ImageCache;
@@ -278,14 +355,16 @@ public sealed class RemoteDeckLink
     }
 
     /// <summary>What one connection has got so far. <see cref="Keys"/> and <see cref="Images"/> belong to
-    /// the send loop, the numbers are guarded by the gate.</summary>
-    private sealed class Client(IRemoteDeckSession session, int keys, int imageCache)
+    /// the send loop, the numbers and <see cref="Dials"/> are guarded by the gate.</summary>
+    private sealed class Client(IRemoteDeckSession session, int keys, int dials, int imageCache)
     {
         public IRemoteDeckSession Session => session;
 
         public int ImageCache => imageCache;
 
         public ulong?[] Keys { get; } = new ulong?[keys];
+
+        public DialValue[] Dials { get; } = new DialValue[dials];
 
         /// <summary>The images the client keeps, with the batch that used them last.</summary>
         public Dictionary<ulong, long> Images { get; } = [];

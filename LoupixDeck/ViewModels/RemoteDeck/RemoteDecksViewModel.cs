@@ -12,9 +12,6 @@ using QRCoder;
 
 namespace LoupixDeck.ViewModels.RemoteDeck;
 
-/// <summary>A row of the paired devices list.</summary>
-public sealed record RemoteDeviceRow(string Id, string Name, string StatusText, bool IsConnected);
-
 /// <summary>Whom a new phone is paired as: a new device (<see cref="Id"/> is null) or a known one.</summary>
 public sealed record PairAsOption(string Id, string Text);
 
@@ -104,17 +101,28 @@ public sealed partial class RemoteDecksViewModel : ViewModelBase, IDisposable
     {
         bool confirmed = await ConfirmDialogHelper.AskYesNoAsync(WindowHelper.GetActiveWindow() ?? WindowHelper.GetMainWindow(),
             Loc.Tr("RemoteDecks_RemoveTitle"), Loc.Tr("RemoteDecks_RemoveMessage", row.Name));
-        if (!confirmed)
-            return;
+        if (confirmed)
+            await Change(() => _service.Remove(row.Id), "RemoteDecks_RemoveNotSaved");
+    }
 
+    /// <summary>Gives the device the chosen grid and dials.</summary>
+    [RelayCommand]
+    private Task ApplyShape(RemoteDeviceRow row)
+    {
+        RemoteDeckShape shape = row.ChosenShape;
+        return Change(() => _service.SetShape(row.Id, shape), "RemoteDecks_ShapeNotSaved");
+    }
+
+    private async Task Change(Action change, string errorKey)
+    {
         _saveError = null;
         try
         {
-            await Task.Run(() => _service.Remove(row.Id));
+            await Task.Run(change);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _saveError = Loc.Tr("RemoteDecks_RemoveNotSaved", ex.Message);
+            _saveError = Loc.Tr(errorKey, ex.Message);
         }
 
         Refresh();
@@ -234,7 +242,7 @@ public sealed partial class RemoteDecksViewModel : ViewModelBase, IDisposable
             CancelCode();
 
         IReadOnlyList<RemoteDeviceInfo> devices = _service.Devices;
-        Replace(Devices, devices.Where(static d => !d.IsRemoved).Select(ToRow));
+        RefreshRows([.. devices.Where(static d => !d.IsRemoved)]);
         OnPropertyChanged(nameof(HasNoDevices));
 
         string selected = SelectedPairAs?.Id;
@@ -244,11 +252,22 @@ public sealed partial class RemoteDecksViewModel : ViewModelBase, IDisposable
         SelectedPairAs = PairAsOptions.FirstOrDefault(o => o.Id == selected) ?? PairAsOptions[0];
     }
 
-    private static RemoteDeviceRow ToRow(RemoteDeviceInfo device) => new(device.Id, device.Name,
-        device.IsConnected || device.LastSeen == null
-            ? Loc.Tr("RemoteDecks_Connected")
-            : Loc.Tr("RemoteDecks_LastSeen", device.LastSeen.Value.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)),
-        device.IsConnected);
+    /// <summary>Keeps the rows of known devices, so a choice in them and an open menu stay.</summary>
+    private void RefreshRows(IReadOnlyList<RemoteDeviceInfo> devices)
+    {
+        List<RemoteDeviceRow> rows = [];
+        foreach (RemoteDeviceInfo device in devices)
+        {
+            RemoteDeviceRow row = Devices.FirstOrDefault(r => r.Id == device.Id);
+            if (row == null)
+                row = new RemoteDeviceRow(device);
+            else
+                row.Update(device);
+            rows.Add(row);
+        }
+
+        Replace(Devices, rows);
+    }
 
     /// <summary>Leaves an unchanged list alone, so a ping or a click never resets an open menu.</summary>
     private static void Replace<T>(ObservableCollection<T> target, IEnumerable<T> items)

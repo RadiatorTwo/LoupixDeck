@@ -23,6 +23,15 @@ public sealed partial class TouchButtonPage : ButtonPageBase, IWheelModeHost
     public ObservableCollection<TouchButton> TouchButtons { get; }
 
     /// <summary>
+    /// Keys without a place in the current grid of a remote deck. They return when the grid has their
+    /// cell again. Empty for every device with a fixed grid, and then not in the file.
+    /// </summary>
+    [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
+    public List<ParkedKey> ParkedKeys { get; set => field = value ?? []; } = [];
+
+    public bool ShouldSerializeParkedKeys() => ParkedKeys.Count > 0;
+
+    /// <summary>
     /// Main 480×270 wallpaper. Always non-null; an empty slot (no
     /// <see cref="WallpaperSlot.AssetPath"/>) means "no wallpaper".
     /// </summary>

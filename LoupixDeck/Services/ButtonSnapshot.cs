@@ -223,6 +223,7 @@ public static class ButtonSnapshot
     public static bool IsEmpty(TouchButtonPage page)
         => page == null
            || (page.TouchButtons.All(IsEmpty)
+               && page.ParkedKeys.Count == 0
                && !page.HasAnyWallpaper
                && IsEmpty(page.TouchButtonWrap)
                && page.WheelModes.Count <= 1

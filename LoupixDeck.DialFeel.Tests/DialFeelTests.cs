@@ -16,6 +16,20 @@ public class DialFeelTests
         Assert.Equal(-1, Turn(state, -1, now: 100));
     }
 
+    /// <summary>A remote deck adds detents up. A command without a step count runs once for each step.</summary>
+    [Theory]
+    [InlineData(1, 1, 1, false, 1)]
+    [InlineData(-3, 1, 1, false, 3)]
+    [InlineData(1, 1, 4, false, 1)]
+    [InlineData(3, 1, 4, false, 3)]
+    [InlineData(6, 3, 1, false, 2)]
+    [InlineData(3, 1, 1, true, 3)]
+    public void Runs_OncePerStepWhateverItsSize(int delta, int detentsPerStep, int stepsPerDetent, bool accelerate, int runs)
+    {
+        int ticks = Feel.Apply(delta, false, detentsPerStep, stepsPerDetent, accelerate, new DialFeelState(), 0, 1000);
+        Assert.Equal(runs, Feel.Runs(delta, ticks, stepsPerDetent, accelerate));
+    }
+
     [Fact]
     public void Invert_FlipsTheSign()
     {

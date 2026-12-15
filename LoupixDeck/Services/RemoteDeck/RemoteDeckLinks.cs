@@ -1,12 +1,12 @@
-using LoupixDeck.LoupedeckDevice.Device;
-
 namespace LoupixDeck.Services.RemoteDeck;
 
 /// <summary>
 /// The links of all remote decks and which of them should be running as a device. A deck starts with its
 /// connection and stays for a while after it drops.
 /// </summary>
-public sealed class RemoteDeckLinks(TimeSpan detachDelay)
+/// <param name="detachDelay">How long a deck stays after its connection dropped.</param>
+/// <param name="shapeOf">The current shape of a deck.</param>
+public sealed class RemoteDeckLinks(TimeSpan detachDelay, Func<string, RemoteDeckShape> shapeOf)
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Entry> _entries = [];
@@ -25,21 +25,41 @@ public sealed class RemoteDeckLinks(TimeSpan detachDelay)
         }
     }
 
-    /// <summary>The link of a deck. The same one for as long as the app runs.</summary>
+    /// <summary>The current link of a deck. It stays the same until the deck gets a new shape; a device
+    /// that still runs on an older one has to be started anew.</summary>
     public RemoteDeckLink Get(string deviceId)
     {
         lock (_gate)
             return Find(deviceId).Link;
     }
 
-    public void Connect(string deviceId, IRemoteDeckSession session, int? imageCache)
+    /// <summary>Attaches the deck and returns the link <paramref name="session"/> belongs to.</summary>
+    public RemoteDeckLink Connect(string deviceId, IRemoteDeckSession session, int? imageCache)
     {
+        RemoteDeckLink link;
         lock (_gate)
         {
             Entry entry = Find(deviceId);
             entry.Version++;
             entry.Attached = true;
-            entry.Link.Connect(session, imageCache);
+            link = entry.Link;
+            link.Connect(session, imageCache);
+        }
+
+        AttachedChanged?.Invoke();
+        return link;
+    }
+
+    /// <summary>Gives the deck a link with its current shape and detaches it until a client connects.</summary>
+    public void Replace(string deviceId)
+    {
+        lock (_gate)
+        {
+            Entry entry = Find(deviceId);
+            entry.Link.Close();
+            entry.Link = new RemoteDeckLink(deviceId, shapeOf(deviceId));
+            entry.Version++;
+            entry.Attached = false;
         }
 
         AttachedChanged?.Invoke();
@@ -86,13 +106,13 @@ public sealed class RemoteDeckLinks(TimeSpan detachDelay)
     private Entry Find(string deviceId)
     {
         if (!_entries.TryGetValue(deviceId, out Entry entry))
-            _entries[deviceId] = entry = new Entry(new RemoteDeckLink(deviceId, RemoteDeckDevice.KnownGeometry));
+            _entries[deviceId] = entry = new Entry { Link = new RemoteDeckLink(deviceId, shapeOf(deviceId)) };
         return entry;
     }
 
-    private sealed class Entry(RemoteDeckLink link)
+    private sealed class Entry
     {
-        public RemoteDeckLink Link => link;
+        public RemoteDeckLink Link { get; set; }
 
         public bool Attached { get; set; }
 

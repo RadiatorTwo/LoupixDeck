@@ -314,6 +314,16 @@ public static class ServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(resolved);
         ArgumentNullException.ThrowIfNull(root);
+        // The grid of a remote deck is a setting, so its geometry comes from the link it will run on
+        // instead of the registry.
+        Services.RemoteDeck.RemoteDeckLink remoteLink = null;
+        if (resolved.Info.IsRemote)
+        {
+            remoteLink = root.GetRequiredService<Services.RemoteDeck.IRemoteDeckService>().Links.Get(resolved.Serial);
+            resolved = resolved with { Info = resolved.Info with { Geometry = remoteLink.Geometry } };
+            collection.AddSingleton(remoteLink);
+        }
+
         var deviceInfo = resolved.Info;
 
         collection.AddSingleton(resolved);
@@ -445,15 +455,18 @@ public static class ServiceCollectionExtensions
             // as is. Also binds the active-workspace facade so the page properties resolve.
             config.EnsureDefaultProfile();
 
+            // The pages were saved for the grid the deck had then.
+            if (remoteLink != null)
+                Services.RemoteDeck.ShapeFitter.Fit(config, remoteLink.Shape);
+
             // Panel geometry is not persisted — re-attach it on every load so the static
             // renderers size wallpapers to this device's panel rather than a fixed 480x270.
             config.ApplyDeviceGeometry(deviceInfo.Geometry);
             return config;
         });
 
-        Func<LoupedeckDevice.Device.LoupedeckDevice> createDevice = deviceInfo.IsRemote
-            ? () => new LoupedeckDevice.Device.RemoteDeckDevice(
-                root.GetRequiredService<Services.RemoteDeck.IRemoteDeckService>().Links.Get(resolved.Serial))
+        Func<LoupedeckDevice.Device.LoupedeckDevice> createDevice = remoteLink != null
+            ? () => new LoupedeckDevice.Device.RemoteDeckDevice(remoteLink)
             : null;
         collection.AddSingleton<IDeviceService>(provider =>
             new LoupedeckDeviceService(provider.GetRequiredService<LoupedeckConfig>(), deviceInfo, createDevice));

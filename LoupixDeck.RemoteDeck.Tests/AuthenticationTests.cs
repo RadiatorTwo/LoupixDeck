@@ -79,7 +79,7 @@ public sealed class AuthenticationTests : IDisposable
     public void UnknownFieldsSurviveASave()
     {
         File.WriteAllText(StorePath, """
-            {"hostId":"h1","theme":"new","devices":[{"id":"d1","name":"Old","kind":"android","columns":5}]}
+            {"hostId":"h1","theme":"new","devices":[{"id":"d1","name":"Old","kind":"android","colour":5}]}
             """);
         RemoteDeviceStore store = new(StorePath);
         store.SetEnabled(true);
@@ -87,8 +87,40 @@ public sealed class AuthenticationTests : IDisposable
         string json = File.ReadAllText(StorePath);
         Assert.Equal("h1", store.HostId);
         Assert.Contains("\"theme\"", json);
-        Assert.Contains("\"columns\"", json);
+        Assert.Contains("\"colour\"", json);
         Assert.Equal(RemoteDeckProtocol.DefaultPort, store.Port);
+    }
+
+    [Fact]
+    public void DevicesKeepTheirShape()
+    {
+        // As stage 3 wrote it.
+        File.WriteAllText(StorePath, """
+            {"hostId":"h1","enabled":true,"port":47815,"devices":[
+              {"id":"d1","name":"Old","kind":"android","tokenHash":"x","lastSeen":"2026-12-15T21:00:00+00:00"},
+              {"id":"d2","name":"Odd","kind":"android","columns":99,"rows":0,"dials":-1}]}
+            """);
+        RemoteDeviceStore store = new(StorePath);
+        Assert.Equal([new RemoteDeckShape(4, 3, 2), new RemoteDeckShape(8, 1, 0)], store.Devices.Select(d => d.Shape));
+
+        store.SetShape("d1", new RemoteDeckShape(5, 2, 6));
+        store.SetShape("unknown", new RemoteDeckShape(5, 2, 6));
+        store.Remove("d1");
+        Assert.Equal(new RemoteDeckShape(5, 2, 6), store.ShapeOf("d1"));
+        store = new RemoteDeviceStore(StorePath);
+        Assert.Equal(new RemoteDeckShape(5, 2, 6), store.ShapeOf("d1"));
+        Assert.Equal(new RemoteDeckShape(5, 2, 6), store.Pair("New", "android", "d1", out _).Shape);
+        Assert.Equal(RemoteDeckShape.Default, store.Pair("Other", "android", null, out _).Shape);
+        Assert.Equal(RemoteDeckShape.Default, store.ShapeOf("unknown"));
+    }
+
+    [Fact]
+    public void ShapeThatCannotBeStoredDoesNotApply()
+    {
+        AuthResult paired = Pair();
+        BlockWrites();
+        Assert.ThrowsAny<Exception>(() => _store.SetShape(paired.Device.Id, new RemoteDeckShape(1, 1, 0)));
+        Assert.Equal(RemoteDeckShape.Default, _store.ShapeOf(paired.Device.Id));
     }
 
     [Theory]

@@ -11,7 +11,7 @@ namespace LoupixDeck.Services.RemoteDeck;
 public static class RemoteDeckProtocol
 {
     public const int Major = 1;
-    public const int Minor = 2;
+    public const int Minor = 3;
     public const int DefaultPort = 47815;
     public const string Path = "/deck";
 
@@ -75,6 +75,8 @@ public static class RemoteDeckMessageTypes
     public const string Key = "key";
     public const string Brightness = "brightness";
     public const string Vibrate = "vibrate";
+    public const string Dials = "dials";
+    public const string Dial = "dial";
 }
 
 public static class RejectReasons
@@ -103,6 +105,9 @@ public sealed record KeyImageRef(int Index, string Image);
 /// <summary>A part of a vibration. A strength of 0 is a pause, 1 is the strongest.</summary>
 public sealed record VibrationStep(int Ms, double Strength);
 
+/// <summary>What a dial shows. Without a value from 0 to 1 it has no scale, without a text no caption.</summary>
+public sealed record DialValue(int Index, string Label, double? Value, string Text);
+
 /// <summary>Every control message; the fields a type does not use are null and not written.</summary>
 public sealed record RemoteDeckMessage
 {
@@ -128,4 +133,6 @@ public sealed record RemoteDeckMessage
     public bool? Down { get; init; }
     public double? Level { get; init; }
     public IReadOnlyList<VibrationStep> Steps { get; init; }
+    public IReadOnlyList<DialValue> Values { get; init; }
+    public int? Turn { get; init; }
 }

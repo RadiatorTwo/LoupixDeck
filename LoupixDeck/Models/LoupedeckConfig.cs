@@ -124,6 +124,17 @@ public partial class LoupedeckConfig : ObservableObject
     public string DeviceSerial { get; set; }
 
     /// <summary>
+    /// Columns of the grid the pages were saved with. Only remote decks have it, because only their
+    /// grid can change; see <c>ShapeFitter</c>.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public int? GridColumns { get; set; }
+
+    /// <summary>Rows of the grid the pages were saved with, see <see cref="GridColumns"/>.</summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public int? GridRows { get; set; }
+
+    /// <summary>
     /// Legacy per-device theme. The theme is global now (<c>ThemeSettings</c>, in
     /// ui-settings.json); this is still read once from the primary device to seed it, and kept
     /// so older config files load unchanged.

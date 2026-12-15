@@ -8,7 +8,8 @@ namespace LoupixDeck.Services.RemoteDeck;
 
 /// <summary>A device that was paired at some point.</summary>
 /// <param name="IsRemoved">The user removed it. It stays known, so another phone can take it over.</param>
-public sealed record RemoteDevice(string Id, string Name, string Kind, bool IsRemoved, DateTimeOffset? LastSeen);
+/// <param name="Shape">Its grid and number of dials.</param>
+public sealed record RemoteDevice(string Id, string Name, string Kind, bool IsRemoved, DateTimeOffset? LastSeen, RemoteDeckShape Shape);
 
 /// <summary>
 /// The server settings and the paired devices in <c>remote-devices.json</c>. Fields this version does
@@ -128,6 +129,22 @@ public sealed class RemoteDeviceStore
             device.TokenHash = null;
     }, true);
 
+    /// <summary>The shape of a device, or the default for an unknown one.</summary>
+    public RemoteDeckShape ShapeOf(string id)
+    {
+        lock (_gate)
+            return Find(id) is { } device ? ToDevice(device).Shape : RemoteDeckShape.Default;
+    }
+
+    /// <summary>Stores the shape of a device. Throws and changes nothing when it cannot be written.</summary>
+    public void SetShape(string id, RemoteDeckShape shape) => Update(() =>
+    {
+        if (Find(id) is not { } device) return;
+        device.Columns = shape.Columns;
+        device.Rows = shape.Rows;
+        device.Dials = shape.Dials;
+    });
+
     private StoredDevice Find(string id) => _data.Devices.Find(d => d.Id == id);
 
     /// <param name="keepOnError">Whether the change stays in effect when it cannot be written.</param>
@@ -177,7 +194,8 @@ public sealed class RemoteDeviceStore
     }
 
     private static RemoteDevice ToDevice(StoredDevice device) =>
-        new(device.Id, device.Name ?? device.Id, device.Kind, device.TokenHash == null, device.LastSeen);
+        new(device.Id, device.Name ?? device.Id, device.Kind, device.TokenHash == null, device.LastSeen,
+            RemoteDeckShape.From(device.Columns, device.Rows, device.Dials));
 
     private static string NewId() => RandomNumberGenerator.GetHexString(16, true);
 
@@ -200,6 +218,9 @@ public sealed class RemoteDeviceStore
         public string Kind { get; set; }
         public string TokenHash { get; set; }
         public DateTimeOffset? LastSeen { get; set; }
+        public int? Columns { get; set; }
+        public int? Rows { get; set; }
+        public int? Dials { get; set; }
         [JsonExtensionData] public Dictionary<string, JsonElement> Unknown { get; set; }
     }
 }

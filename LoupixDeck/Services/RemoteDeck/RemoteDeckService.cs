@@ -13,7 +13,8 @@ public enum RemoteDeckState
 }
 
 /// <summary>A paired device and whether it is connected right now.</summary>
-public sealed record RemoteDeviceInfo(string Id, string Name, bool IsRemoved, bool IsConnected, DateTimeOffset? LastSeen);
+public sealed record RemoteDeviceInfo(string Id, string Name, bool IsRemoved, bool IsConnected, DateTimeOffset? LastSeen,
+    RemoteDeckShape Shape);
 
 /// <summary>What the pairing QR code shows.</summary>
 public sealed record PairingOffer(string Link, DateTimeOffset ExpiresAt);
@@ -65,6 +66,11 @@ public interface IRemoteDeckService
     /// <exception cref="IOException">The change could not be stored. The device is disconnected, but it
     /// is paired again after a restart. <see cref="UnauthorizedAccessException"/> means the same.</exception>
     void Remove(string deviceId);
+
+    /// <summary>Gives a device another grid or number of dials. A running deck starts anew with it.</summary>
+    /// <exception cref="IOException">The change could not be stored and does not apply.
+    /// <see cref="UnauthorizedAccessException"/> means the same.</exception>
+    void SetShape(string deviceId, RemoteDeckShape shape);
 }
 
 public sealed class RemoteDeckService : IRemoteDeckService, IAsyncDisposable
@@ -87,7 +93,7 @@ public sealed class RemoteDeckService : IRemoteDeckService, IAsyncDisposable
     {
         _certificatePath = certificatePath;
         _store = new RemoteDeviceStore(storePath);
-        Links = new RemoteDeckLinks(options.DetachDelay);
+        Links = new RemoteDeckLinks(options.DetachDelay, _store.ShapeOf);
         _server = new RemoteDeckServer(_store,
             new RemoteDeckAuthenticator(_store, _codes, new AttemptLimiter(TimeProvider.System)), Links, options);
         _announcement = options.Announce ? new HostAnnouncement() : null;
@@ -111,7 +117,7 @@ public sealed class RemoteDeckService : IRemoteDeckService, IAsyncDisposable
 
     public IReadOnlyList<RemoteDeviceInfo> Devices =>
     [
-        .. _store.Devices.Select(d => new RemoteDeviceInfo(d.Id, d.Name, d.IsRemoved, _server.IsConnected(d.Id), d.LastSeen))
+        .. _store.Devices.Select(d => new RemoteDeviceInfo(d.Id, d.Name, d.IsRemoved, _server.IsConnected(d.Id), d.LastSeen, d.Shape))
     ];
 
     public event Action Changed;
@@ -153,6 +159,18 @@ public sealed class RemoteDeckService : IRemoteDeckService, IAsyncDisposable
             _server.Disconnect(deviceId, RejectReasons.Removed);
             Links.Detach(deviceId);
         }
+    }
+
+    public void SetShape(string deviceId, RemoteDeckShape shape)
+    {
+        shape = RemoteDeckShape.From(shape.Columns, shape.Rows, shape.Dials);
+        if (_store.ShapeOf(deviceId) == shape)
+            return;
+
+        _store.SetShape(deviceId, shape);
+        // First the link, so a client that returns at once finds the new one.
+        Links.Replace(deviceId);
+        _server.Disconnect(deviceId, null);
     }
 
     public async ValueTask DisposeAsync()

@@ -63,6 +63,9 @@ public partial class LoupedeckLiveSController(
     /// Lets the UI tell a side-strip touch button apart from a normal grid button.</summary>
     public bool HasSideStrips => deviceService.Device?.HasSideStrips == true;
 
+    /// <summary>Dials the device has.</summary>
+    public int DialCount => deviceService.Device?.RotaryCount ?? 0;
+
     /// <summary>
     /// Edge length of one centre-grid key in device pixels — the calibrated size, so a tile
     /// rendered here is the size <c>DrawKey</c> will accept. Read from the config rather
@@ -905,6 +908,7 @@ public partial class LoupedeckLiveSController(
         exclusiveMode.StateChanged -= OnExclusiveStateChanged;
         config.PropertyChanged -= ConfigOnPropertyChanged;
         ShutdownDialLabels();
+        ShutdownDialValues();
 
         // Detach from whichever workspace's pages we are currently bound to (issue #132).
         if (_boundTouchPages != null)
@@ -1451,6 +1455,8 @@ public partial class LoupedeckLiveSController(
 
     private async void OnRotaryPageChanged(RotarySide side, int previousIndex, int newIndex)
     {
+        RefreshDialValues();
+
         // Only side-strip devices render rotary labels onto a strip.
         if (deviceService.Device?.HasSideStrips != true || side == RotarySide.Both)
             return;
@@ -1745,6 +1751,7 @@ public partial class LoupedeckLiveSController(
     /// <paramref name="includeWheel"/> is false because the caller repaints the wheel itself.</summary>
     private async Task RedrawSideStrips(bool includeWheel = true)
     {
+        RefreshDialValues();
         if (includeWheel) await RedrawWheel();
         if (deviceService.Device?.HasSideStrips != true) return;
         if (exclusiveMode.Owns(ExclusiveControlScope.SideDisplays)) return;
@@ -1832,6 +1839,9 @@ public partial class LoupedeckLiveSController(
             Interlocked.Exchange(ref _pluginValueRefreshTs[WheelSurface], System.Diagnostics.Stopwatch.GetTimestamp());
             await RedrawWheel();
         }
+
+        if (!folderNav.IsActive && ShowsDialFor(commandName))
+            RefreshDialValues();
 
         if (deviceService.Device?.HasSideStrips != true) return;
 
@@ -2327,7 +2337,7 @@ public partial class LoupedeckLiveSController(
     /// device would appear disconnected after the first such command.
     /// </summary>
     private void FireAndForget(CommandBinding command, ButtonTargets target, int? sourceIndex = null, int ticks = 0,
-        string buttonKey = null)
+        string buttonKey = null, int runs = 1)
     {
         if (CommandBinding.IsNullOrEmpty(command)) return;
         _ = Task.Run(async () =>
@@ -2335,7 +2345,8 @@ public partial class LoupedeckLiveSController(
             try
             {
                 long started = System.Diagnostics.Stopwatch.GetTimestamp();
-                await commandService.ExecuteCommand(command, target, sourceIndex, ticks, buttonKey);
+                for (int run = 0; run < runs; run++)
+                    await commandService.ExecuteCommand(command, target, sourceIndex, ticks, buttonKey);
 
                 // An adjustment command changed its value, so the dial indicator drawn from
                 // GetValueText is stale. Repaint that dial's strip once the call finished
@@ -2367,6 +2378,7 @@ public partial class LoupedeckLiveSController(
 
         if (IsWheelIndex(globalIndex))
             return RefreshedByPlugin(WheelSurface) ? Task.CompletedTask : RedrawWheel();
+        RefreshDialValues();
         if (deviceService.Device?.HasSideStrips != true) return Task.CompletedTask;
 
         var (side, _) = ResolveRotary(globalIndex);
@@ -2882,8 +2894,12 @@ public partial class LoupedeckLiveSController(
                 var action = e.Delta < 0 ? ov.OnLeft : ov.OnRight;
                 if (action != null)
                 {
-                    try { action().GetAwaiter().GetResult(); }
-                    catch (Exception ex) { Console.WriteLine($"Folder rotary failed: {ex.Message}"); }
+                    // The action stands for one detent; a remote deck reports several at once.
+                    for (int detent = Math.Abs((int)e.Delta); detent > 0; detent--)
+                    {
+                        try { action().GetAwaiter().GetResult(); }
+                        catch (Exception ex) { Console.WriteLine($"Folder rotary failed: {ex.Message}"); }
+                    }
 
                     // Like a dial bound to an adjustment command, the indicator follows the turn
                     // without waiting for the folder to announce the new value.
@@ -2924,7 +2940,10 @@ public partial class LoupedeckLiveSController(
 
         var wrap = leftTurn ? page?.KnobLeftWrap : page?.KnobRightWrap;
         var wrapped = wrap?.Apply(command) ?? command;
-        FireAndForget(wrapped, ButtonTargets.RotaryEncoder, idx, ticks);
+        int runs = commandService.IsAdjustmentCommand(command)
+            ? 1
+            : DialFeel.Runs(e.Delta, ticks, btn.StepsPerDetent, btn.Accelerate);
+        FireAndForget(wrapped, ButtonTargets.RotaryEncoder, idx, ticks, runs: runs);
     }
 
     /// <summary>
@@ -2981,6 +3000,8 @@ public partial class LoupedeckLiveSController(
         // provider raises many times a second. Only entering, leaving, a provider swap or a scope
         // change can change who owns the strips and the wheel.
         bool takeoverChanged = NoteExclusiveTakeover();
+        if (takeoverChanged)
+            RefreshDialValues();
 
         // A takeover that claims the side displays owns the strips too: stop any
         // plugin-strip providers (idempotent). They re-attach when exclusive mode exits
@@ -3437,6 +3458,7 @@ public partial class LoupedeckLiveSController(
 
     private async Task RedrawFolderState(bool workspaceApplying)
     {
+        RefreshDialValues();
         try
         {
             var device = deviceService.Device;
@@ -4515,6 +4537,11 @@ public partial class LoupedeckLiveSController(
                     // async void: an unhandled transport failure here would tear the process down.
                     await TryDeviceIo("setting the brightness",
                         () => deviceService.Device.SetBrightness(EffectiveBrightness));
+                    break;
+
+                case nameof(LoupedeckConfig.CurrentRotaryButtonPage):
+                    // Also raised when the page was replaced, not only when another one was chosen.
+                    RefreshDialValues();
                     break;
 
                 case nameof(LoupedeckConfig.DisplaysOffDimBrightness):

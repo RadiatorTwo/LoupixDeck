@@ -112,6 +112,8 @@ public sealed class RemoteDeckServer(
     }
 
     /// <summary>Closes the device's connection, if there is one.</summary>
+    /// <param name="deviceId">The device.</param>
+    /// <param name="reason">Why it is rejected, or null when it should come back.</param>
     public void Disconnect(string deviceId, string reason)
     {
         RemoteDeckSession session;
@@ -233,9 +235,10 @@ public sealed class RemoteDeckServer(
 
             _sessions.TryGetValue(id, out older);
             _sessions[id] = session;
-            RemoteDeckLink link = links.Get(id);
+            // The link that took the session, because a new shape could replace it at any time. Nothing is
+            // received before the session runs.
+            RemoteDeckLink link = links.Connect(id, session, imageCache);
             session.Received += message => link.Receive(session, message);
-            links.Connect(id, session, imageCache);
         }
 
         Console.WriteLine($"[RemoteDeck] '{session.Device.Name}' ({id}) connected.");

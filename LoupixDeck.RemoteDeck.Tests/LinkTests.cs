@@ -14,7 +14,7 @@ public sealed class LinkTests
     private const int KeySize = 180;
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
 
-    private readonly RemoteDeckLink _link = new("id", RemoteDeckDevice.KnownGeometry);
+    private readonly RemoteDeckLink _link = new("id", RemoteDeckShape.Default);
     private readonly FakeClient _client = new();
 
     private static SKBitmap Filled(SKColor color, int width = KeySize, int height = KeySize)
@@ -51,7 +51,7 @@ public sealed class LinkTests
         RemoteDeckMessage keys = await _client.NextKeys();
         RemoteDeckMessage layout = _client.Messages.First();
         Assert.Equal("layout", layout.Type);
-        Assert.Equal((4, 3, 0, 180), (layout.Columns, layout.Rows, layout.Dials, layout.KeySize));
+        Assert.Equal((4, 3, 2, 180), (layout.Columns, layout.Rows, layout.Dials, layout.KeySize));
         Assert.Equal(1, keys.N);
         Assert.Equal([0, 5], keys.Keys.Select(k => k.Index));
         Assert.Equal(2, _client.Images.Count);
@@ -166,7 +166,7 @@ public sealed class LinkTests
     [Fact]
     public async Task DeckStaysForAWhileAfterTheConnectionDropped()
     {
-        RemoteDeckLinks links = new(TimeSpan.FromMilliseconds(400));
+        RemoteDeckLinks links = new(TimeSpan.FromMilliseconds(400), static _ => RemoteDeckShape.Default);
         links.Connect("a", _client, null);
         Assert.Equal(["a"], links.AttachedIds);
 
@@ -187,6 +187,52 @@ public sealed class LinkTests
         links.Connect("a", next, null);
         links.Detach("a");
         Assert.Empty(links.AttachedIds);
+    }
+
+    [Fact]
+    public async Task HeldKeyIsReleasedByANewShape()
+    {
+        RemoteDeckShape shape = RemoteDeckShape.Default;
+        RemoteDeckLinks links = new(TimeSpan.FromMilliseconds(100), _ => shape);
+        RemoteDeckLink old = links.Connect("a", _client, null);
+        Assert.Same(old, links.Get("a"));
+        ConcurrentQueue<(int, bool)> events = new();
+        old.Key += (index, down) => events.Enqueue((index, down));
+        old.Receive(_client, new RemoteDeckMessage { Type = "key", Index = 3, Down = true });
+
+        shape = new RemoteDeckShape(2, 2, 0);
+        links.Replace("a");
+        await Eventually(() => events.Count == 2);
+        Assert.Equal([(3, true), (3, false)], events);
+        Assert.Empty(links.AttachedIds);
+
+        // Nothing of the old client counts any more.
+        old.Receive(_client, new RemoteDeckMessage { Type = "key", Index = 1, Down = true });
+        int sent = _client.Messages.Count;
+        old.SetBrightness(0.3);
+        FakeClient next = new();
+        RemoteDeckLink current = links.Connect("a", next, null);
+        Assert.NotSame(old, current);
+        Assert.Equal((2, 2, 0), (next.Messages.First().Columns, next.Messages.First().Rows, next.Messages.First().Dials));
+        links.Disconnect("a", _client);
+        await Task.Delay(300);
+        Assert.Equal(["a"], links.AttachedIds);
+        Assert.Equal(2, events.Count);
+        Assert.Equal(sent, _client.Messages.Count);
+    }
+
+    [Fact]
+    public async Task DeviceHasTheShapeOfItsLink()
+    {
+        RemoteDeckLink link = new("id", new RemoteDeckShape(8, 8, 5));
+        RemoteDeckDevice device = new(link);
+        Assert.Equal((8, 8, 64, 5), (device.Columns, device.Rows, device.TouchButtonCount, device.RotaryCount));
+
+        TaskCompletionSource<int> touched = new();
+        device.OnTouch += (_, e) => touched.TrySetResult(e.ChangedTouch.Target.Key);
+        link.Connect(_client, null);
+        link.Receive(_client, new RemoteDeckMessage { Type = "key", Index = 63, Down = true });
+        Assert.Equal(63, await touched.Task.WaitAsync(Patience));
     }
 
     [Fact]
@@ -309,6 +355,168 @@ public sealed class LinkTests
         device.Vibrate(Constants.VibrationPattern.Off);
         Assert.Equal("vibrate", _client.Messages.Last().Type);
         Assert.Empty(_client.Messages.Last().Steps);
+    }
+
+    private static DialValue Dial(int index, double? value, string label = "Volume", string text = null) =>
+        new(index, label, value, text);
+
+    private static void Dial(RemoteDeckLink link, IRemoteDeckSession client, int index, int? turn = null, bool? down = null) =>
+        link.Receive(client, new RemoteDeckMessage { Type = "dial", Index = index, Turn = turn, Down = down });
+
+    private static List<RemoteDeckMessage> DialMessages(FakeClient client) => [.. client.Messages.Where(m => m.Type == "dials")];
+
+    [Fact]
+    public async Task OnlyChangedDialsAreSent()
+    {
+        _link.Connect(_client, null);
+        _link.SetDials([Dial(0, 0.1), Dial(1, 0.5, "Light", "50%")]);
+        await Eventually(() => DialMessages(_client).Count == 1);
+        Assert.Equal([Dial(0, 0.1), Dial(1, 0.5, "Light", "50%")], DialMessages(_client)[0].Values);
+
+        _link.SetDials([Dial(0, 0.2), Dial(1, 0.5, "Light", "50%")]);
+        await Eventually(() => DialMessages(_client).Count == 2);
+        Assert.Equal([Dial(0, 0.2)], DialMessages(_client)[1].Values);
+
+        _link.SetDials([Dial(0, 0.2), Dial(1, 0.5, "Light", "50%"), Dial(2, 0.5), Dial(-1, 0.5)]);
+        await Settle();
+        Assert.Equal(2, DialMessages(_client).Count);
+
+        FakeClient next = new();
+        _link.Connect(next, null);
+        await Eventually(() => DialMessages(next).Count == 1);
+        Assert.Equal("layout", next.Messages.First().Type);
+        Assert.Equal([Dial(0, 0.2), Dial(1, 0.5, "Light", "50%")], DialMessages(next)[0].Values);
+    }
+
+    [Fact]
+    public async Task DialFloodIsLimited()
+    {
+        _link.Connect(_client, null);
+        System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+        for (int i = 1; i <= 500; i++)
+        {
+            _link.SetDials([Dial(0, i / 500.0)]);
+            while (watch.Elapsed.TotalMilliseconds < i / 5.0)
+                Thread.SpinWait(50);
+        }
+
+        await Settle();
+        Assert.InRange(DialMessages(_client).Count, 1, 6);
+        Assert.Equal(1, DialMessages(_client)[^1].Values.Single().Value);
+    }
+
+    [Fact]
+    public async Task DialsWaitForASlowClient()
+    {
+        _link.Connect(_client, null);
+        Draw(0, SKColors.Red);
+        RemoteDeckMessage first = await _client.NextKeys();
+        Draw(0, SKColors.Blue);
+        await _client.NextKeys();
+
+        _link.SetDials([Dial(0, 0.1)]);
+        _link.SetDials([Dial(0, 0.2)]);
+        await Settle();
+        Assert.Empty(DialMessages(_client));
+
+        _client.Answer(_link, first);
+        await Eventually(() => DialMessages(_client).Count == 1);
+        Assert.Equal(0.2, DialMessages(_client)[0].Values.Single().Value);
+    }
+
+    [Fact]
+    public async Task OddValuesAreTamed()
+    {
+        RemoteDeckLink link = new("id", new RemoteDeckShape(1, 1, 5));
+        link.Connect(_client, null);
+        link.SetDials([Dial(0, double.NaN), Dial(1, double.PositiveInfinity), Dial(2, 1.7), Dial(3, -2), Dial(4, 0.5, null)]);
+        await Eventually(() => DialMessages(_client).Count == 1);
+        Assert.Equal([null, null, 1, 0, 0.5], DialMessages(_client)[0].Values.Select(d => d.Value));
+        Assert.Equal("", DialMessages(_client)[0].Values[4].Label);
+    }
+
+    [Fact]
+    public async Task TurnsArriveInOrder()
+    {
+        ConcurrentQueue<string> events = new();
+        _link.Key += (index, down) => events.Enqueue($"key {index} {down}");
+        _link.DialTurned += (index, steps) => events.Enqueue($"turn {index} {steps}");
+        _link.DialPressed += (index, down) => events.Enqueue($"dial {index} {down}");
+        _link.Connect(_client, null);
+
+        Dial(_link, _client, 0, turn: 1);
+        Dial(_link, _client, 0, turn: 1);
+        _link.Receive(_client, new RemoteDeckMessage { Type = "key", Index = 1, Down = true });
+        Dial(_link, _client, 1, turn: -100);
+        foreach (int turn in (int[])[0, 101, -101, int.MinValue])
+            Dial(_link, _client, 0, turn: turn);
+        Dial(_link, _client, 2, turn: 1);
+        Dial(_link, _client, -1, turn: 1);
+        Dial(_link, _client, 2, down: true);
+        Dial(_link, _client, 0);
+        Dial(_link, _client, 1, down: false);
+        Dial(_link, _client, 0, down: true);
+        Dial(_link, _client, 0, turn: 100);
+        Dial(_link, _client, 0, down: false);
+        Dial(_link, new FakeClient(), 0, turn: 5);
+
+        string[] expected = ["turn 0 1", "turn 0 1", "key 1 True", "turn 1 -100", "dial 0 True", "turn 0 100", "dial 0 False"];
+        await Eventually(() => events.Count >= expected.Length);
+        await Settle();
+        Assert.Equal(expected, events);
+    }
+
+    [Fact]
+    public async Task HeldDialIsReleased()
+    {
+        ConcurrentQueue<(int, bool)> events = new();
+        _link.DialPressed += (index, down) => events.Enqueue((index, down));
+        _link.Connect(_client, null);
+        Dial(_link, _client, 1, down: true);
+        Dial(_link, _client, 1, down: true);
+        _link.Disconnect(_client);
+
+        await Eventually(() => events.Count >= 2);
+        await Settle();
+        Assert.Equal([(1, true), (1, false)], events);
+    }
+
+    [Fact]
+    public async Task DialsBecomeKnobs()
+    {
+        RemoteDeckLink link = new("id", new RemoteDeckShape(1, 1, 6));
+        RemoteDeckDevice device = new(link);
+        Assert.True(device.ShowsDialValues);
+        ConcurrentQueue<(Constants.ButtonType, int)> turns = new();
+        ConcurrentQueue<(Constants.ButtonType, Constants.ButtonEventType)> presses = new();
+        device.OnRotate += (_, e) => turns.Enqueue((e.ButtonId, e.Delta));
+        device.OnButton += (_, e) => presses.Enqueue((e.ButtonId, e.EventType));
+        link.Connect(_client, null);
+        for (int i = 0; i < 6; i++)
+        {
+            Dial(link, _client, i, turn: i - 10);
+            Dial(link, _client, i, down: true);
+            Dial(link, _client, i, down: false);
+        }
+
+        Constants.ButtonType[] knobs =
+        [
+            Constants.ButtonType.KNOB_TL, Constants.ButtonType.KNOB_CL, Constants.ButtonType.KNOB_BL,
+            Constants.ButtonType.KNOB_TR, Constants.ButtonType.KNOB_CR, Constants.ButtonType.KNOB_BR
+        ];
+        await Eventually(() => presses.Count == 12);
+        Assert.Equal(knobs.Select((knob, i) => (knob, i - 10)), turns);
+        Assert.Equal(knobs.SelectMany(knob => ((Constants.ButtonType, Constants.ButtonEventType)[])
+            [(knob, Constants.ButtonEventType.BUTTON_DOWN), (knob, Constants.ButtonEventType.BUTTON_UP)]), presses);
+
+        device.SetDials([Dial(3, 0.5)]);
+        await Eventually(() => DialMessages(_client).Count == 1);
+
+        device.Close();
+        Dial(link, _client, 0, turn: 1);
+        Dial(link, _client, 0, down: true);
+        await Settle();
+        Assert.Equal((6, 12), (turns.Count, presses.Count));
     }
 
     [Fact]

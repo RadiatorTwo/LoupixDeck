@@ -54,6 +54,14 @@ public sealed class ProfilePackageManifest
     /// <summary>Touch-button count of the source device (pages carry that many buttons).</summary>
     public int SourceTouchButtonCount { get; set; }
 
+    /// <summary>Columns of the source device's key grid; null in packages that do not name it.</summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public int? SourceColumns { get; set; }
+
+    /// <summary>Rows of the source device's key grid; null in packages that do not name it.</summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public int? SourceRows { get; set; }
+
     /// <summary>Rotary-button count of the source device.</summary>
     public int SourceRotaryButtonCount { get; set; }
 
