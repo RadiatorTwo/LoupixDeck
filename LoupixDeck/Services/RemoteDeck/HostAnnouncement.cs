@@ -17,13 +17,16 @@ public sealed class HostAnnouncement : IDisposable
 
     private readonly Lock _gate = new();
     private readonly Timer _addressesChanged;
+    private readonly Func<IReadOnlyList<string>> _readAddresses;
     private (string HostId, string HostName, int Port)? _host;
     private IReadOnlyList<string> _addresses = [];
     private MulticastService _multicast;
     private ServiceDiscovery _discovery;
 
-    public HostAnnouncement()
+    /// <param name="readAddresses">Reads the addresses to announce; null for those of this computer.</param>
+    public HostAnnouncement(Func<IReadOnlyList<string>> readAddresses = null)
     {
+        _readAddresses = readAddresses ?? LanAddresses.Get;
         _addressesChanged = new Timer(_ => Renew());
         NetworkChange.NetworkAddressChanged += OnNetworkAddressChanged;
     }
@@ -80,15 +83,30 @@ public sealed class HostAnnouncement : IDisposable
         catch (ObjectDisposedException) { }
     }
 
-    private void Renew()
+    /// <summary>Announces the host again if its addresses changed.</summary>
+    public void Renew()
     {
         lock (_gate)
         {
-            if (_host == null || LanAddresses.Get().SequenceEqual(_addresses))
+            if (_host == null || ReadAddresses() is not { } addresses || addresses.SequenceEqual(_addresses))
                 return;
 
             Close();
             Open();
+        }
+    }
+
+    /// <summary>Null when they cannot be read. An exception on the timer thread would end LoupixDeck.</summary>
+    private IReadOnlyList<string> ReadAddresses()
+    {
+        try
+        {
+            return _readAddresses();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[RemoteDeck] Reading the network addresses failed: {ex.Message}");
+            return null;
         }
     }
 
@@ -97,7 +115,7 @@ public sealed class HostAnnouncement : IDisposable
         if (_host is not { } host)
             return;
 
-        _addresses = LanAddresses.Get();
+        _addresses = ReadAddresses() ?? [];
         if (_addresses.Count == 0)
             return;
 

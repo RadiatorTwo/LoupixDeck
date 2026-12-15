@@ -1,3 +1,4 @@
+using System.Net.NetworkInformation;
 using LoupixDeck.Services.RemoteDeck;
 using Makaretu.Dns;
 
@@ -25,6 +26,22 @@ public sealed class AnnouncementTests
         Assert.Contains("h=c0a8", text);
         Assert.Equal(profile.FullyQualifiedName,
             HostAnnouncement.CreateProfile("c0a8", hostName, 1, []).FullyQualifiedName);
+    }
+
+    [Fact]
+    public void UnreadableAddressesAreNotAnError()
+    {
+        int reads = 0;
+        using HostAnnouncement announcement = new(() =>
+        {
+            reads++;
+            throw new NetworkInformationException();
+        });
+
+        announcement.Start("c0a8", "DESKTOP", 47815);
+        announcement.Renew();
+
+        Assert.Equal(2, reads);
     }
 
     [Fact]
