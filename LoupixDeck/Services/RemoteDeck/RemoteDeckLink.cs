@@ -1,0 +1,268 @@
+using System.Diagnostics;
+using System.Threading.Channels;
+using LoupixDeck.Registry;
+
+namespace LoupixDeck.Services.RemoteDeck;
+
+/// <summary>Sends to a connected client. Both methods only queue.</summary>
+public interface IRemoteDeckSession
+{
+    void Send(RemoteDeckMessage message);
+
+    /// <param name="message">A message made by <see cref="RemoteDeckProtocol.WriteImage"/>.</param>
+    void SendImage(byte[] message);
+}
+
+/// <summary>
+/// Connects the device class of a remote deck with its client. It outlives the single connection: while
+/// the client is away, drawing goes on into <see cref="Screen"/>, and the next connection gets all of it.
+/// </summary>
+public sealed class RemoteDeckLink
+{
+    /// <summary>Cache size of a client that states none, and the smallest one accepted.</summary>
+    public const int MinImageCache = 64;
+
+    private const int MaxUnansweredBatches = 2;
+    private static readonly TimeSpan MinBatchInterval = TimeSpan.FromMilliseconds(33);
+
+    private readonly Lock _gate = new();
+    private readonly HashSet<int> _held = [];
+    private readonly Channel<bool> _wake = Channel.CreateBounded<bool>(new BoundedChannelOptions(1)
+    {
+        FullMode = BoundedChannelFullMode.DropWrite
+    });
+    private readonly Channel<(int Index, bool Down)> _input =
+        Channel.CreateUnbounded<(int Index, bool Down)>(new UnboundedChannelOptions { SingleReader = true });
+    private Client _client;
+
+    public RemoteDeckLink(string deviceId, DeviceGeometry geometry)
+    {
+        DeviceId = deviceId;
+        Geometry = geometry;
+        Screen = new RemoteDeckScreen(geometry.GridSlots, geometry.KeySize);
+        _ = Task.Run(SendLoopAsync);
+        _ = Task.Run(InputLoopAsync);
+    }
+
+    /// <summary>A key went down or up. Raised in order and apart from the connection, so a slow handler
+    /// holds up neither it nor the drawing.</summary>
+    public event Action<int, bool> Key;
+
+    public string DeviceId { get; }
+
+    public DeviceGeometry Geometry { get; }
+
+    public RemoteDeckScreen Screen { get; }
+
+    /// <summary>Shows what was written to the screen and sends the keys that changed.</summary>
+    public void Show()
+    {
+        Screen.Show();
+        Wake();
+    }
+
+    /// <summary>Makes <paramref name="session"/> the client of this deck, in place of an earlier one.</summary>
+    /// <param name="session">The connection, with the greeting complete.</param>
+    /// <param name="imageCache">How many images the client keeps, or null when it did not say.</param>
+    public void Connect(IRemoteDeckSession session, int? imageCache)
+    {
+        lock (_gate)
+        {
+            ReleaseHeldKeys();
+            session.Send(new RemoteDeckMessage
+            {
+                Type = RemoteDeckMessageTypes.Layout,
+                Columns = Geometry.Columns,
+                Rows = Geometry.Rows,
+                Dials = 0,
+                KeySize = Geometry.KeySize
+            });
+            _client = new Client(session, Geometry.GridSlots, Math.Max(imageCache ?? MinImageCache, MinImageCache));
+        }
+
+        Wake();
+    }
+
+    /// <summary>False when <paramref name="session"/> is not the client any more.</summary>
+    public bool Disconnect(IRemoteDeckSession session)
+    {
+        lock (_gate)
+        {
+            if (!IsClient(session))
+                return false;
+
+            _client = null;
+            ReleaseHeldKeys();
+            return true;
+        }
+    }
+
+    /// <summary>Handles a message of the client. Types that mean nothing here are ignored.</summary>
+    public void Receive(IRemoteDeckSession session, RemoteDeckMessage message)
+    {
+        lock (_gate)
+        {
+            if (!IsClient(session))
+                return;
+
+            switch (message.Type)
+            {
+                case RemoteDeckMessageTypes.Key when message is { Index: { } index, Down: { } down }:
+                    if (index >= 0 && index < Geometry.GridSlots && (down ? _held.Add(index) : _held.Remove(index)))
+                        _input.Writer.TryWrite((index, down));
+                    break;
+                case RemoteDeckMessageTypes.Shown when message.N is { } n && n <= _client.Sent:
+                    _client.Answered = Math.Max(_client.Answered, n);
+                    Wake();
+                    break;
+            }
+        }
+    }
+
+    private bool IsClient(IRemoteDeckSession session) => _client != null && ReferenceEquals(_client.Session, session);
+
+    private void ReleaseHeldKeys()
+    {
+        foreach (int index in _held)
+            _input.Writer.TryWrite((index, false));
+        _held.Clear();
+    }
+
+    private void Wake() => _wake.Writer.TryWrite(true);
+
+    private async Task InputLoopAsync()
+    {
+        await foreach ((int index, bool down) in _input.Reader.ReadAllAsync())
+        {
+            try
+            {
+                Key?.Invoke(index, down);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[RemoteDeck] Handling a press failed: {ex.Message}");
+            }
+        }
+    }
+
+    private async Task SendLoopAsync()
+    {
+        await foreach (bool _ in _wake.Reader.ReadAllAsync())
+        {
+            try
+            {
+                long started = Stopwatch.GetTimestamp();
+                if (!SendChanges())
+                    continue;
+
+                // Whatever is drawn meanwhile goes out together.
+                TimeSpan rest = MinBatchInterval - Stopwatch.GetElapsedTime(started);
+                if (rest > TimeSpan.Zero)
+                    await Task.Delay(rest);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[RemoteDeck] Sending the keys failed: {ex.Message}");
+            }
+        }
+    }
+
+    /// <summary>Sends the keys that differ from what the client shows. False when there was nothing to
+    /// send, or the client still has to answer; its answer wakes the loop again.</summary>
+    private bool SendChanges()
+    {
+        Client client;
+        lock (_gate)
+        {
+            client = _client;
+            if (client == null || client.Sent - client.Answered >= MaxUnansweredBatches)
+                return false;
+        }
+
+        KeyImage[] shown = Screen.Shown;
+        int[] changed = [.. Enumerable.Range(0, shown.Length).Where(i => shown[i] != null && shown[i].Id != client.Keys[i])];
+        if (changed.Length == 0)
+            return false;
+
+        KeyImage[] missing =
+        [
+            .. changed.Select(i => shown[i]).DistinctBy(static image => image.Id).Where(image => !client.Images.ContainsKey(image.Id))
+        ];
+        Parallel.ForEach(missing, static image => image.Encode());
+
+        lock (_gate)
+        {
+            // The connection may have ended while encoding. A new one has woken the loop again.
+            if (!ReferenceEquals(client, _client))
+                return false;
+
+            long number = ++client.Sent;
+            foreach (KeyImage image in missing)
+            {
+                if (image.Encode() is { } encoded)
+                    client.Session.SendImage(RemoteDeckProtocol.WriteImage(image.Id, encoded));
+                else
+                    Console.WriteLine("[RemoteDeck] A key image could not be encoded.");
+            }
+
+            foreach (int index in changed)
+            {
+                client.Keys[index] = shown[index].Id;
+                client.Images[shown[index].Id] = number;
+            }
+
+            client.Session.Send(new RemoteDeckMessage
+            {
+                Type = RemoteDeckMessageTypes.Keys,
+                N = number,
+                Keys = [.. changed.Select(i => new KeyImageRef(i, RemoteDeckProtocol.ImageId(shown[i].Id)))]
+            });
+            ForgetOldImages(client);
+            return true;
+        }
+    }
+
+    private static void ForgetOldImages(Client client)
+    {
+        int excess = client.Images.Count - client.ImageCache;
+        if (excess <= 0)
+            return;
+
+        ulong[] old =
+        [
+            .. client.Images
+                .Where(image => !client.Keys.Contains(image.Key))
+                .OrderBy(static image => image.Value)
+                .Take(excess)
+                .Select(static image => image.Key)
+        ];
+        if (old.Length == 0)
+            return;
+
+        foreach (ulong id in old)
+            client.Images.Remove(id);
+        client.Session.Send(new RemoteDeckMessage
+        {
+            Type = RemoteDeckMessageTypes.Forget,
+            Images = [.. old.Select(RemoteDeckProtocol.ImageId)]
+        });
+    }
+
+    /// <summary>What one connection has got so far. <see cref="Keys"/> and <see cref="Images"/> belong to
+    /// the send loop, the numbers are guarded by the gate.</summary>
+    private sealed class Client(IRemoteDeckSession session, int keys, int imageCache)
+    {
+        public IRemoteDeckSession Session => session;
+
+        public int ImageCache => imageCache;
+
+        public ulong?[] Keys { get; } = new ulong?[keys];
+
+        /// <summary>The images the client keeps, with the batch that used them last.</summary>
+        public Dictionary<ulong, long> Images { get; } = [];
+
+        public long Sent { get; set; }
+
+        public long Answered { get; set; }
+    }
+}

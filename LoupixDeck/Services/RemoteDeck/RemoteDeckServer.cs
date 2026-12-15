@@ -20,10 +20,17 @@ public sealed record RemoteDeckServerOptions
 
     /// <summary>A connection without any message for this long is dropped.</summary>
     public TimeSpan SilenceTimeout { get; init; } = TimeSpan.FromSeconds(15);
+
+    /// <summary>How long a deck stays attached after its connection dropped.</summary>
+    public TimeSpan DetachDelay { get; init; } = TimeSpan.FromSeconds(10);
 }
 
 /// <summary>The WebSocket endpoint and the sessions of the connected devices.</summary>
-public sealed class RemoteDeckServer(RemoteDeviceStore store, RemoteDeckAuthenticator authenticator, RemoteDeckServerOptions options)
+public sealed class RemoteDeckServer(
+    RemoteDeviceStore store,
+    RemoteDeckAuthenticator authenticator,
+    RemoteDeckLinks links,
+    RemoteDeckServerOptions options)
 {
     private const int MaxPendingGreetings = 16;
 
@@ -201,13 +208,13 @@ public sealed class RemoteDeckServer(RemoteDeviceStore store, RemoteDeckAuthenti
             Host = new HostInfo(store.HostId, Environment.MachineName, AppVersion),
             Device = new DeviceCredentials(result.Device.Id, result.Token)
         });
-        Register(session, result.Token ?? first.Message.Token);
+        Register(session, result.Token ?? first.Message.Token, first.Message.ImageCache);
         if (result.Token != null)
             Paired?.Invoke(result.Device);
         return session;
     }
 
-    private void Register(RemoteDeckSession session, string token)
+    private void Register(RemoteDeckSession session, string token, int? imageCache)
     {
         string id = session.Device.Id;
         RemoteDeckSession older;
@@ -223,6 +230,9 @@ public sealed class RemoteDeckServer(RemoteDeviceStore store, RemoteDeckAuthenti
 
             _sessions.TryGetValue(id, out older);
             _sessions[id] = session;
+            RemoteDeckLink link = links.Get(id);
+            session.Received += message => link.Receive(session, message);
+            links.Connect(id, session, imageCache);
         }
 
         Console.WriteLine($"[RemoteDeck] '{session.Device.Name}' ({id}) connected.");
@@ -237,6 +247,7 @@ public sealed class RemoteDeckServer(RemoteDeviceStore store, RemoteDeckAuthenti
             // A newer connection of the same device stays registered.
             if (_sessions.TryGetValue(session.Device.Id, out RemoteDeckSession current) && ReferenceEquals(current, session))
                 _sessions.Remove(session.Device.Id);
+            links.Disconnect(session.Device.Id, session);
         }
 
         Console.WriteLine($"[RemoteDeck] '{session.Device.Name}' ({session.Device.Id}) disconnected.");

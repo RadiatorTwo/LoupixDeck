@@ -1119,6 +1119,7 @@ public partial class LoupedeckLiveSController(
         // A virtual device always runs on its virtual port; the USB re-detection below would
         // otherwise move it onto a real unit of the same model.
         bool isVirtual = VirtualDevice.IsVirtual(resolved);
+        bool isRemote = deviceInfo?.IsRemote == true;
         if (isVirtual && deviceInfo != null)
             Config.DevicePort = VirtualDevice.PortFor(deviceInfo);
 
@@ -1151,7 +1152,7 @@ public partial class LoupedeckLiveSController(
         // so two identical devices can't steal each other's port; fall back to
         // VID/PID otherwise. Skip when the user just picked a port explicitly via
         // the resolver — that's an authoritative override.
-        if (!isVirtual && port == null && !string.IsNullOrEmpty(Config.DeviceVid) && !string.IsNullOrEmpty(Config.DevicePid))
+        if (!isVirtual && !isRemote && port == null && !string.IsNullOrEmpty(Config.DeviceVid) && !string.IsNullOrEmpty(Config.DevicePid))
         {
             try
             {
@@ -2703,16 +2704,17 @@ public partial class LoupedeckLiveSController(
 
             // A key still shrunk from a touch whose release was lost springs back first.
             ReleasePressedKey();
-            if (config.TouchPressShrinkEnabled)
+            bool drawsPress = !deviceService.Device.RendersOwnEffects;
+            if (drawsPress && config.TouchPressShrinkEnabled)
             {
                 _pressedTouchId = touch.Id;
                 deviceService.Device.PressedButton = button;
             }
 
             // The flash draws the shrunk key itself; without it the shrunk key is drawn here.
-            if (config.TouchFeedbackEnabled)
+            if (drawsPress && config.TouchFeedbackEnabled)
                 _ = ShowTouchFeedback(button);
-            else if (config.TouchPressShrinkEnabled)
+            else if (drawsPress && config.TouchPressShrinkEnabled)
                 _ = deviceService.Device.DrawTouchButton(button, config, false);
 
             // The automatic navigation tiles of a custom folder (issues #249, #603) have no command of their own.

@@ -228,6 +228,12 @@ public class LoupedeckDevice
     private static int _lastInstanceId;
 
     /// <summary>
+    /// True when the device shows press feedback and page transitions by itself. The host then sends
+    /// neither the colour flash nor the pressed look of a key, and changes pages without a slide.
+    /// </summary>
+    public virtual bool RendersOwnEffects => false;
+
+    /// <summary>
     /// Numbers each instance in the log. A replacement attached by hot-plug has the same port
     /// and device key as the instance it replaces, so without this their lines cannot be told
     /// apart (#536).
@@ -439,7 +445,7 @@ public class LoupedeckDevice
     /// <summary>
     /// Attempts to connect without throwing exceptions; errors are reported via the Disconnect event.
     /// </summary>
-    private void ConnectBlind()
+    protected void ConnectBlind()
     {
         lock (_connectGate)
         {
@@ -473,15 +479,26 @@ public class LoupedeckDevice
         Console.WriteLine($"[Device] #{InstanceId} '{Path}' reconnect ignored: the device is closed.");
 
     /// <summary>
+    /// The connection of a device that is not reached through a serial port, or null. Called for every
+    /// connect attempt.
+    /// </summary>
+    protected virtual ISerialConnection CreateConnection() => null;
+
+    /// <summary>
     /// Connects to the device, either via the specified path or by discovering available devices.
     /// </summary>
     private void Connect()
     {
+        ISerialConnection own = CreateConnection();
         bool isVirtual = VirtualDevice.IsVirtualPort(Path);
-        if (!isVirtual)
+        if (own == null && !isVirtual)
             RefreshPathIfMissing();
 
-        if (isVirtual)
+        if (own != null)
+        {
+            _connection = own;
+        }
+        else if (isVirtual)
         {
             // No hardware: the virtual transport acknowledges and mirrors what would be sent.
             VirtualState ??= new VirtualDeviceState(() => Displays);
@@ -1174,7 +1191,7 @@ public class LoupedeckDevice
     /// what keeps the live-contact bookkeeping (and therefore press-and-hold) correct and the
     /// event shape identical to a real touch, so no consumer needs to know the difference.
     /// </summary>
-    private void EmitSyntheticKeyTouch(int slot, Constants.ButtonEventType evt)
+    protected void EmitSyntheticKeyTouch(int slot, Constants.ButtonEventType evt)
     {
         // The centre of the key's calibrated rectangle, so the synthetic touch lands on
         // the same key the renderer drew there.
@@ -1481,6 +1498,13 @@ public class LoupedeckDevice
                 Interlocked.Increment(ref _gridRegionWrites);
         }
 
+        if (OutputRegion(id, bitmap, SKRectI.Create(clipLeft, clipTop, drawWidth, drawHeight), drawX, drawY))
+        {
+            if (autoRefresh)
+                await Refresh(id);
+            return;
+        }
+
         // A panel that caps its FRAMEBUFF payload takes the frame in horizontal bands. The
         // rows of a band are contiguous in the buffer, so each one is a normal region write
         // at the same x and its own y — no reassembly on the device side. Only the last band
@@ -1500,6 +1524,21 @@ public class LoupedeckDevice
                 autoRefresh && isLast);
         }
     }
+
+    /// <summary>
+    /// Lets a device take a region's pixels as they were rendered, instead of having them converted and
+    /// sent as a framebuffer write. All drawing ends here. Returns false to have it sent as usual.
+    /// </summary>
+    /// <param name="id">The display to draw on.</param>
+    /// <param name="bitmap">Holds the pixels. Only valid during the call.</param>
+    /// <param name="source">The part of the bitmap to draw.</param>
+    /// <param name="x">Left edge of the region on the display.</param>
+    /// <param name="y">Top edge of the region on the display.</param>
+    protected virtual bool OutputRegion(string id, SKBitmap bitmap, SKRectI source, int x, int y) => false;
+
+    /// <summary>Shows everything <see cref="OutputRegion"/> took. Returns false to send the refresh
+    /// command instead.</summary>
+    protected virtual bool ShowDisplay(string id) => false;
 
     /// <summary>
     /// Sends one horizontal band of a canvas: builds the FRAMEBUFF packet for the
@@ -2233,6 +2272,9 @@ public class LoupedeckDevice
     {
         if (Displays == null || !Displays.TryGetValue(id, out var displayInfo))
             throw new Exception($"Display '{id}' is not available on this device!");
+
+        if (ShowDisplay(id))
+            return;
 
         // DRAW uses its own path: a missing ACK is tolerated (see SendDrawAsync / #149).
         await SendDrawAsync(displayInfo.Id);

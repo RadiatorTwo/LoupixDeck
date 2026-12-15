@@ -51,6 +51,29 @@ public sealed class ProtocolTests
     }
 
     [Fact]
+    public void KeyMessagesFollowTheSpecification()
+    {
+        string layout = Encoding.UTF8.GetString(RemoteDeckProtocol.Write(new RemoteDeckMessage
+        {
+            Type = "layout", Columns = 4, Rows = 3, Dials = 0, KeySize = 180
+        }));
+        Assert.Equal("""{"type":"layout","columns":4,"rows":3,"dials":0,"keySize":180}""", layout);
+
+        string id = RemoteDeckProtocol.ImageId(0x01b2c3d4e5f60718);
+        string keys = Encoding.UTF8.GetString(RemoteDeckProtocol.Write(new RemoteDeckMessage
+        {
+            Type = "keys", N = 5, Keys = [new KeyImageRef(0, id)]
+        }));
+        Assert.Equal("""{"type":"keys","n":5,"keys":[{"index":0,"image":"01b2c3d4e5f60718"}]}""", keys);
+
+        Assert.Equal([1, 0x01, 0xb2, 0xc3, 0xd4, 0xe5, 0xf6, 0x07, 0x18, 42], RemoteDeckProtocol.WriteImage(0x01b2c3d4e5f60718, [42]));
+
+        Assert.True(Parse("""{"type":"key","index":3,"down":true}""", out RemoteDeckMessage key));
+        Assert.Equal((3, true), (key.Index, key.Down));
+        Assert.False(Parse("""{"type":"key","index":"3","down":true}""", out _));
+    }
+
+    [Fact]
     public void CertificateIsKept()
     {
         using TempDir dir = new();

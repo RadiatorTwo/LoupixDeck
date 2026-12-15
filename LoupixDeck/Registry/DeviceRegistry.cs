@@ -35,6 +35,10 @@ public static class DeviceRegistry
         /// per-device config file (e.g. "loupedeck-live-s" → config_loupedeck-live-s.json).
         /// </summary>
         public string Slug => Slugify(Name);
+
+        /// <summary>True for a deck in the local network. It has neither a USB identity nor a port, and
+        /// <see cref="Services.RemoteDeck.RemoteDeckLinks"/> tells when it is there.</summary>
+        public bool IsRemote => DeviceType == typeof(RemoteDeckDevice);
     }
 
     public static readonly List<DeviceInfo> SupportedDevices =
@@ -44,7 +48,9 @@ public static class DeviceRegistry
         new("Razer Stream Controller", "1532", "0d06", typeof(RazerStreamControllerDevice), RazerStreamControllerDevice.KnownGeometry),
         new("Razer Stream Controller X", "1532", "0d09", typeof(RazerStreamControllerXDevice), RazerStreamControllerXDevice.KnownGeometry),
         new("Loupedeck CT", "2ec2", "0003", typeof(LoupedeckCtDevice), LoupedeckCtDevice.KnownGeometry, HasWheel: true),
-        new("Loupedeck CT", "2ec2", "0007", typeof(LoupedeckCtDevice), LoupedeckCtDevice.KnownGeometry, HasWheel: true)
+        new("Loupedeck CT", "2ec2", "0007", typeof(LoupedeckCtDevice), LoupedeckCtDevice.KnownGeometry, HasWheel: true),
+        // No USB ids, so a scan never finds it. They only have to lead back to this entry.
+        new("Remote Deck", "remote", "deck", typeof(RemoteDeckDevice), RemoteDeckDevice.KnownGeometry)
     ];
 
     public static DeviceInfo GetDeviceByVidPid(string vid, string pid)

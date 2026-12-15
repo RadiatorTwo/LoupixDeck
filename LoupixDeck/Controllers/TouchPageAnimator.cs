@@ -123,7 +123,7 @@ public partial class LoupedeckLiveSController
         if (!config.TouchPageTransitionAnimationEnabled) return false;
         if (_isDeviceOff || folderNav.IsActive || _screensaverActive) return false;
         if (exclusiveMode.Owns(PluginSdk.ExclusiveControlScope.TouchButtons)) return false;
-        if (deviceService.Device == null) return false;
+        if (deviceService.Device is null or { RendersOwnEffects: true }) return false;
         return pageManager.TouchButtonPages.Count > 1;
     }
 
