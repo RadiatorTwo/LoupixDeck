@@ -59,6 +59,8 @@ public interface IRemoteDeckService
     void CancelOffer();
 
     /// <summary>Ends the pairing and the connection of a device. Its config is kept.</summary>
+    /// <exception cref="IOException">The change could not be stored. The device is disconnected, but it
+    /// is paired again after a restart. <see cref="UnauthorizedAccessException"/> means the same.</exception>
     void Remove(string deviceId);
 }
 
@@ -86,6 +88,9 @@ public sealed class RemoteDeckService : IRemoteDeckService, IAsyncDisposable
         _store.Changed += RaiseChanged;
         _server.SessionsChanged += RaiseChanged;
         _server.Paired += device => Paired?.Invoke(device);
+        // The app quits without disposing its services. On Windows, a loaded certificate has a key file
+        // that only disposing it deletes.
+        AppDomain.CurrentDomain.ProcessExit += OnProcessExit;
     }
 
     public RemoteDeckState State { get; private set; }
@@ -132,16 +137,25 @@ public sealed class RemoteDeckService : IRemoteDeckService, IAsyncDisposable
 
     public void Remove(string deviceId)
     {
-        _store.Remove(deviceId);
-        _server.Disconnect(deviceId, RejectReasons.Removed);
+        try
+        {
+            _store.Remove(deviceId);
+        }
+        finally
+        {
+            _server.Disconnect(deviceId, RejectReasons.Removed);
+        }
     }
 
     public async ValueTask DisposeAsync()
     {
+        AppDomain.CurrentDomain.ProcessExit -= OnProcessExit;
         await _server.StopAsync();
         _certificate?.Dispose();
         _certificate = null;
     }
+
+    private void OnProcessExit(object sender, EventArgs e) => _certificate?.Dispose();
 
     /// <summary>Applies a change of the settings and brings the server in line with them.</summary>
     private async Task SwitchAsync(Action change)
@@ -149,11 +163,12 @@ public sealed class RemoteDeckService : IRemoteDeckService, IAsyncDisposable
         await _switching.WaitAsync();
         try
         {
-            change?.Invoke();
+            // First, so that turning it off works even when the setting cannot be stored.
             await _server.StopAsync();
+            _codes.Cancel();
+            change?.Invoke();
             if (!_store.Enabled)
             {
-                _codes.Cancel();
                 SetState(RemoteDeckState.Off);
                 return;
             }

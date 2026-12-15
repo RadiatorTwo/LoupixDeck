@@ -24,7 +24,7 @@ public sealed class RemoteDeviceStore
 
     private readonly Lock _gate = new();
     private readonly string _path;
-    private readonly StoredData _data;
+    private StoredData _data;
 
     public RemoteDeviceStore(string path)
     {
@@ -101,32 +101,59 @@ public sealed class RemoteDeviceStore
         }
     }
 
-    /// <summary>Records a connection and the name the device goes by now.</summary>
-    public void Seen(string id, string name) => Update(() =>
+    /// <summary>Records a connection and the name the device goes by now. Not worth refusing a device
+    /// for, so a write error is only logged.</summary>
+    public void Seen(string id, string name)
     {
-        if (Find(id) is not { } device) return;
-        device.LastSeen = DateTimeOffset.UtcNow;
-        device.Name = name;
-    });
+        try
+        {
+            Update(() =>
+            {
+                if (Find(id) is not { } device) return;
+                device.LastSeen = DateTimeOffset.UtcNow;
+                device.Name = name;
+            }, true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Console.WriteLine($"[RemoteDeck] Could not store the last connection: {ex.Message}");
+        }
+    }
 
-    /// <summary>Makes the device's token worthless. The entry stays for a later takeover.</summary>
+    /// <summary>Makes the device's token worthless. The entry stays for a later takeover. When the file
+    /// cannot be written, this throws and the token is worthless only until the app restarts.</summary>
     public void Remove(string id) => Update(() =>
     {
         if (Find(id) is { } device)
             device.TokenHash = null;
-    });
+    }, true);
 
     private StoredDevice Find(string id) => _data.Devices.Find(d => d.Id == id);
 
-    private void Update(Action change)
+    /// <param name="keepOnError">Whether the change stays in effect when it cannot be written.</param>
+    private void Update(Action change, bool keepOnError = false)
     {
-        lock (_gate)
+        try
         {
-            change();
-            PrivateFile.Write(_path, JsonSerializer.SerializeToUtf8Bytes(_data, Options));
+            lock (_gate)
+            {
+                byte[] before = JsonSerializer.SerializeToUtf8Bytes(_data, Options);
+                change();
+                try
+                {
+                    PrivateFile.Write(_path, JsonSerializer.SerializeToUtf8Bytes(_data, Options));
+                }
+                catch when (!keepOnError)
+                {
+                    _data = JsonSerializer.Deserialize<StoredData>(before, Options);
+                    throw;
+                }
+            }
         }
-
-        Changed?.Invoke();
+        finally
+        {
+            Changed?.Invoke();
+        }
     }
 
     private static StoredData Load(string path)

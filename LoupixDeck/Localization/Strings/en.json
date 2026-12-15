@@ -1777,6 +1777,7 @@
   "RemoteDecks_StateRunning": "Ready",
   "RemoteDecks_StateFailed": "Error",
   "RemoteDecks_PortInUse": "Port {0} is used by another program. Choose another port.",
+  "RemoteDecks_RemoveNotSaved": "The device was disconnected, but the change could not be saved. After a restart it is paired again: {0}",
   "RemoteDecks_StartFailed": "Remote decks could not be started: {0}",
   "RemoteDecks_Devices": "Paired devices",
   "RemoteDecks_NoDevices": "No device is paired yet.",

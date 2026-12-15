@@ -22,7 +22,8 @@ public static class RemoteDeckCertificate
             {
                 return Load(stored);
             }
-            catch (CryptographicException ex)
+            // The Windows key store reports its own errors with the same exception.
+            catch (CryptographicException ex) when (IsDamaged(stored))
             {
                 Console.WriteLine($"[RemoteDeck] The certificate is damaged and is replaced: {ex.Message}");
                 File.Move(path, path + ".bad", true);
@@ -40,6 +41,21 @@ public static class RemoteDeckCertificate
 
     // Default flags on purpose: Windows cannot use an ephemeral key for a TLS server.
     private static X509Certificate2 Load(byte[] pfx) => X509CertificateLoader.LoadPkcs12(pfx, null);
+
+    /// <summary>Whether the file itself is unreadable, checked without the key store.</summary>
+    private static bool IsDamaged(byte[] pfx)
+    {
+        try
+        {
+            using X509Certificate2 certificate =
+                X509CertificateLoader.LoadPkcs12(pfx, null, X509KeyStorageFlags.EphemeralKeySet);
+            return false;
+        }
+        catch (CryptographicException)
+        {
+            return true;
+        }
+    }
 
     private static byte[] Create()
     {

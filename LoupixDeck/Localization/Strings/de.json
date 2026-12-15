@@ -1777,6 +1777,7 @@
   "RemoteDecks_StateRunning": "Bereit",
   "RemoteDecks_StateFailed": "Fehler",
   "RemoteDecks_PortInUse": "Port {0} wird von einem anderen Programm verwendet. Einen anderen Port wählen.",
+  "RemoteDecks_RemoveNotSaved": "Das Gerät wurde getrennt, aber die Änderung konnte nicht gespeichert werden. Nach einem Neustart ist es wieder gekoppelt: {0}",
   "RemoteDecks_StartFailed": "Remote-Decks konnten nicht gestartet werden: {0}",
   "RemoteDecks_Devices": "Gekoppelte Geräte",
   "RemoteDecks_NoDevices": "Noch kein Gerät gekoppelt.",

@@ -268,4 +268,42 @@ public sealed class ServerTests : IAsyncLifetime
             Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         }
     }
+
+    [Fact]
+    public async Task IdleConnectionIsClosed()
+    {
+        using TcpClient client = new();
+        await client.ConnectAsync(IPAddress.Loopback, _service.Port);
+        using System.Net.Security.SslStream tls = new(client.GetStream(), false, (_, _, _, _) => true);
+        await tls.AuthenticateAsClientAsync("localhost");
+
+        using CancellationTokenSource timeout = new(Patience);
+        Assert.Equal(0, await tls.ReadAsync(new byte[1], timeout.Token));
+    }
+
+    [Fact]
+    public async Task RemovedAndSwitchedOffWhenTheFileCannotBeWritten()
+    {
+        DeviceCredentials device = await PairDevice();
+        using ClientWebSocket socket = await Connect();
+        await Greet(socket, HelloMessage(device));
+        Directory.CreateDirectory(_dir.File("remote-devices.json") + ".tmp");
+
+        Assert.ThrowsAny<Exception>(() => _service.Remove(device.Id));
+        Assert.Equal("removed", (await Receive(socket)).Reason);
+
+        await _service.SetEnabledAsync(false);
+        Assert.Equal(RemoteDeckState.Failed, _service.State);
+        await Assert.ThrowsAnyAsync<Exception>(() => Connect());
+    }
+
+    [Fact]
+    public async Task RestartCancelsThePairingCode()
+    {
+        string code = NewCode();
+        await _service.SetPortAsync(FreePort());
+
+        using ClientWebSocket socket = await Connect();
+        Assert.Equal("code-invalid", (await Greet(socket, PairMessage(code))).Reason);
+    }
 }

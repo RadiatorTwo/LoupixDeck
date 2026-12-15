@@ -27,6 +27,7 @@ public sealed partial class RemoteDecksViewModel : ViewModelBase, IDisposable
     private readonly IRemoteDeckService _service;
     private readonly DispatcherTimer _countdown;
     private PairingOffer _offer;
+    private string _saveError;
 
     public RemoteDecksViewModel(IRemoteDeckService service)
     {
@@ -80,8 +81,13 @@ public sealed partial class RemoteDecksViewModel : ViewModelBase, IDisposable
     [RelayCommand(CanExecute = nameof(CanApplyPort))]
     private async Task ApplyPort()
     {
-        if (TryGetPort(out int port))
-            await _service.SetPortAsync(port);
+        if (!TryGetPort(out int port))
+            return;
+
+        // The shown code names the old port.
+        if (HasCode)
+            CancelCode();
+        await _service.SetPortAsync(port);
     }
 
     private bool TryGetPort(out int port) =>
@@ -98,8 +104,20 @@ public sealed partial class RemoteDecksViewModel : ViewModelBase, IDisposable
     {
         bool confirmed = await ConfirmDialogHelper.AskYesNoAsync(WindowHelper.GetActiveWindow() ?? WindowHelper.GetMainWindow(),
             Loc.Tr("RemoteDecks_RemoveTitle"), Loc.Tr("RemoteDecks_RemoveMessage", row.Name));
-        if (confirmed)
+        if (!confirmed)
+            return;
+
+        _saveError = null;
+        try
+        {
             await Task.Run(() => _service.Remove(row.Id));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _saveError = Loc.Tr("RemoteDecks_RemoveNotSaved", ex.Message);
+        }
+
+        Refresh();
     }
 
     // ───────── Pairing ─────────
@@ -207,13 +225,13 @@ public sealed partial class RemoteDecksViewModel : ViewModelBase, IDisposable
         ApplyPortCommand.NotifyCanExecuteChanged();
         ShowCodeCommand.NotifyCanExecuteChanged();
 
-        ErrorText = !IsFailed ? null
+        ErrorText = !IsFailed ? _saveError
             : _service.PortInUse ? Loc.Tr("RemoteDecks_PortInUse", _service.Port)
             : Loc.Tr("RemoteDecks_StartFailed", _service.Error);
 
         // The server went away under an open code.
         if (HasCode && !IsRunning)
-            HideCode(null);
+            CancelCode();
 
         IReadOnlyList<RemoteDeviceInfo> devices = _service.Devices;
         Replace(Devices, devices.Where(static d => !d.IsRemoved).Select(ToRow));

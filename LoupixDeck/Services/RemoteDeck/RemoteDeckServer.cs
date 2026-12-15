@@ -58,12 +58,14 @@ public sealed class RemoteDeckServer(RemoteDeviceStore store, RemoteDeckAuthenti
         {
             kestrel.AddServerHeader = false;
             kestrel.Limits.RequestHeadersTimeout = options.GreetingTimeout;
+            // Applies until the first byte of a request; the default is over two minutes.
+            kestrel.Limits.KeepAliveTimeout = options.GreetingTimeout;
             kestrel.Limits.MaxConcurrentConnections = 256;
             kestrel.ListenAnyIP(port, listen =>
             {
                 // WebSockets need HTTP/1.1.
                 listen.Protocols = HttpProtocols.Http1;
-                listen.UseHttps(certificate);
+                listen.UseHttps(certificate, https => https.HandshakeTimeout = options.GreetingTimeout);
             });
         });
 
@@ -199,28 +201,32 @@ public sealed class RemoteDeckServer(RemoteDeviceStore store, RemoteDeckAuthenti
             Host = new HostInfo(store.HostId, Environment.MachineName, AppVersion),
             Device = new DeviceCredentials(result.Device.Id, result.Token)
         });
-        Register(session);
+        Register(session, result.Token ?? first.Message.Token);
         if (result.Token != null)
             Paired?.Invoke(result.Device);
         return session;
     }
 
-    private void Register(RemoteDeckSession session)
+    private void Register(RemoteDeckSession session, string token)
     {
         string id = session.Device.Id;
         RemoteDeckSession older;
         lock (_gate)
         {
+            // The device may have been removed or given to another phone since the token was checked.
+            // Checked under the lock, so an outdated session never takes the place of a newer one.
+            if (store.Authenticate(id, token) == null)
+            {
+                session.Close(RejectReasons.Removed);
+                return;
+            }
+
             _sessions.TryGetValue(id, out older);
             _sessions[id] = session;
         }
 
         Console.WriteLine($"[RemoteDeck] '{session.Device.Name}' ({id}) connected.");
         older?.Close(RejectReasons.Replaced);
-
-        // Removed between the token check and the registration.
-        if (store.Devices.FirstOrDefault(d => d.Id == id) is not { IsRemoved: false })
-            session.Close(RejectReasons.Removed);
         SessionsChanged?.Invoke();
     }
 

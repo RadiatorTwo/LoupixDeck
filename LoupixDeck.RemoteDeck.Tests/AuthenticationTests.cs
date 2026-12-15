@@ -176,4 +176,40 @@ public sealed class AuthenticationTests : IDisposable
         message = PairWith(_codes.Issue(null).Code) with { Client = null };
         Assert.Equal("Remote deck", _authenticator.Authenticate(message, Address).Device.Name);
     }
+
+    /// <summary>A directory in the place of the temporary file makes every write fail.</summary>
+    private void BlockWrites() => Directory.CreateDirectory(StorePath + ".tmp");
+
+    [Fact]
+    public void KnownDeviceConnectsWhenTheFileCannotBeWritten()
+    {
+        AuthResult paired = Pair();
+        BlockWrites();
+
+        Assert.Null(_authenticator.Authenticate(Hello(paired.Device.Id, paired.Token), Address).Reason);
+    }
+
+    [Fact]
+    public void FailedPairingChangesNothing()
+    {
+        AuthResult paired = Pair();
+        BlockWrites();
+
+        Assert.ThrowsAny<Exception>(() => Pair());
+        Assert.ThrowsAny<Exception>(() => Pair(paired.Device.Id));
+
+        Assert.Equal(paired.Device.Id, Assert.Single(_store.Devices).Id);
+        Assert.NotNull(_store.Authenticate(paired.Device.Id, paired.Token));
+    }
+
+    [Fact]
+    public void RemovalTakesEffectWhenTheFileCannotBeWritten()
+    {
+        AuthResult paired = Pair();
+        BlockWrites();
+
+        Assert.ThrowsAny<Exception>(() => _store.Remove(paired.Device.Id));
+
+        Assert.Null(_store.Authenticate(paired.Device.Id, paired.Token));
+    }
 }

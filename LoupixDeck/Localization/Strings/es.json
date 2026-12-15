@@ -1777,6 +1777,7 @@
   "RemoteDecks_StateRunning": "Listo",
   "RemoteDecks_StateFailed": "Error",
   "RemoteDecks_PortInUse": "Otro programa usa el puerto {0}. Elige otro puerto.",
+  "RemoteDecks_RemoveNotSaved": "El dispositivo se desconectó, pero no se pudo guardar el cambio. Tras reiniciar volverá a estar vinculado: {0}",
   "RemoteDecks_StartFailed": "No se pudieron iniciar los decks remotos: {0}",
   "RemoteDecks_Devices": "Dispositivos vinculados",
   "RemoteDecks_NoDevices": "Aún no hay dispositivos vinculados.",
