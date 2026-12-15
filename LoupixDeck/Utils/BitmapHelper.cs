@@ -3249,7 +3249,7 @@ public static class BitmapHelper
                 canvas,
                 entry.Text,
                 entry.TextColor.ToSKColor(),
-                entry.TextSize,
+                entry.TextSize * FixedTextScale(height),
                 centered: true,
                 posX: 0,
                 posY: 0,
@@ -4712,6 +4712,10 @@ public static class BitmapHelper
         }
     }
 
+    /// <summary>Factor for a text size that was chosen for the keys of USB decks, which have 74 to
+    /// 96 px. Those get it as it is; the 180 px keys of a remote deck need twice the size.</summary>
+    private static int FixedTextScale(int keySize) => Math.Max(1, keySize / 90);
+
     public static SKBitmap RenderTextToBitmap(string text, int imageWidth, int imageHeight)
     {
         // Create an SKBitmap for rendering
@@ -4726,7 +4730,7 @@ public static class BitmapHelper
             canvas,
             text,
             SKColors.White,
-            14,
+            14 * FixedTextScale(imageHeight),
             true,
             0,
             0,

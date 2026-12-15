@@ -451,7 +451,12 @@ public static class ServiceCollectionExtensions
             return config;
         });
 
-        collection.AddSingleton<IDeviceService, LoupedeckDeviceService>();
+        Func<LoupedeckDevice.Device.LoupedeckDevice> createDevice = deviceInfo.IsRemote
+            ? () => new LoupedeckDevice.Device.RemoteDeckDevice(
+                root.GetRequiredService<Services.RemoteDeck.IRemoteDeckService>().Links.Get(resolved.Serial))
+            : null;
+        collection.AddSingleton<IDeviceService>(provider =>
+            new LoupedeckDeviceService(provider.GetRequiredService<LoupedeckConfig>(), deviceInfo, createDevice));
         collection.AddSingleton<IPageManager, PageManager>();
         collection.AddSingleton<IWorkspaceActivationService, WorkspaceActivationService>();
         collection.AddSingleton<Services.History.IWorkspaceHistoryService, Services.History.WorkspaceHistoryService>();

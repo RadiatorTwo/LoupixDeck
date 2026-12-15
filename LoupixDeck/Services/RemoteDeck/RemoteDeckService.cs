@@ -37,6 +37,9 @@ public interface IRemoteDeckService
     /// <summary>Every device that was ever paired, removed ones included.</summary>
     IReadOnlyList<RemoteDeviceInfo> Devices { get; }
 
+    /// <summary>The decks, and which of them should be running as a device.</summary>
+    RemoteDeckLinks Links { get; }
+
     /// <summary>State or devices changed. Raised on any thread.</summary>
     event Action Changed;
 
@@ -83,8 +86,9 @@ public sealed class RemoteDeckService : IRemoteDeckService, IAsyncDisposable
     {
         _certificatePath = certificatePath;
         _store = new RemoteDeviceStore(storePath);
+        Links = new RemoteDeckLinks(options.DetachDelay);
         _server = new RemoteDeckServer(_store,
-            new RemoteDeckAuthenticator(_store, _codes, new AttemptLimiter(TimeProvider.System)), options);
+            new RemoteDeckAuthenticator(_store, _codes, new AttemptLimiter(TimeProvider.System)), Links, options);
         _store.Changed += RaiseChanged;
         _server.SessionsChanged += RaiseChanged;
         _server.Paired += device => Paired?.Invoke(device);
@@ -98,6 +102,7 @@ public sealed class RemoteDeckService : IRemoteDeckService, IAsyncDisposable
     public bool PortInUse { get; private set; }
     public int Port => _store.Port;
     public string HostId => _store.HostId;
+    public RemoteDeckLinks Links { get; }
 
     /// <summary>Fingerprint of the certificate; null before the first start.</summary>
     public string Fingerprint => _certificate == null ? null : RemoteDeckCertificate.Fingerprint(_certificate);
@@ -144,6 +149,7 @@ public sealed class RemoteDeckService : IRemoteDeckService, IAsyncDisposable
         finally
         {
             _server.Disconnect(deviceId, RejectReasons.Removed);
+            Links.Detach(deviceId);
         }
     }
 

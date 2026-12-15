@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -10,12 +11,14 @@ namespace LoupixDeck.Services.RemoteDeck;
 public static class RemoteDeckProtocol
 {
     public const int Major = 1;
-    public const int Minor = 0;
+    public const int Minor = 1;
     public const int DefaultPort = 47815;
     public const string Path = "/deck";
 
     /// <summary>Largest message a client may send.</summary>
     public const int MaxClientMessageBytes = 16 * 1024;
+
+    private const byte ImageKind = 1;
 
     public static readonly ProtocolVersion Version = new(Major, Minor);
 
@@ -42,6 +45,19 @@ public static class RemoteDeckProtocol
     }
 
     public static byte[] Write(RemoteDeckMessage message) => JsonSerializer.SerializeToUtf8Bytes(message, Options);
+
+    /// <summary>The binary message that makes an image known to the client.</summary>
+    public static byte[] WriteImage(ulong id, ReadOnlySpan<byte> webp)
+    {
+        byte[] message = new byte[1 + sizeof(ulong) + webp.Length];
+        message[0] = ImageKind;
+        BinaryPrimitives.WriteUInt64BigEndian(message.AsSpan(1), id);
+        webp.CopyTo(message.AsSpan(1 + sizeof(ulong)));
+        return message;
+    }
+
+    /// <summary>An image id as control messages write it.</summary>
+    public static string ImageId(ulong id) => id.ToString("x16");
 }
 
 public static class RemoteDeckMessageTypes
@@ -52,6 +68,11 @@ public static class RemoteDeckMessageTypes
     public const string Rejected = "rejected";
     public const string Ping = "ping";
     public const string Pong = "pong";
+    public const string Layout = "layout";
+    public const string Keys = "keys";
+    public const string Forget = "forget";
+    public const string Shown = "shown";
+    public const string Key = "key";
 }
 
 public static class RejectReasons
@@ -74,6 +95,9 @@ public sealed record HostInfo(string Id, string Name, string Version);
 
 public sealed record DeviceCredentials(string Id, string Token);
 
+/// <summary>The image a key shows.</summary>
+public sealed record KeyImageRef(int Index, string Image);
+
 /// <summary>Every control message; the fields a type does not use are null and not written.</summary>
 public sealed record RemoteDeckMessage
 {
@@ -88,4 +112,13 @@ public sealed record RemoteDeckMessage
     public DeviceCredentials Device { get; init; }
     public string Reason { get; init; }
     public long? N { get; init; }
+    public int? ImageCache { get; init; }
+    public int? Columns { get; init; }
+    public int? Rows { get; init; }
+    public int? Dials { get; init; }
+    public int? KeySize { get; init; }
+    public IReadOnlyList<KeyImageRef> Keys { get; init; }
+    public IReadOnlyList<string> Images { get; init; }
+    public int? Index { get; init; }
+    public bool? Down { get; init; }
 }

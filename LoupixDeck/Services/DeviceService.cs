@@ -40,6 +40,7 @@ public class LoupedeckDeviceService : IDeviceService
 {
     private readonly LoupedeckConfig _config;
     private readonly DeviceRegistry.DeviceInfo _deviceInfo;
+    private readonly Func<LoupedeckDevice.Device.LoupedeckDevice> _createDevice;
     private readonly AutoResetEvent _deviceCreatedEvent = new(false);
 
     public LoupedeckDevice.Device.LoupedeckDevice Device { get; private set; }
@@ -47,8 +48,13 @@ public class LoupedeckDeviceService : IDeviceService
     public int TouchButtonCount => Device?.TouchButtonCount ?? 0;
     public int RotaryButtonCount => Device?.RotaryCount ?? 0;
 
-    public LoupedeckDeviceService(LoupedeckConfig config, DeviceRegistry.DeviceInfo deviceInfo)
+    /// <param name="config">The device's config.</param>
+    /// <param name="deviceInfo">The device's model.</param>
+    /// <param name="createDevice">Creates a device that is not opened by port and baud rate, or null.</param>
+    public LoupedeckDeviceService(LoupedeckConfig config, DeviceRegistry.DeviceInfo deviceInfo,
+        Func<LoupedeckDevice.Device.LoupedeckDevice> createDevice = null)
     {
+        _createDevice = createDevice;
         _config = config;
         _deviceInfo = deviceInfo;
     }
@@ -67,7 +73,7 @@ public class LoupedeckDeviceService : IDeviceService
             if (deviceBaudrate <= 0)
                 deviceBaudrate = _deviceInfo?.Baudrate ?? LoupedeckDevice.Constants.DefaultBaudrate;
 
-            Device = (LoupedeckDevice.Device.LoupedeckDevice)Activator.CreateInstance(
+            Device = _createDevice?.Invoke() ?? (LoupedeckDevice.Device.LoupedeckDevice)Activator.CreateInstance(
                 type,
                 null, // host
                 devicePort,

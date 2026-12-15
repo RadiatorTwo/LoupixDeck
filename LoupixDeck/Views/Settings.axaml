@@ -228,11 +228,11 @@
                             </Border>
 
                             <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" Margin="0,10,0,0">
-                                <TextBlock Grid.Row="0" Grid.Column="0" Classes="label" Text="{loc:Tr Settings_Port}" />
-                                <TextBlock Grid.Row="0" Grid.Column="1" Classes="value" Text="{Binding Config.DevicePort}" />
+                                <TextBlock Grid.Row="0" Grid.Column="0" Classes="label" Text="{loc:Tr Settings_Port}" IsVisible="{Binding HasPort}" />
+                                <TextBlock Grid.Row="0" Grid.Column="1" Classes="value" Text="{Binding Config.DevicePort}" IsVisible="{Binding HasPort}" />
 
-                                <TextBlock Grid.Row="1" Grid.Column="0" Classes="label" Text="{loc:Tr Settings_Baudrate}" Margin="0,8,0,0"/>
-                                <TextBlock Grid.Row="1" Grid.Column="1" Classes="value" Text="{Binding Config.DeviceBaudrate}" Margin="0,8,0,0"/>
+                                <TextBlock Grid.Row="1" Grid.Column="0" Classes="label" Text="{loc:Tr Settings_Baudrate}" Margin="0,8,0,0" IsVisible="{Binding HasPort}"/>
+                                <TextBlock Grid.Row="1" Grid.Column="1" Classes="value" Text="{Binding Config.DeviceBaudrate}" Margin="0,8,0,0" IsVisible="{Binding HasPort}"/>
 
                                 <TextBlock Grid.Row="2" Grid.Column="0" Classes="label" Text="{loc:Tr Settings_Firmware}" Margin="0,8,0,0"/>
                                 <TextBlock Grid.Row="2" Grid.Column="1" Classes="value" Text="{Binding DeviceVersion}" Margin="0,8,0,0"/>

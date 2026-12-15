@@ -18,7 +18,7 @@ public sealed class ServerTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         _service = new RemoteDeckService(_dir.File("remote-devices.json"), _dir.File("cert.pfx"),
-            new RemoteDeckServerOptions { GreetingTimeout = TimeSpan.FromSeconds(1) });
+            new RemoteDeckServerOptions { GreetingTimeout = TimeSpan.FromSeconds(1), DetachDelay = TimeSpan.FromSeconds(1) });
         await _service.SetPortAsync(FreePort());
         await _service.SetEnabledAsync(true);
         Assert.Equal(RemoteDeckState.Running, _service.State);
@@ -51,17 +51,21 @@ public sealed class ServerTests : IAsyncLifetime
     private static Task Send(ClientWebSocket socket, RemoteDeckMessage message) =>
         socket.SendAsync(RemoteDeckProtocol.Write(message), WebSocketMessageType.Text, true, CancellationToken.None);
 
-    /// <summary>The next message, or null when the connection ended.</summary>
+    /// <summary>The next message apart from the layout, which follows every greeting, or null when the
+    /// connection ended.</summary>
     private static async Task<RemoteDeckMessage> Receive(ClientWebSocket socket)
     {
         using CancellationTokenSource timeout = new(Patience);
         byte[] buffer = new byte[64 * 1024];
         try
         {
-            WebSocketReceiveResult result = await socket.ReceiveAsync(buffer, timeout.Token);
-            if (result.MessageType == WebSocketMessageType.Close) return null;
-            Assert.True(RemoteDeckProtocol.TryParse(buffer.AsSpan(0, result.Count), out RemoteDeckMessage message));
-            return message;
+            while (true)
+            {
+                WebSocketReceiveResult result = await socket.ReceiveAsync(buffer, timeout.Token);
+                if (result.MessageType == WebSocketMessageType.Close) return null;
+                Assert.True(RemoteDeckProtocol.TryParse(buffer.AsSpan(0, result.Count), out RemoteDeckMessage message));
+                if (message.Type != "layout") return message;
+            }
         }
         catch (WebSocketException)
         {
@@ -199,6 +203,37 @@ public sealed class ServerTests : IAsyncLifetime
         socket.Abort();
 
         await Eventually(() => !_service.Devices.Single().IsConnected);
+    }
+
+    [Fact]
+    public async Task DeckComesAndGoesWithTheConnection()
+    {
+        DeviceCredentials device = await PairDevice();
+        await Eventually(() => _service.Links.AttachedIds.Count == 0);
+
+        ClientWebSocket socket = await Connect();
+        await Greet(socket, HelloMessage(device));
+        await Eventually(() => _service.Links.AttachedIds.SequenceEqual([device.Id]));
+
+        RemoteDeckLink link = _service.Links.Get(device.Id);
+        TaskCompletionSource<(int, bool)> press = new();
+        link.Key += (index, down) => press.TrySetResult((index, down));
+        await Send(socket, new RemoteDeckMessage { Type = "key", Index = 2, Down = true });
+        Assert.Equal((2, true), await press.Task.WaitAsync(Patience));
+
+        using (SkiaSharp.SKBitmap bitmap = new(180, 180))
+            link.Screen.Write(0, bitmap, 0, 0);
+        link.Show();
+        byte[] buffer = new byte[64 * 1024];
+        WebSocketReceiveResult result;
+        do result = await socket.ReceiveAsync(buffer, CancellationToken.None).WaitAsync(Patience);
+        while (result.MessageType != WebSocketMessageType.Binary);
+        Assert.Equal(1, buffer[0]);
+        Assert.Equal("keys", (await Receive(socket)).Type);
+
+        _service.Remove(device.Id);
+        Assert.Empty(_service.Links.AttachedIds);
+        socket.Dispose();
     }
 
     [Fact]

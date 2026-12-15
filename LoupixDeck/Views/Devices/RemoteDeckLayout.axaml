@@ -1,0 +1,168 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:LoupixDeck.Localization"
+             xmlns:vm="using:LoupixDeck.ViewModels"
+             xmlns:controls="using:LoupixDeck.Views.Controls"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:models="clr-namespace:LoupixDeck.Models"
+             mc:Ignorable="d"
+             x:Class="LoupixDeck.Views.Devices.RemoteDeckLayout"
+             x:DataType="vm:MainWindowViewModel"
+             x:Name="RootControl">
+    <UserControl.Styles>
+        <!-- Touch keys: chrome-free so only the rendered image shows, with the dark
+             bezel behind it filling the gaps and rounded corners. No grey button
+             background in any state (hover, press, focus, dialog). -->
+        <Style Selector="Button[Tag=Touch]">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Focusable" Value="False" />
+            <!-- The window's style gives every touch key a fixed size; these fill their cell. -->
+            <Setter Property="Width" Value="NaN" />
+            <Setter Property="Height" Value="NaN" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Grid>
+                        <ContentPresenter Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        <!-- Hover / selection highlight, tracing the key's own edge. The selected state
+                             follows the bound TouchButton's IsSelected (single click selects). -->
+                        <Border Name="HighlightBorder"
+                                Margin="0" CornerRadius="14"
+                                BorderThickness="3" BorderBrush="Transparent"
+                                IsHitTestVisible="False"
+                                Classes.selected="{Binding ((models:LoupedeckButton)CommandParameter).IsSelected, RelativeSource={RelativeSource TemplatedParent}, FallbackValue=False}" />
+                        <!-- Editor-only hint (issue #306): the tile has a command but no visible layer, so
+                             it would look unused. Never part of the rendered image sent to the device. -->
+                        <Ellipse Name="CommandBadge"
+                                 Width="10" Height="10" Margin="0,13,13,0"
+                                 HorizontalAlignment="Right" VerticalAlignment="Top"
+                                 Fill="{StaticResource PageActiveBorderBrush}"
+                                 Stroke="#99000000" StrokeThickness="1.5"
+                                 IsHitTestVisible="False"
+                                 IsVisible="{Binding ((models:TouchButton)CommandParameter).ShowsCommandHint, RelativeSource={RelativeSource TemplatedParent}, FallbackValue=False}" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <!-- MouseOver: a subtle border. -->
+        <Style Selector="Button[Tag=Touch]:pointerover /template/ Border#HighlightBorder">
+            <Setter Property="BorderBrush" Value="#803D9BFF" />
+        </Style>
+        <!-- Selected (single click): solid accent border; declared last so it wins over hover. -->
+        <Style Selector="Button[Tag=Touch] /template/ Border#HighlightBorder.selected">
+            <Setter Property="BorderBrush" Value="{StaticResource PageActiveBorderBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <!-- A phone or another client that acts as a deck: the key grid and nothing around it. The grid
+         comes from the config, so it follows the device's columns. There is no picture of the device,
+         because its look and orientation are not known. Body units are design units of 720x592. -->
+    <controls:DeviceZoomPanel BaseWidth="620" Zoom="{Binding ViewZoom}" HorizontalAlignment="Center"
+                              Tapped="OnBackgroundTapped"
+                              ContextRequested="OnButtonContextRequested">
+
+        <Grid Width="720" Height="592" controls:DeviceZoomPanel.IsBody="True">
+
+            <Border CornerRadius="36" Background="{DynamicResource DeviceBodyBrush}"
+                    BorderBrush="{DynamicResource DeviceButtonBorder}" BorderThickness="2" />
+            <Border Margin="28" CornerRadius="20" Background="{DynamicResource DeviceBezelBrush}" />
+
+            <ItemsControl Width="640" Height="480" Margin="0,40,0,0"
+                          HorizontalAlignment="Center" VerticalAlignment="Top"
+                          ItemsSource="{Binding LoupedeckController.Config.CurrentTouchButtonPage.TouchButtons}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Columns="{Binding GridColumns}" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="models:TouchButton">
+                        <Button Tag="Touch" Margin="5" CommandParameter="{Binding}"
+                                HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                                Loaded="OnKeyLoaded"
+                                Tapped="OnButtonTapped" DoubleTapped="OnButtonDoubleTapped">
+                            <Border CornerRadius="14" ClipToBounds="True">
+                                <controls:DevicePreviewImage DeviceImage="{Binding RenderedImage}" />
+                            </Border>
+                        </Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <!-- Exclusive-mode overlay: while a provider owns the device, none of the
+                 on-screen controls reflect or affect it, so cover the whole device and
+                 swallow all input with a notice. -->
+            <Border IsVisible="{Binding IsExclusiveModeActive}"
+                    Background="#E60F0F0F"
+                    BorderBrush="{StaticResource SelectedBrush}"
+                    BorderThickness="2"
+                    CornerRadius="36">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
+                    <TextBlock Text="{loc:Tr Device_ExclusiveModeActive}"
+                               FontSize="22" FontWeight="Bold" Foreground="White"
+                               HorizontalAlignment="Center" />
+                    <TextBlock Text="{Binding ExclusiveModeTitle}"
+                               FontSize="16" Foreground="#CCCCCC"
+                               HorizontalAlignment="Center"
+                               IsVisible="{Binding ExclusiveModeTitle, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <TextBlock Text="{loc:Tr Device_TheDeviceIsBeingControlled}"
+                               FontSize="12" Foreground="#999999"
+                               TextWrapping="Wrap" MaxWidth="420" TextAlignment="Center"
+                               HorizontalAlignment="Center" />
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Touch page pager, below the key grid it controls. -->
+        <Panel HorizontalAlignment="Center" Margin="0,0,0,12"
+               controls:DeviceZoomPanel.Edge="Bottom"
+               controls:DeviceZoomPanel.AnchorY="546">
+            <!-- While a custom folder is open its breadcrumbs take the pager's place. -->
+            <controls:FolderBreadcrumbBar HorizontalAlignment="Center" IsVisible="{Binding IsFolderOpen}" />
+            <Border Classes="Pager" HorizontalAlignment="Center" IsVisible="{Binding !IsFolderOpen}">
+                <Border.ContextFlyout>
+                    <MenuFlyout>
+                        <MenuItem Header="{loc:Tr Device_AddTouchPage}" Command="{Binding AddTouchPageCommand}" />
+                        <MenuItem Header="{loc:Tr Device_DuplicateTouchPage}" Command="{Binding DuplicateTouchPageCommand}" />
+                        <MenuItem Header="{loc:Tr Device_DeleteCurrentTouchPage}" Command="{Binding DeleteTouchPageCommand}" />
+                    </MenuFlyout>
+                </Border.ContextFlyout>
+                <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                    <Button Classes="PagerBtn PagerNav" Content="&#8249;"
+                            ToolTip.Tip="{loc:Tr Device_PreviousTouchPage}"
+                            Command="{Binding PreviousTouchPageCommand}" />
+                    <TextBox Classes="PageName"
+                             Tag="{x:Static vm:PageSlot.Touch}"
+                             Text="{Binding LoupedeckController.Config.CurrentTouchButtonPage.Name, Mode=TwoWay}"
+                             PlaceholderText="{Binding LoupedeckController.Config.CurrentTouchButtonPage.PageName}"
+                             KeyDown="OnPageNameKeyDown" LostFocus="OnPageNameCommit" />
+                    <Button Classes="PagerBtn PagerNav" Content="&#8250;"
+                            ToolTip.Tip="{loc:Tr Device_NextTouchPage}"
+                            Command="{Binding NextTouchPageCommand}" />
+                    <TextBlock Classes="PageCount"
+                               Text="{Binding LoupedeckController.Config.TouchPageLabel}"
+                               ToolTip.Tip="{loc:Tr Device_CurrentTotalTouchPages}" />
+                    <Button Classes="PagerBtn" Content="+"
+                            ToolTip.Tip="{loc:Tr Device_AddTouchPage}"
+                            Command="{Binding AddTouchPageCommand}" />
+                    <Button Classes="PagerBtn"
+                            ToolTip.Tip="{loc:Tr Device_DuplicateTouchPage}"
+                            Command="{Binding DuplicateTouchPageCommand}">
+                        <TextBlock FontFamily="{StaticResource MdiFont}" Text="&#xF018F;" />
+                    </Button>
+                    <Button Classes="PagerBtn delete" Content="&#10005;"
+                            ToolTip.Tip="{loc:Tr Device_DeleteCurrentTouchPage}"
+                            Command="{Binding DeleteTouchPageCommand}" />
+                </StackPanel>
+            </Border>
+        </Panel>
+
+    </controls:DeviceZoomPanel>
+</UserControl>

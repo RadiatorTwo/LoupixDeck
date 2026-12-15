@@ -133,16 +133,21 @@ public partial class MainWindowViewModel : ViewModelBase
     public string DeviceSlug { get; }
 
     /// <summary>Human label for this device's tab in the shell's device switcher. A trimmed serial
-    /// suffix is added only while another unit of the same model is running, to tell the two apart.</summary>
-    public string DeviceName =>
-        !string.IsNullOrEmpty(_serial) &&
+    /// suffix is added only while another unit of the same model is running, to tell the two apart.
+    /// A device with a name of its own shows that instead.</summary>
+    public string DeviceName => _ownName ??
+        (!string.IsNullOrEmpty(_serial) &&
         _hostRegistry.Hosts.Any(h => h.Device.Slug == DeviceSlug &&
                                      !string.Equals(h.Device.ScopeKey, ScopeKey, StringComparison.OrdinalIgnoreCase))
             ? $"{_modelName} · {ShortSerial(_serial)}"
-            : _modelName;
+            : _modelName);
+
+    /// <summary>Columns of the key grid, for a layout that is not made for one model.</summary>
+    public int GridColumns => _geometry.Columns;
 
     private readonly string _modelName;
     private readonly string _serial;
+    private readonly string _ownName;
     private readonly IDeviceHostRegistry _hostRegistry;
 
     private void OnHostsChanged(DeviceHost _) =>
@@ -346,6 +351,7 @@ public partial class MainWindowViewModel : ViewModelBase
         DeviceSlug = deviceInfo.Slug;
         _modelName = deviceInfo.Name;
         _serial = resolved?.Serial;
+        _ownName = resolved?.OwnName;
         ScopeKey = resolved?.ScopeKey ?? deviceInfo.Slug;
         _dynamicTextManager = dynamicTextManager;
         _buttonAnimationManager = buttonAnimationManager;

@@ -33,8 +33,8 @@ public static class ActiveDeviceResolver
     /// ambiguous.</summary>
     public static void RememberActive(ResolvedDevice device)
     {
-        // A virtual device must not become the one a normal start prefers.
-        if (device == null || VirtualDevice.IsVirtual(device)) return;
+        // Neither a virtual nor a remote device must become the one a normal start prefers.
+        if (device == null || device.Info.IsRemote || VirtualDevice.IsVirtual(device)) return;
         try
         {
             var path = Path.Combine(FileDialogHelper.GetConfigDir(), MarkerFile);
@@ -121,8 +121,8 @@ public static class ActiveDeviceResolver
             return connected[0];
         }
 
-        // 0 connected. Fall back to existing configs.
-        var configs = EnumerateConfigDevices();
+        // 0 connected. Fall back to existing configs. A remote deck is started by its connection.
+        var configs = EnumerateConfigDevices().Where(d => !d.Info.IsRemote).ToList();
         if (configs.Count == 0)
         {
             Console.WriteLine("[ActiveDeviceResolver] Nothing connected and no config — starting without a device.");

@@ -108,8 +108,8 @@ public sealed class HotPlugManager : IHotPlugManager
                     continue;
                 }
 
-                // A virtual device never appears in a USB scan and is never unplugged.
-                if (_detaching.Contains(key) || VirtualDevice.IsVirtual(host.Device))
+                // A virtual or remote device never appears in a USB scan and is never unplugged.
+                if (_detaching.Contains(key) || host.Device.Info.IsRemote || VirtualDevice.IsVirtual(host.Device))
                     continue;
 
                 var misses = _missCounts.GetValueOrDefault(key) + 1;

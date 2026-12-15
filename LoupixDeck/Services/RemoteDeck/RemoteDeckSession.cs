@@ -7,13 +7,14 @@ namespace LoupixDeck.Services.RemoteDeck;
 /// One connection of an authenticated device. Sending only queues, so a slow network never blocks the
 /// caller.
 /// </summary>
-public sealed class RemoteDeckSession
+public sealed class RemoteDeckSession : IRemoteDeckSession
 {
     private static readonly TimeSpan CloseTimeout = TimeSpan.FromSeconds(2);
 
     private readonly WebSocket _socket;
     private readonly RemoteDeckServerOptions _options;
-    private readonly Channel<byte[]> _outgoing = Channel.CreateUnbounded<byte[]>(new UnboundedChannelOptions { SingleReader = true });
+    private readonly Channel<(byte[] Data, WebSocketMessageType Type)> _outgoing =
+        Channel.CreateUnbounded<(byte[] Data, WebSocketMessageType Type)>(new UnboundedChannelOptions { SingleReader = true });
     private readonly CancellationTokenSource _lifetime;
     private long _lastReceived = Environment.TickCount64;
     private volatile bool _closing;
@@ -28,8 +29,15 @@ public sealed class RemoteDeckSession
 
     public RemoteDevice Device { get; }
 
+    /// <summary>A message the session does not answer itself. Raised on the receiving thread.</summary>
+    internal event Action<RemoteDeckMessage> Received;
+
     /// <summary>Queues a message. Does nothing once the session is closing.</summary>
-    public void Send(RemoteDeckMessage message) => _outgoing.Writer.TryWrite(RemoteDeckProtocol.Write(message));
+    public void Send(RemoteDeckMessage message) =>
+        _outgoing.Writer.TryWrite((RemoteDeckProtocol.Write(message), WebSocketMessageType.Text));
+
+    /// <inheritdoc />
+    public void SendImage(byte[] message) => _outgoing.Writer.TryWrite((message, WebSocketMessageType.Binary));
 
     /// <summary>Sends <paramref name="reason"/> after everything queued so far and closes the connection.</summary>
     public void Close(string reason)
@@ -71,6 +79,8 @@ public sealed class RemoteDeckSession
                 Close(RejectReasons.BadMessage);
             else if (received.Message.Type == RemoteDeckMessageTypes.Ping)
                 Send(new RemoteDeckMessage { Type = RemoteDeckMessageTypes.Pong, N = received.Message.N });
+            else
+                Received?.Invoke(received.Message);
         }
     }
 
@@ -78,8 +88,8 @@ public sealed class RemoteDeckSession
     {
         try
         {
-            await foreach (byte[] message in _outgoing.Reader.ReadAllAsync(_lifetime.Token))
-                await _socket.SendAsync(message, WebSocketMessageType.Text, true, _lifetime.Token);
+            await foreach ((byte[] data, WebSocketMessageType type) in _outgoing.Reader.ReadAllAsync(_lifetime.Token))
+                await _socket.SendAsync(data, type, true, _lifetime.Token);
 
             if (_closing)
                 await _socket.CloseOutputAsync(WebSocketCloseStatus.PolicyViolation, null, _lifetime.Token);

@@ -78,14 +78,14 @@ public static class VirtualDevice
                 return null;
 
             DeviceRegistry.DeviceInfo match = DeviceRegistry.SupportedDevices
-                .FirstOrDefault(d => string.Equals(d.Slug, slug.Trim(), StringComparison.OrdinalIgnoreCase));
+                .FirstOrDefault(d => !d.IsRemote && string.Equals(d.Slug, slug.Trim(), StringComparison.OrdinalIgnoreCase));
 
             // Resolution runs at startup and again on every hot-plug reconcile; say it once.
             if (Interlocked.Exchange(ref _reported, 1) == 0)
             {
                 Console.WriteLine(match == null
                     ? $"[VirtualDevice] '{slug}' did not match any registered device; ignoring. " +
-                      $"Known slugs: {string.Join(", ", DeviceRegistry.SupportedDevices.Select(d => d.Slug).Distinct())}"
+                      $"Known slugs: {string.Join(", ", DeviceRegistry.SupportedDevices.Where(d => !d.IsRemote).Select(d => d.Slug).Distinct())}"
                     : $"[VirtualDevice] Bringing up a virtual '{match.Name}' — no hardware is used.");
             }
 
