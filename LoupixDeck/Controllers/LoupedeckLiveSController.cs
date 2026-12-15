@@ -905,6 +905,7 @@ public partial class LoupedeckLiveSController(
         exclusiveMode.StateChanged -= OnExclusiveStateChanged;
         config.PropertyChanged -= ConfigOnPropertyChanged;
         ShutdownDialLabels();
+        ShutdownDialValues();
 
         // Detach from whichever workspace's pages we are currently bound to (issue #132).
         if (_boundTouchPages != null)
@@ -1451,6 +1452,8 @@ public partial class LoupedeckLiveSController(
 
     private async void OnRotaryPageChanged(RotarySide side, int previousIndex, int newIndex)
     {
+        RefreshDialValues();
+
         // Only side-strip devices render rotary labels onto a strip.
         if (deviceService.Device?.HasSideStrips != true || side == RotarySide.Both)
             return;
@@ -1745,6 +1748,7 @@ public partial class LoupedeckLiveSController(
     /// <paramref name="includeWheel"/> is false because the caller repaints the wheel itself.</summary>
     private async Task RedrawSideStrips(bool includeWheel = true)
     {
+        RefreshDialValues();
         if (includeWheel) await RedrawWheel();
         if (deviceService.Device?.HasSideStrips != true) return;
         if (exclusiveMode.Owns(ExclusiveControlScope.SideDisplays)) return;
@@ -1832,6 +1836,9 @@ public partial class LoupedeckLiveSController(
             Interlocked.Exchange(ref _pluginValueRefreshTs[WheelSurface], System.Diagnostics.Stopwatch.GetTimestamp());
             await RedrawWheel();
         }
+
+        if (!folderNav.IsActive && ShowsDialFor(commandName))
+            RefreshDialValues();
 
         if (deviceService.Device?.HasSideStrips != true) return;
 
@@ -2367,6 +2374,7 @@ public partial class LoupedeckLiveSController(
 
         if (IsWheelIndex(globalIndex))
             return RefreshedByPlugin(WheelSurface) ? Task.CompletedTask : RedrawWheel();
+        RefreshDialValues();
         if (deviceService.Device?.HasSideStrips != true) return Task.CompletedTask;
 
         var (side, _) = ResolveRotary(globalIndex);
@@ -2981,6 +2989,8 @@ public partial class LoupedeckLiveSController(
         // provider raises many times a second. Only entering, leaving, a provider swap or a scope
         // change can change who owns the strips and the wheel.
         bool takeoverChanged = NoteExclusiveTakeover();
+        if (takeoverChanged)
+            RefreshDialValues();
 
         // A takeover that claims the side displays owns the strips too: stop any
         // plugin-strip providers (idempotent). They re-attach when exclusive mode exits
@@ -3437,6 +3447,7 @@ public partial class LoupedeckLiveSController(
 
     private async Task RedrawFolderState(bool workspaceApplying)
     {
+        RefreshDialValues();
         try
         {
             var device = deviceService.Device;
@@ -4515,6 +4526,11 @@ public partial class LoupedeckLiveSController(
                     // async void: an unhandled transport failure here would tear the process down.
                     await TryDeviceIo("setting the brightness",
                         () => deviceService.Device.SetBrightness(EffectiveBrightness));
+                    break;
+
+                case nameof(LoupedeckConfig.CurrentRotaryButtonPage):
+                    // Also raised when the page was replaced, not only when another one was chosen.
+                    RefreshDialValues();
                     break;
 
                 case nameof(LoupedeckConfig.DisplaysOffDimBrightness):
