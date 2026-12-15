@@ -2303,7 +2303,7 @@ public class LoupedeckDevice
     /// <summary>
     /// Sets the brightness level of the device.
     /// </summary>
-    public async Task SetBrightness(double value)
+    public virtual async Task SetBrightness(double value)
     {
         var byteValue = (int)Math.Clamp(
             Math.Round(value * Constants.MaxBrightness),
@@ -2351,7 +2351,7 @@ public class LoupedeckDevice
     /// sites sit in the shared controller's touch handler, so gating here rather than there
     /// keeps a device with no motor from being sent SET_VIBRATION on every touch.
     /// </summary>
-    public void Vibrate(byte pattern = Constants.VibrationPattern.Short)
+    public virtual void Vibrate(byte pattern = Constants.VibrationPattern.Short)
     {
         if (!Geometry.HasVibration) return;
 

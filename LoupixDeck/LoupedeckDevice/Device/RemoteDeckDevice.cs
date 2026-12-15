@@ -28,7 +28,7 @@ public sealed class RemoteDeckDevice : LoupedeckDevice
         Columns = DefaultColumns,
         Rows = DefaultRows,
         PhysicalKeys = true,
-        HasVibration = false,
+        HasVibration = true,
         HasLedButtons = false
     };
 
@@ -88,6 +88,17 @@ public sealed class RemoteDeckDevice : LoupedeckDevice
         _link.Show();
         return true;
     }
+
+    /// <inheritdoc />
+    public override Task SetBrightness(double value)
+    {
+        _link.SetBrightness(value);
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public override void Vibrate(byte pattern = Constants.VibrationPattern.Short) =>
+        _link.Vibrate(RemoteVibration.Steps(pattern));
 
     /// <inheritdoc />
     protected override TouchTarget GetTarget(int x, int y) => new()

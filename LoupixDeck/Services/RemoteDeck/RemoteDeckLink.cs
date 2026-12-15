@@ -34,6 +34,7 @@ public sealed class RemoteDeckLink
     private readonly Channel<(int Index, bool Down)> _input =
         Channel.CreateUnbounded<(int Index, bool Down)>(new UnboundedChannelOptions { SingleReader = true });
     private Client _client;
+    private double? _brightness;
 
     public RemoteDeckLink(string deviceId, DeviceGeometry geometry)
     {
@@ -61,6 +62,29 @@ public sealed class RemoteDeckLink
         Wake();
     }
 
+    /// <summary>Sets the brightness of the client's display, also of one that connects later.</summary>
+    /// <param name="level">From 0, which is off, to 1.</param>
+    public void SetBrightness(double level)
+    {
+        level = Math.Clamp(level, 0, 1);
+        lock (_gate)
+        {
+            if (_brightness == level)
+                return;
+
+            _brightness = level;
+            if (_client != null)
+                SendBrightness(_client.Session, level);
+        }
+    }
+
+    /// <summary>Plays a vibration, or stops it when there are no steps. Lost without a client.</summary>
+    public void Vibrate(IReadOnlyList<VibrationStep> steps)
+    {
+        lock (_gate)
+            _client?.Session.Send(new RemoteDeckMessage { Type = RemoteDeckMessageTypes.Vibrate, Steps = steps });
+    }
+
     /// <summary>Makes <paramref name="session"/> the client of this deck, in place of an earlier one.</summary>
     /// <param name="session">The connection, with the greeting complete.</param>
     /// <param name="imageCache">How many images the client keeps, or null when it did not say.</param>
@@ -77,6 +101,8 @@ public sealed class RemoteDeckLink
                 Dials = 0,
                 KeySize = Geometry.KeySize
             });
+            if (_brightness is { } level)
+                SendBrightness(session, level);
             _client = new Client(session, Geometry.GridSlots, Math.Max(imageCache ?? MinImageCache, MinImageCache));
         }
 
@@ -118,6 +144,9 @@ public sealed class RemoteDeckLink
             }
         }
     }
+
+    private static void SendBrightness(IRemoteDeckSession session, double level) =>
+        session.Send(new RemoteDeckMessage { Type = RemoteDeckMessageTypes.Brightness, Level = level });
 
     private bool IsClient(IRemoteDeckSession session) => _client != null && ReferenceEquals(_client.Session, session);
 
