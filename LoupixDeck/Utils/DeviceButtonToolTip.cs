@@ -26,17 +26,29 @@ public static class DeviceButtonToolTip
         {
             bool isDeviceButton = Equals(button.Tag, "Touch") || Equals(button.Tag, "Led") ||
                                   button.Classes.Contains("Dial") || button.Classes.Contains("Knob");
-            if (!isDeviceButton || ToolTip.GetTip(button) is not (null or Placeholder))
-                continue;
-
-            ToolTip.SetTip(button, Placeholder);
-            ToolTip.AddToolTipOpeningHandler(button, OnToolTipOpening);
+            if (isDeviceButton && ToolTip.GetTip(button) is (null or Placeholder))
+                Attach(button);
         }
+    }
+
+    /// <summary>Hooks a single button, for a layout that creates its buttons from a template. Hooking it
+    /// again changes nothing.</summary>
+    public static void Attach(Button button)
+    {
+        ToolTip.SetTip(button, Placeholder);
+        ToolTip.RemoveToolTipOpeningHandler(button, OnToolTipOpening);
+        ToolTip.AddToolTipOpeningHandler(button, OnToolTipOpening);
     }
 
     private static void OnToolTipOpening(object sender, CancelRoutedEventArgs e)
     {
-        if (sender is not Button button || button.DataContext is not MainWindowViewModel viewModel)
+        if (sender is not Button button)
+            return;
+
+        // A button from a template has its key as data context, the layout around it the view model.
+        MainWindowViewModel viewModel = button.GetSelfAndLogicalAncestors()
+            .OfType<Control>().Select(control => control.DataContext).OfType<MainWindowViewModel>().FirstOrDefault();
+        if (viewModel == null)
             return;
 
         string text = button.CommandParameter switch

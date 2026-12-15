@@ -317,6 +317,7 @@ public partial class MainWindow : Window
             // Fifteen physical keys and nothing else — no knobs, LEDs or side strips.
             // Without this arm it would fall through to the Live S layout below.
             "razer-stream-controller-x" => new RazerStreamControllerXLayout { DataContext = vm },
+            "remote-deck" => new RemoteDeckLayout { DataContext = vm },
             "loupedeck-ct" => new LoupedeckCtLayout { DataContext = vm },
             _ => new LoupedeckLiveSLayout { DataContext = vm }
         };
