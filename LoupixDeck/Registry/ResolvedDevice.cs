@@ -16,6 +16,9 @@ public sealed record ResolvedDevice(DeviceRegistry.DeviceInfo Info, string Seria
 {
     public string Slug => Info.Slug;
 
+    /// <summary>The name the device itself goes by, such as that of a phone, or null.</summary>
+    public string OwnName { get; init; }
+
     /// <summary>
     /// Filesystem-safe scoping token: <c>slug</c> when there is no usable serial,
     /// else <c>slug_&lt;serial&gt;</c>. Identifies one physical unit's config + marker.

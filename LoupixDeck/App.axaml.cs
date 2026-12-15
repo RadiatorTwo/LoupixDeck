@@ -279,7 +279,11 @@ public partial class App : Application
             StartHotPlug();
 
             // Let phones in once everything they could reach is up. Starts in the background.
-            remoteDecks?.StartIfEnabled();
+            if (remoteDecks != null)
+            {
+                RunRemoteDecks(remoteDecks);
+                remoteDecks.StartIfEnabled();
+            }
 
             // Configs that use commands of plugins that are not installed (issue #234): point to the store.
             // Not awaited, so a slow catalog download never holds up the rest of startup.
@@ -379,6 +383,62 @@ public partial class App : Application
             });
 
         manager.Start();
+    }
+
+    /// <summary>Keeps the running remote decks in line with the ones that should run. Compares both sets
+    /// on every change instead of following single events, so a phone that returns while its deck is
+    /// being attached or detached cannot get lost.</summary>
+    private void RunRemoteDecks(Services.RemoteDeck.IRemoteDeckService remoteDecks)
+    {
+        SemaphoreSlim reconciling = new(1, 1);
+        remoteDecks.Links.AttachedChanged += () => Avalonia.Threading.Dispatcher.UIThread.Post(async () =>
+        {
+            await reconciling.WaitAsync();
+            try
+            {
+                await ReconcileRemoteDecksAsync(remoteDecks);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[RemoteDeck] Attaching or detaching failed: {ex}");
+            }
+            finally
+            {
+                reconciling.Release();
+            }
+        });
+    }
+
+    private async Task ReconcileRemoteDecksAsync(Services.RemoteDeck.IRemoteDeckService remoteDecks)
+    {
+        IReadOnlyList<string> attachedIds = remoteDecks.Links.AttachedIds;
+        IDeviceHostRegistry registry = _root.GetRequiredService<IDeviceHostRegistry>();
+        DeviceRegistry.DeviceInfo model = DeviceRegistry.SupportedDevices.First(static d => d.IsRemote);
+
+        foreach (DeviceHost host in registry.Hosts.Where(static h => h.Device.Info.IsRemote).ToList())
+        {
+            if (!attachedIds.Contains(host.Device.Serial))
+                DetachDevice(host);
+        }
+
+        foreach (string id in attachedIds)
+        {
+            ResolvedDevice device = new(model, id)
+            {
+                OwnName = remoteDecks.Devices.FirstOrDefault(d => d.Id == id)?.Name
+            };
+            try
+            {
+                await AttachDeviceAsync(device);
+            }
+            catch (Exception ex)
+            {
+                // Not left half started: the next connection tries again.
+                Console.WriteLine($"[RemoteDeck] Could not start '{device.ScopeKey}': {ex}");
+                if (registry.Find(device.ScopeKey) is { } failed)
+                    DetachDevice(failed);
+            }
+        }
     }
 
     /// <summary>Bring up a newly-connected device on its own child provider and add it
