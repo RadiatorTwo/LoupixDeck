@@ -2,6 +2,7 @@ using LoupixDeck.Models;
 using LoupixDeck.Models.Companion;
 using LoupixDeck.Services;
 using LoupixDeck.Services.FolderNavigation;
+using LoupixDeck.Services.Folders;
 using LoupixDeck.Services.RemoteDeck;
 
 namespace LoupixDeck.RemoteDeck.Tests;
@@ -56,6 +57,20 @@ public sealed class ShapeFitterTests
     }
 
     private static TouchButtonPage FirstPage(LoupedeckConfig config) => config.Profiles[0].Workspaces[0].TouchButtonPages[0];
+
+    [Fact]
+    public void FolderWithOnlyParkedKeysIsNotEmpty()
+    {
+        LoupedeckConfig config = ConfigWith(new TouchButtonPage(12));
+        CustomFolder folder = new() { Name = "Folder", Layout = new TouchButtonPage(12) };
+        config.Profiles[0].Workspaces[0].Folders.Add(folder);
+        CustomFolderService service = new(config, null, null);
+        Assert.False(service.GetDeleteImpact(folder).HasContent);
+
+        TouchButton key = new(3) { Command = "test" };
+        folder.Layout.ParkedKeys = [new ParkedKey { Row = 0, Column = 3, Button = key }];
+        Assert.True(service.GetDeleteImpact(folder).HasContent);
+    }
 
     private static void AssertGrid(TouchButtonPage page, int keys)
     {
