@@ -36,6 +36,8 @@ public sealed class RemoteDeckDevice : LoupedeckDevice
         }.ToFrozenDictionary();
 
         _link.Key += OnKey;
+        _link.DialTurned += OnDialTurned;
+        _link.DialPressed += OnDialPressed;
         ConnectBlind();
     }
 
@@ -46,10 +48,21 @@ public sealed class RemoteDeckDevice : LoupedeckDevice
     public override bool RendersOwnEffects => true;
 
     /// <inheritdoc />
+    public override bool ShowsDialValues => true;
+
+    /// <inheritdoc />
+    public override void SetDials(IReadOnlyList<DialValue> dials) => _link.SetDials(dials);
+
+    /// <inheritdoc />
     protected override ISerialConnection CreateConnection() => new RemoteDeckConnection(SerialPath, _link.DeviceId);
 
     /// <inheritdoc />
-    protected override void OnClosed() => _link.Key -= OnKey;
+    protected override void OnClosed()
+    {
+        _link.Key -= OnKey;
+        _link.DialTurned -= OnDialTurned;
+        _link.DialPressed -= OnDialPressed;
+    }
 
     /// <inheritdoc />
     protected override bool OutputRegion(string id, SKBitmap bitmap, SKRectI source, int x, int y)
@@ -92,5 +105,15 @@ public sealed class RemoteDeckDevice : LoupedeckDevice
     };
 
     private void OnKey(int index, bool down) =>
-        EmitSyntheticKeyTouch(index, down ? Constants.ButtonEventType.BUTTON_DOWN : Constants.ButtonEventType.BUTTON_UP);
+        EmitSyntheticKeyTouch(index, ToEvent(down));
+
+    private void OnDialTurned(int index, int steps) => EmitRotate(Knob(index), (sbyte)steps);
+
+    private void OnDialPressed(int index, bool down) => EmitButton(Knob(index), ToEvent(down));
+
+    /// <summary>The knobs are the first six button types, in the order of the dials.</summary>
+    private static Constants.ButtonType Knob(int index) => Constants.ButtonType.KNOB_TL + index;
+
+    private static Constants.ButtonEventType ToEvent(bool down) =>
+        down ? Constants.ButtonEventType.BUTTON_DOWN : Constants.ButtonEventType.BUTTON_UP;
 }

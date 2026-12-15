@@ -233,6 +233,15 @@ public class LoupedeckDevice
     /// </summary>
     public virtual bool RendersOwnEffects => false;
 
+    /// <summary>True when the device shows labels and values of its dials by itself and wants to be told
+    /// about them through <see cref="SetDials"/>.</summary>
+    public virtual bool ShowsDialValues => false;
+
+    /// <summary>Tells the device what its dials show. Does nothing on one that does not show it.</summary>
+    public virtual void SetDials(IReadOnlyList<Services.RemoteDeck.DialValue> dials)
+    {
+    }
+
     /// <summary>
     /// Numbers each instance in the log. A replacement attached by hot-plug has the same port
     /// and device key as the instance it replaces, so without this their lines cannot be told
@@ -1154,8 +1163,16 @@ public class LoupedeckDevice
         if (DebugProtocol)
             Console.WriteLine($"[Protocol] BUTTON_PRESS byte 0x{btn:x2} -> {id} ({evt})");
 
-        OnButton?.Invoke(this, new ButtonEventArgs { ButtonId = id, EventType = evt });
+        EmitButton(id, evt);
     }
+
+    /// <summary>Raises <see cref="OnButton"/>.</summary>
+    protected void EmitButton(Constants.ButtonType id, Constants.ButtonEventType evt) =>
+        OnButton?.Invoke(this, new ButtonEventArgs { ButtonId = id, EventType = evt });
+
+    /// <summary>Raises <see cref="OnRotate"/>.</summary>
+    protected void EmitRotate(Constants.ButtonType id, sbyte delta) =>
+        OnRotate?.Invoke(this, new RotateEventArgs { ButtonId = id, Delta = delta });
 
     /// <summary>
     /// Handles incoming rotation (knob) data.
@@ -1176,7 +1193,7 @@ public class LoupedeckDevice
         if (DebugProtocol)
             Console.WriteLine($"[Protocol] KNOB_ROTATE byte 0x{btn:x2} -> {id} delta={delta}");
 
-        OnRotate?.Invoke(this, new RotateEventArgs { ButtonId = id, Delta = delta });
+        EmitRotate(id, delta);
     }
 
     /// <summary>

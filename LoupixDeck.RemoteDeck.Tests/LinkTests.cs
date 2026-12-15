@@ -357,6 +357,168 @@ public sealed class LinkTests
         Assert.Empty(_client.Messages.Last().Steps);
     }
 
+    private static DialValue Dial(int index, double? value, string label = "Volume", string text = null) =>
+        new(index, label, value, text);
+
+    private static void Dial(RemoteDeckLink link, IRemoteDeckSession client, int index, int? turn = null, bool? down = null) =>
+        link.Receive(client, new RemoteDeckMessage { Type = "dial", Index = index, Turn = turn, Down = down });
+
+    private static List<RemoteDeckMessage> DialMessages(FakeClient client) => [.. client.Messages.Where(m => m.Type == "dials")];
+
+    [Fact]
+    public async Task OnlyChangedDialsAreSent()
+    {
+        _link.Connect(_client, null);
+        _link.SetDials([Dial(0, 0.1), Dial(1, 0.5, "Light", "50%")]);
+        await Eventually(() => DialMessages(_client).Count == 1);
+        Assert.Equal([Dial(0, 0.1), Dial(1, 0.5, "Light", "50%")], DialMessages(_client)[0].Values);
+
+        _link.SetDials([Dial(0, 0.2), Dial(1, 0.5, "Light", "50%")]);
+        await Eventually(() => DialMessages(_client).Count == 2);
+        Assert.Equal([Dial(0, 0.2)], DialMessages(_client)[1].Values);
+
+        _link.SetDials([Dial(0, 0.2), Dial(1, 0.5, "Light", "50%"), Dial(2, 0.5), Dial(-1, 0.5)]);
+        await Settle();
+        Assert.Equal(2, DialMessages(_client).Count);
+
+        FakeClient next = new();
+        _link.Connect(next, null);
+        await Eventually(() => DialMessages(next).Count == 1);
+        Assert.Equal("layout", next.Messages.First().Type);
+        Assert.Equal([Dial(0, 0.2), Dial(1, 0.5, "Light", "50%")], DialMessages(next)[0].Values);
+    }
+
+    [Fact]
+    public async Task DialFloodIsLimited()
+    {
+        _link.Connect(_client, null);
+        System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+        for (int i = 1; i <= 500; i++)
+        {
+            _link.SetDials([Dial(0, i / 500.0)]);
+            while (watch.Elapsed.TotalMilliseconds < i / 5.0)
+                Thread.SpinWait(50);
+        }
+
+        await Settle();
+        Assert.InRange(DialMessages(_client).Count, 1, 6);
+        Assert.Equal(1, DialMessages(_client)[^1].Values.Single().Value);
+    }
+
+    [Fact]
+    public async Task DialsWaitForASlowClient()
+    {
+        _link.Connect(_client, null);
+        Draw(0, SKColors.Red);
+        RemoteDeckMessage first = await _client.NextKeys();
+        Draw(0, SKColors.Blue);
+        await _client.NextKeys();
+
+        _link.SetDials([Dial(0, 0.1)]);
+        _link.SetDials([Dial(0, 0.2)]);
+        await Settle();
+        Assert.Empty(DialMessages(_client));
+
+        _client.Answer(_link, first);
+        await Eventually(() => DialMessages(_client).Count == 1);
+        Assert.Equal(0.2, DialMessages(_client)[0].Values.Single().Value);
+    }
+
+    [Fact]
+    public async Task OddValuesAreTamed()
+    {
+        RemoteDeckLink link = new("id", new RemoteDeckShape(1, 1, 5));
+        link.Connect(_client, null);
+        link.SetDials([Dial(0, double.NaN), Dial(1, double.PositiveInfinity), Dial(2, 1.7), Dial(3, -2), Dial(4, 0.5, null)]);
+        await Eventually(() => DialMessages(_client).Count == 1);
+        Assert.Equal([null, null, 1, 0, 0.5], DialMessages(_client)[0].Values.Select(d => d.Value));
+        Assert.Equal("", DialMessages(_client)[0].Values[4].Label);
+    }
+
+    [Fact]
+    public async Task TurnsArriveInOrder()
+    {
+        ConcurrentQueue<string> events = new();
+        _link.Key += (index, down) => events.Enqueue($"key {index} {down}");
+        _link.DialTurned += (index, steps) => events.Enqueue($"turn {index} {steps}");
+        _link.DialPressed += (index, down) => events.Enqueue($"dial {index} {down}");
+        _link.Connect(_client, null);
+
+        Dial(_link, _client, 0, turn: 1);
+        Dial(_link, _client, 0, turn: 1);
+        _link.Receive(_client, new RemoteDeckMessage { Type = "key", Index = 1, Down = true });
+        Dial(_link, _client, 1, turn: -100);
+        foreach (int turn in (int[])[0, 101, -101, int.MinValue])
+            Dial(_link, _client, 0, turn: turn);
+        Dial(_link, _client, 2, turn: 1);
+        Dial(_link, _client, -1, turn: 1);
+        Dial(_link, _client, 2, down: true);
+        Dial(_link, _client, 0);
+        Dial(_link, _client, 1, down: false);
+        Dial(_link, _client, 0, down: true);
+        Dial(_link, _client, 0, turn: 100);
+        Dial(_link, _client, 0, down: false);
+        Dial(_link, new FakeClient(), 0, turn: 5);
+
+        string[] expected = ["turn 0 1", "turn 0 1", "key 1 True", "turn 1 -100", "dial 0 True", "turn 0 100", "dial 0 False"];
+        await Eventually(() => events.Count >= expected.Length);
+        await Settle();
+        Assert.Equal(expected, events);
+    }
+
+    [Fact]
+    public async Task HeldDialIsReleased()
+    {
+        ConcurrentQueue<(int, bool)> events = new();
+        _link.DialPressed += (index, down) => events.Enqueue((index, down));
+        _link.Connect(_client, null);
+        Dial(_link, _client, 1, down: true);
+        Dial(_link, _client, 1, down: true);
+        _link.Disconnect(_client);
+
+        await Eventually(() => events.Count >= 2);
+        await Settle();
+        Assert.Equal([(1, true), (1, false)], events);
+    }
+
+    [Fact]
+    public async Task DialsBecomeKnobs()
+    {
+        RemoteDeckLink link = new("id", new RemoteDeckShape(1, 1, 6));
+        RemoteDeckDevice device = new(link);
+        Assert.True(device.ShowsDialValues);
+        ConcurrentQueue<(Constants.ButtonType, int)> turns = new();
+        ConcurrentQueue<(Constants.ButtonType, Constants.ButtonEventType)> presses = new();
+        device.OnRotate += (_, e) => turns.Enqueue((e.ButtonId, e.Delta));
+        device.OnButton += (_, e) => presses.Enqueue((e.ButtonId, e.EventType));
+        link.Connect(_client, null);
+        for (int i = 0; i < 6; i++)
+        {
+            Dial(link, _client, i, turn: i - 10);
+            Dial(link, _client, i, down: true);
+            Dial(link, _client, i, down: false);
+        }
+
+        Constants.ButtonType[] knobs =
+        [
+            Constants.ButtonType.KNOB_TL, Constants.ButtonType.KNOB_CL, Constants.ButtonType.KNOB_BL,
+            Constants.ButtonType.KNOB_TR, Constants.ButtonType.KNOB_CR, Constants.ButtonType.KNOB_BR
+        ];
+        await Eventually(() => presses.Count == 12);
+        Assert.Equal(knobs.Select((knob, i) => (knob, i - 10)), turns);
+        Assert.Equal(knobs.SelectMany(knob => ((Constants.ButtonType, Constants.ButtonEventType)[])
+            [(knob, Constants.ButtonEventType.BUTTON_DOWN), (knob, Constants.ButtonEventType.BUTTON_UP)]), presses);
+
+        device.SetDials([Dial(3, 0.5)]);
+        await Eventually(() => DialMessages(_client).Count == 1);
+
+        device.Close();
+        Dial(link, _client, 0, turn: 1);
+        Dial(link, _client, 0, down: true);
+        await Settle();
+        Assert.Equal((6, 12), (turns.Count, presses.Count));
+    }
+
     [Fact]
     public void EveryEffectHasSteps()
     {
