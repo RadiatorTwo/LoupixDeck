@@ -74,6 +74,20 @@ public sealed class ProtocolTests
     }
 
     [Fact]
+    public void BrightnessAndVibrationFollowTheSpecification()
+    {
+        Assert.Equal("""{"type":"brightness","level":0.8}""", Encoding.UTF8.GetString(RemoteDeckProtocol.Write(
+            new RemoteDeckMessage { Type = RemoteDeckMessageTypes.Brightness, Level = 0.8 })));
+        Assert.Equal("""{"type":"vibrate","steps":[{"ms":20,"strength":1},{"ms":80,"strength":0}]}""",
+            Encoding.UTF8.GetString(RemoteDeckProtocol.Write(new RemoteDeckMessage
+            {
+                Type = RemoteDeckMessageTypes.Vibrate, Steps = [new VibrationStep(20, 1), new VibrationStep(80, 0)]
+            })));
+        Assert.Equal("""{"type":"vibrate","steps":[]}""", Encoding.UTF8.GetString(RemoteDeckProtocol.Write(
+            new RemoteDeckMessage { Type = RemoteDeckMessageTypes.Vibrate, Steps = [] })));
+    }
+
+    [Fact]
     public void CertificateIsKept()
     {
         using TempDir dir = new();
