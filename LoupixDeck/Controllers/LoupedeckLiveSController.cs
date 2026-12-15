@@ -2337,7 +2337,7 @@ public partial class LoupedeckLiveSController(
     /// device would appear disconnected after the first such command.
     /// </summary>
     private void FireAndForget(CommandBinding command, ButtonTargets target, int? sourceIndex = null, int ticks = 0,
-        string buttonKey = null)
+        string buttonKey = null, int runs = 1)
     {
         if (CommandBinding.IsNullOrEmpty(command)) return;
         _ = Task.Run(async () =>
@@ -2345,7 +2345,8 @@ public partial class LoupedeckLiveSController(
             try
             {
                 long started = System.Diagnostics.Stopwatch.GetTimestamp();
-                await commandService.ExecuteCommand(command, target, sourceIndex, ticks, buttonKey);
+                for (int run = 0; run < runs; run++)
+                    await commandService.ExecuteCommand(command, target, sourceIndex, ticks, buttonKey);
 
                 // An adjustment command changed its value, so the dial indicator drawn from
                 // GetValueText is stale. Repaint that dial's strip once the call finished
@@ -2893,8 +2894,12 @@ public partial class LoupedeckLiveSController(
                 var action = e.Delta < 0 ? ov.OnLeft : ov.OnRight;
                 if (action != null)
                 {
-                    try { action().GetAwaiter().GetResult(); }
-                    catch (Exception ex) { Console.WriteLine($"Folder rotary failed: {ex.Message}"); }
+                    // The action stands for one detent; a remote deck reports several at once.
+                    for (int detent = Math.Abs((int)e.Delta); detent > 0; detent--)
+                    {
+                        try { action().GetAwaiter().GetResult(); }
+                        catch (Exception ex) { Console.WriteLine($"Folder rotary failed: {ex.Message}"); }
+                    }
 
                     // Like a dial bound to an adjustment command, the indicator follows the turn
                     // without waiting for the folder to announce the new value.
@@ -2935,7 +2940,10 @@ public partial class LoupedeckLiveSController(
 
         var wrap = leftTurn ? page?.KnobLeftWrap : page?.KnobRightWrap;
         var wrapped = wrap?.Apply(command) ?? command;
-        FireAndForget(wrapped, ButtonTargets.RotaryEncoder, idx, ticks);
+        int runs = commandService.IsAdjustmentCommand(command)
+            ? 1
+            : DialFeel.Runs(e.Delta, ticks, btn.StepsPerDetent, btn.Accelerate);
+        FireAndForget(wrapped, ButtonTargets.RotaryEncoder, idx, ticks, runs: runs);
     }
 
     /// <summary>

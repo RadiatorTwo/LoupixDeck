@@ -68,6 +68,14 @@ public static class DialFeel
         return fires == 0 ? 0 : sign * fires * stepsPerDetent;
     }
 
+    /// <summary>
+    /// How often a command that takes no step count runs for a turn that <see cref="Apply"/> made
+    /// <paramref name="ticks"/> of. A deck that adds detents up reports several in one event; a single
+    /// detent still runs it once, whatever the speed settings are.
+    /// </summary>
+    public static int Runs(int delta, int ticks, int stepsPerDetent, bool accelerate) =>
+        accelerate ? Math.Abs(delta) : Math.Abs(ticks) / Math.Max(1, stepsPerDetent);
+
     /// <summary>1 at a working pace, <see cref="MaxSteps"/> at a full spin.</summary>
     public static double Multiplier(double intervalMs)
     {
