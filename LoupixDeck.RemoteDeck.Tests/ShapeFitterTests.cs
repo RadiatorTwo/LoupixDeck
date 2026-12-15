@@ -1,0 +1,269 @@
+using LoupixDeck.Models;
+using LoupixDeck.Models.Companion;
+using LoupixDeck.Services;
+using LoupixDeck.Services.FolderNavigation;
+using LoupixDeck.Services.RemoteDeck;
+
+namespace LoupixDeck.RemoteDeck.Tests;
+
+/// <summary>What happens to the keys and dials of a config when the grid of its device changes.</summary>
+public sealed class ShapeFitterTests
+{
+    private static RemoteDeckShape Grid(int columns, int rows, int dials = 2) => new(columns, rows, dials);
+
+    private static void SetKey(TouchButtonPage page, int index, string command) =>
+        page.TouchButtons[index].Command = command;
+
+    private static string CommandAt(TouchButtonPage page, int index) => page.TouchButtons[index].Command.LegacySource;
+
+    /// <summary>A page with a different command on every key but those in <paramref name="free"/>.</summary>
+    private static TouchButtonPage FullPage(string name, int keys = 12, params int[] free)
+    {
+        TouchButtonPage page = new(keys);
+        for (int i = 0; i < keys; i++)
+        {
+            if (!free.Contains(i))
+                SetKey(page, i, $"{name}{i}");
+        }
+
+        return page;
+    }
+
+    private static LoupedeckConfig ConfigWith(params TouchButtonPage[] pages)
+    {
+        LoupedeckConfig config = new();
+        config.Profiles.Add(ProfileWith(pages));
+        return config;
+    }
+
+    private static Profile ProfileWith(params TouchButtonPage[] pages)
+    {
+        Workspace workspace = new();
+        foreach (TouchButtonPage page in pages)
+            workspace.TouchButtonPages.Add(page);
+        Profile profile = new();
+        profile.Workspaces.Add(workspace);
+        return profile;
+    }
+
+    private static LoupedeckConfig Reload(LoupedeckConfig config, out string json)
+    {
+        using TempDir dir = new();
+        ConfigService service = new();
+        service.SaveConfig(config, dir.File("config.json"));
+        json = File.ReadAllText(dir.File("config.json"));
+        return service.LoadConfig<LoupedeckConfig>(dir.File("config.json"));
+    }
+
+    private static TouchButtonPage FirstPage(LoupedeckConfig config) => config.Profiles[0].Workspaces[0].TouchButtonPages[0];
+
+    private static void AssertGrid(TouchButtonPage page, int keys)
+    {
+        Assert.Equal(keys, page.TouchButtons.Count);
+        Assert.Equal(Enumerable.Range(0, keys), page.TouchButtons.Select(key => key.Index));
+    }
+
+    [Theory]
+    [InlineData(0, 99, -3, 1, 8, 0)]
+    [InlineData(null, null, null, 4, 3, 2)]
+    [InlineData(8, 1, 7, 8, 1, 6)]
+    public void ShapeStaysWithinTheLimits(int? columns, int? rows, int? dials, int wantColumns, int wantRows, int wantDials)
+    {
+        RemoteDeckShape shape = RemoteDeckShape.From(columns, rows, dials);
+        Assert.Equal(new RemoteDeckShape(wantColumns, wantRows, wantDials), shape);
+        Assert.Equal((wantColumns, wantRows, 180), (shape.Geometry.Columns, shape.Geometry.Rows, shape.Geometry.KeySize));
+        Assert.Equal((wantColumns * 180, wantRows * 180), (shape.Geometry.PanelWidth, shape.Geometry.PanelHeight));
+        Assert.Equal((true, true, false, 0), (shape.Geometry.PhysicalKeys, shape.Geometry.HasVibration,
+            shape.Geometry.HasLedButtons, shape.Geometry.StripWidth));
+    }
+
+    [Fact]
+    public void ShrinkAndGrowBringsEveryKeyBack()
+    {
+        TouchButtonPage page = FullPage("key");
+        TouchButton[] keys = [.. page.TouchButtons];
+        LoupedeckConfig config = ConfigWith(page);
+
+        foreach (RemoteDeckShape shape in (RemoteDeckShape[])[Grid(3, 2), Grid(8, 8), Grid(1, 1), Grid(4, 3)])
+        {
+            ShapeFitter.Fit(config, shape);
+            AssertGrid(page, shape.Columns * shape.Rows);
+            Assert.Equal((shape.Columns, shape.Rows), (config.GridColumns, config.GridRows));
+            Assert.Equal(12, page.ParkedKeys.Count + page.TouchButtons.Count(key => !ButtonSnapshot.IsEmpty(key)));
+        }
+
+        Assert.Equal(keys, page.TouchButtons);
+        Assert.Empty(page.ParkedKeys);
+    }
+
+    [Fact]
+    public void ParkedKeysSurviveTheFile()
+    {
+        LoupedeckConfig config = ConfigWith(FullPage("key"));
+        foreach (RemoteDeckShape shape in (RemoteDeckShape[])[Grid(3, 2), Grid(8, 8), Grid(1, 1), Grid(4, 3)])
+        {
+            ShapeFitter.Fit(config, shape);
+            config = Reload(config, out _);
+            AssertGrid(FirstPage(config), shape.Columns * shape.Rows);
+        }
+
+        TouchButtonPage page = FirstPage(config);
+        Assert.Equal(Enumerable.Range(0, 12).Select(i => $"key{i}"), Enumerable.Range(0, 12).Select(i => CommandAt(page, i)));
+        Assert.Empty(page.ParkedKeys);
+    }
+
+    [Fact]
+    public void OtherConfigsDoNotGetTheNewFields()
+    {
+        Reload(ConfigWith(FullPage("key")), out string json);
+        Assert.Contains("key11", json);
+        Assert.DoesNotContain("ParkedKeys", json);
+        Assert.DoesNotContain("GridColumns", json);
+        Assert.DoesNotContain("GridRows", json);
+    }
+
+    [Fact]
+    public void KeyKeepsRowAndColumn()
+    {
+        TouchButtonPage page = FullPage("key");
+        ShapeFitter.Fit(ConfigWith(page), Grid(5, 3));
+        AssertGrid(page, 15);
+        Assert.Equal("key4", CommandAt(page, 5));
+        Assert.True(ButtonSnapshot.IsEmpty(page.TouchButtons[4]));
+        Assert.Equal("key11", CommandAt(page, 13));
+    }
+
+    [Fact]
+    public void FolderTilesParkInsteadOfMoving()
+    {
+        // On 4 x 3, Back is on key 8 and Next on key 11 of every page but the last.
+        CustomFolder nested = new() { Layout = FullPage("nested", 12, 8) };
+        CustomFolder folder = new() { Layout = FullPage("first", 12, 8, 11), ExtraPages = [FullPage("second", 12, 8)] };
+        folder.Children.Add(nested);
+        LoupedeckConfig config = ConfigWith();
+        config.Profiles[0].Workspaces[0].Folders.Add(folder);
+        CustomFolder unopened = new();
+        config.Profiles[0].Workspaces[0].Folders.Add(unopened);
+        TouchButtonPage[] pages = [folder.Layout, folder.ExtraPages[0], nested.Layout];
+        TouchButton[][] before = [.. pages.Select(page => page.TouchButtons.ToArray())];
+
+        ShapeFitter.Fit(config, Grid(4, 2));
+
+        FolderGrid grid = FolderGrid.From(Grid(4, 2).Geometry);
+        foreach (TouchButtonPage page in pages)
+        {
+            AssertGrid(page, 8);
+            Assert.True(ButtonSnapshot.IsEmpty(page.TouchButtons[grid.BackSlotIndex]));
+        }
+
+        Assert.True(ButtonSnapshot.IsEmpty(pages[0].TouchButtons[grid.NextSlotIndex]));
+        Assert.Equal("second7", CommandAt(pages[1], grid.NextSlotIndex));
+        Assert.Equal("nested7", CommandAt(pages[2], grid.NextSlotIndex));
+
+        ShapeFitter.Fit(config, Grid(4, 3));
+        for (int p = 0; p < pages.Length; p++)
+        {
+            AssertGrid(pages[p], 12);
+            Assert.Empty(pages[p].ParkedKeys);
+            foreach (TouchButton key in before[p].Where(key => !ButtonSnapshot.IsEmpty(key)))
+                Assert.Same(key, pages[p].TouchButtons[Array.IndexOf(before[p], key)]);
+        }
+
+        Assert.Null(unopened.Layout);
+    }
+
+    [Fact]
+    public void OccupiedCellKeepsTheParkedKey()
+    {
+        TouchButtonPage page = FullPage("key");
+        LoupedeckConfig config = ConfigWith(page);
+        ShapeFitter.Fit(config, Grid(4, 2));
+
+        // A key waits for a cell that has another one by now.
+        page.ParkedKeys.Add(new ParkedKey { Row = 1, Column = 3, Button = new TouchButton(7) { Command = "late" } });
+        ShapeFitter.Fit(config, Grid(4, 3));
+        Assert.Equal("key7", CommandAt(page, 7));
+        Assert.Equal("key11", CommandAt(page, 11));
+        ParkedKey parked = Assert.Single(page.ParkedKeys);
+        Assert.Equal((1, 3, "late"), (parked.Row, parked.Column, parked.Button.Command.LegacySource));
+    }
+
+    [Fact]
+    public void EveryProfileIsFitted()
+    {
+        TouchButtonPage[] pages = [.. Enumerable.Range(0, 6).Select(i => FullPage($"p{i}-"))];
+        LoupedeckConfig config = ConfigWith(pages[0], pages[1]);
+        Workspace other = new();
+        other.TouchButtonPages.Add(pages[2]);
+        config.Profiles[0].Workspaces.Add(other);
+        config.Profiles.Add(ProfileWith(pages[3]));
+        config.CompanionLink = new CompanionLinkState { OwnProfiles = [ProfileWith(pages[4])] };
+        config.ParkedCompanionProfiles = new ParkedCompanionProfiles { Profiles = [ProfileWith(pages[5])] };
+        CustomFolder mirror = new() { Layout = FullPage("mirror", 15), IsMirror = true };
+        other.Folders.Add(mirror);
+
+        ShapeFitter.Fit(config, Grid(3, 2));
+
+        Assert.All(pages, page => AssertGrid(page, 6));
+        Assert.All(pages, page => Assert.Equal(6, page.ParkedKeys.Count));
+        AssertGrid(mirror.Layout, 15);
+        Assert.Empty(mirror.Layout.ParkedKeys);
+    }
+
+    [Fact]
+    public void OldConfigIsFourByThree()
+    {
+        TouchButtonPage page = FullPage("key");
+        LoupedeckConfig config = ConfigWith(page);
+        config.Profiles[0].Workspaces[0].RotaryButtonPages.Add(new RotaryButtonPage(0));
+        TouchButton[] keys = [.. page.TouchButtons];
+
+        ShapeFitter.Fit(config, RemoteDeckShape.Default);
+        Assert.Equal(keys, page.TouchButtons);
+        Assert.Equal([0, 1], config.Profiles[0].Workspaces[0].RotaryButtonPages[0].RotaryButtons.Select(dial => dial.Index));
+
+        LoupedeckConfig wider = ConfigWith(FullPage("key"));
+        ShapeFitter.Fit(wider, Grid(5, 3));
+        Assert.Equal("key8", CommandAt(FirstPage(wider), 10));
+    }
+
+    [Fact]
+    public void SurplusKeysOfImportedPagesAreParkedBelowTheGrid()
+    {
+        TouchButtonPage page = FullPage("key", 15);
+        LoupedeckConfig config = ConfigWith(page);
+        ShapeFitter.Fit(config, Grid(4, 3));
+        Assert.Equal(15, page.TouchButtons.Count);
+
+        ShapeFitter.Fit(config, Grid(5, 3));
+        AssertGrid(page, 15);
+        Assert.Equal([(3, 0, "key12"), (3, 1, "key13"), (3, 2, "key14")],
+            page.ParkedKeys.Select(key => (key.Row, key.Column, key.Button.Command.LegacySource)));
+        ShapeFitter.Fit(config, Grid(4, 4));
+        Assert.Equal("key12", CommandAt(page, 12));
+    }
+
+    [Fact]
+    public void DialsOnlyGrow()
+    {
+        RotaryButtonPage page = new(6);
+        foreach (RotaryButton dial in page.RotaryButtons)
+            dial.Command = $"dial{dial.Index}";
+        LoupedeckConfig config = ConfigWith();
+        config.Profiles[0].Workspaces[0].RotaryButtonPages.Add(page);
+        RotaryButton[] dials = [.. page.RotaryButtons];
+
+        ShapeFitter.Fit(config, Grid(4, 3, 1));
+        Assert.Equal(dials, page.RotaryButtons);
+    }
+
+    [Fact]
+    public void PageWithOnlyParkedKeysIsNotEmpty()
+    {
+        TouchButtonPage page = new(12);
+        SetKey(page, 11, "far");
+        ShapeFitter.Fit(ConfigWith(page), Grid(2, 2));
+        Assert.Single(page.ParkedKeys);
+        Assert.False(ButtonSnapshot.IsEmpty(page));
+    }
+}
