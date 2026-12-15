@@ -13,24 +13,8 @@ namespace LoupixDeck.LoupedeckDevice.Device;
 /// </summary>
 public sealed class RemoteDeckDevice : LoupedeckDevice
 {
-    private const int DefaultColumns = 4;
-    private const int DefaultRows = 3;
-
-    /// <summary>Twice the key of the Loupedeck family, so layers made for those scale evenly.</summary>
-    private const int DefaultKeySize = 180;
-
-    public static readonly DeviceGeometry KnownGeometry = new()
-    {
-        KeySize = DefaultKeySize,
-        PanelWidth = DefaultColumns * DefaultKeySize,
-        PanelHeight = DefaultRows * DefaultKeySize,
-        StripWidth = 0,
-        Columns = DefaultColumns,
-        Rows = DefaultRows,
-        PhysicalKeys = true,
-        HasVibration = true,
-        HasLedButtons = false
-    };
+    /// <summary>The geometry of the default shape. That of a running deck comes from its link.</summary>
+    public static readonly DeviceGeometry KnownGeometry = RemoteDeckShape.Default.Geometry;
 
     private readonly RemoteDeckLink _link;
 
@@ -41,7 +25,7 @@ public sealed class RemoteDeckDevice : LoupedeckDevice
         Buttons = [];
         Columns = geometry.Columns;
         Rows = geometry.Rows;
-        RotaryCount = 0;
+        RotaryCount = link.Shape.Dials;
         TouchButtonCount = geometry.GridSlots;
         VisibleX = [0, geometry.PanelWidth];
         VisibleY = [0, geometry.PanelHeight];

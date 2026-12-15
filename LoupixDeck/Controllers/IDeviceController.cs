@@ -55,6 +55,9 @@ public interface IDeviceController
     Task Initialize(string port = null, int baudrate = 0);
     void SaveConfig();
 
+    /// <summary>Saves the config and completes when it and every earlier save are written.</summary>
+    Task SaveConfigAsync();
+
     /// <summary>
     /// Tears the controller down for a hot-unplug (issue #116 phase 3b): closes the
     /// serial connection (stopping the device's auto-reconnect loop), detaches any

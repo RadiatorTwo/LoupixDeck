@@ -409,6 +409,10 @@ public partial class App : Application
         });
     }
 
+    /// <summary>The remote deck that was selected when it stopped for a new grid, and the device that got
+    /// selected in its place.</summary>
+    private (string ScopeKey, MainWindowViewModel Substitute)? _selectAgain;
+
     private async Task ReconcileRemoteDecksAsync(Services.RemoteDeck.IRemoteDeckService remoteDecks)
     {
         IReadOnlyList<string> attachedIds = remoteDecks.Links.AttachedIds;
@@ -417,8 +421,20 @@ public partial class App : Application
 
         foreach (DeviceHost host in registry.Hosts.Where(static h => h.Device.Info.IsRemote).ToList())
         {
-            if (!attachedIds.Contains(host.Device.Serial))
-                DetachDevice(host);
+            // A deck with a new grid has a new link, and its device starts anew on that.
+            bool outdated = !ReferenceEquals(host.Provider.GetService<Services.RemoteDeck.RemoteDeckLink>(),
+                remoteDecks.Links.Get(host.Device.Serial));
+            if (!outdated && attachedIds.Contains(host.Device.Serial))
+                continue;
+
+            bool wasSelected = string.Equals(_shell.SelectedDevice?.ScopeKey, host.Device.ScopeKey, StringComparison.OrdinalIgnoreCase);
+            DetachDevice(host);
+            if (outdated && wasSelected)
+                _selectAgain = (host.Device.ScopeKey, _shell.SelectedDevice);
+
+            // Shutting down only queues the save. Written later, it would replace what the next start of
+            // the deck made of the config.
+            await host.Controller.SaveConfigAsync();
         }
 
         foreach (string id in attachedIds)
@@ -430,6 +446,7 @@ public partial class App : Application
             try
             {
                 await AttachDeviceAsync(device);
+                SelectAgain(device);
             }
             catch (Exception ex)
             {
@@ -439,6 +456,18 @@ public partial class App : Application
                     DetachDevice(failed);
             }
         }
+    }
+
+    /// <summary>Selects a deck that was selected before it got a new grid, unless the user has chosen
+    /// another device since.</summary>
+    private void SelectAgain(ResolvedDevice device)
+    {
+        if (_selectAgain is not { } wanted || wanted.ScopeKey != device.ScopeKey)
+            return;
+
+        _selectAgain = null;
+        if (ReferenceEquals(_shell.SelectedDevice, wanted.Substitute))
+            _shell.SelectDeviceCommand.Execute(device.ScopeKey);
     }
 
     /// <summary>Bring up a newly-connected device on its own child provider and add it
@@ -454,6 +483,8 @@ public partial class App : Application
 
         var provider = BuildDeviceProvider(device, _root);
         var controller = provider.GetRequiredService<IDeviceController>();
+        // With the geometry a remote deck runs with.
+        device = provider.GetRequiredService<ResolvedDevice>();
 
         // First device after a full unplug → it owns the window again.
         var becomesPrimary = registry.Hosts.Count == 0;

@@ -14,7 +14,7 @@ public sealed class LinkTests
     private const int KeySize = 180;
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
 
-    private readonly RemoteDeckLink _link = new("id", RemoteDeckDevice.KnownGeometry);
+    private readonly RemoteDeckLink _link = new("id", RemoteDeckShape.Default);
     private readonly FakeClient _client = new();
 
     private static SKBitmap Filled(SKColor color, int width = KeySize, int height = KeySize)
@@ -51,7 +51,7 @@ public sealed class LinkTests
         RemoteDeckMessage keys = await _client.NextKeys();
         RemoteDeckMessage layout = _client.Messages.First();
         Assert.Equal("layout", layout.Type);
-        Assert.Equal((4, 3, 0, 180), (layout.Columns, layout.Rows, layout.Dials, layout.KeySize));
+        Assert.Equal((4, 3, 2, 180), (layout.Columns, layout.Rows, layout.Dials, layout.KeySize));
         Assert.Equal(1, keys.N);
         Assert.Equal([0, 5], keys.Keys.Select(k => k.Index));
         Assert.Equal(2, _client.Images.Count);
@@ -166,7 +166,7 @@ public sealed class LinkTests
     [Fact]
     public async Task DeckStaysForAWhileAfterTheConnectionDropped()
     {
-        RemoteDeckLinks links = new(TimeSpan.FromMilliseconds(400));
+        RemoteDeckLinks links = new(TimeSpan.FromMilliseconds(400), static _ => RemoteDeckShape.Default);
         links.Connect("a", _client, null);
         Assert.Equal(["a"], links.AttachedIds);
 
@@ -187,6 +187,52 @@ public sealed class LinkTests
         links.Connect("a", next, null);
         links.Detach("a");
         Assert.Empty(links.AttachedIds);
+    }
+
+    [Fact]
+    public async Task HeldKeyIsReleasedByANewShape()
+    {
+        RemoteDeckShape shape = RemoteDeckShape.Default;
+        RemoteDeckLinks links = new(TimeSpan.FromMilliseconds(100), _ => shape);
+        RemoteDeckLink old = links.Connect("a", _client, null);
+        Assert.Same(old, links.Get("a"));
+        ConcurrentQueue<(int, bool)> events = new();
+        old.Key += (index, down) => events.Enqueue((index, down));
+        old.Receive(_client, new RemoteDeckMessage { Type = "key", Index = 3, Down = true });
+
+        shape = new RemoteDeckShape(2, 2, 0);
+        links.Replace("a");
+        await Eventually(() => events.Count == 2);
+        Assert.Equal([(3, true), (3, false)], events);
+        Assert.Empty(links.AttachedIds);
+
+        // Nothing of the old client counts any more.
+        old.Receive(_client, new RemoteDeckMessage { Type = "key", Index = 1, Down = true });
+        int sent = _client.Messages.Count;
+        old.SetBrightness(0.3);
+        FakeClient next = new();
+        RemoteDeckLink current = links.Connect("a", next, null);
+        Assert.NotSame(old, current);
+        Assert.Equal((2, 2, 0), (next.Messages.First().Columns, next.Messages.First().Rows, next.Messages.First().Dials));
+        links.Disconnect("a", _client);
+        await Task.Delay(300);
+        Assert.Equal(["a"], links.AttachedIds);
+        Assert.Equal(2, events.Count);
+        Assert.Equal(sent, _client.Messages.Count);
+    }
+
+    [Fact]
+    public async Task DeviceHasTheShapeOfItsLink()
+    {
+        RemoteDeckLink link = new("id", new RemoteDeckShape(8, 8, 5));
+        RemoteDeckDevice device = new(link);
+        Assert.Equal((8, 8, 64, 5), (device.Columns, device.Rows, device.TouchButtonCount, device.RotaryCount));
+
+        TaskCompletionSource<int> touched = new();
+        device.OnTouch += (_, e) => touched.TrySetResult(e.ChangedTouch.Target.Key);
+        link.Connect(_client, null);
+        link.Receive(_client, new RemoteDeckMessage { Type = "key", Index = 63, Down = true });
+        Assert.Equal(63, await touched.Task.WaitAsync(Patience));
     }
 
     [Fact]

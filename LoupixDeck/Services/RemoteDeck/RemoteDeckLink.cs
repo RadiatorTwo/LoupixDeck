@@ -1,7 +1,5 @@
 using System.Diagnostics;
 using System.Threading.Channels;
-using LoupixDeck.Registry;
-
 namespace LoupixDeck.Services.RemoteDeck;
 
 /// <summary>Sends to a connected client. Both methods only queue.</summary>
@@ -16,6 +14,7 @@ public interface IRemoteDeckSession
 /// <summary>
 /// Connects the device class of a remote deck with its client. It outlives the single connection: while
 /// the client is away, drawing goes on into <see cref="Screen"/>, and the next connection gets all of it.
+/// Its shape is fixed; a deck with a new shape gets a new link.
 /// </summary>
 public sealed class RemoteDeckLink
 {
@@ -36,11 +35,12 @@ public sealed class RemoteDeckLink
     private Client _client;
     private double? _brightness;
 
-    public RemoteDeckLink(string deviceId, DeviceGeometry geometry)
+    public RemoteDeckLink(string deviceId, RemoteDeckShape shape)
     {
         DeviceId = deviceId;
-        Geometry = geometry;
-        Screen = new RemoteDeckScreen(geometry.GridSlots, geometry.KeySize);
+        Shape = shape;
+        Geometry = shape.Geometry;
+        Screen = new RemoteDeckScreen(Geometry.GridSlots, Geometry.KeySize);
         _ = Task.Run(SendLoopAsync);
         _ = Task.Run(InputLoopAsync);
     }
@@ -51,7 +51,9 @@ public sealed class RemoteDeckLink
 
     public string DeviceId { get; }
 
-    public DeviceGeometry Geometry { get; }
+    public RemoteDeckShape Shape { get; }
+
+    public Registry.DeviceGeometry Geometry { get; }
 
     public RemoteDeckScreen Screen { get; }
 
@@ -98,7 +100,7 @@ public sealed class RemoteDeckLink
                 Type = RemoteDeckMessageTypes.Layout,
                 Columns = Geometry.Columns,
                 Rows = Geometry.Rows,
-                Dials = 0,
+                Dials = Shape.Dials,
                 KeySize = Geometry.KeySize
             });
             if (_brightness is { } level)
@@ -120,6 +122,19 @@ public sealed class RemoteDeckLink
             _client = null;
             ReleaseHeldKeys();
             return true;
+        }
+    }
+
+    /// <summary>Ends the link for good: releases what is held and stops its loops. Drawing into it and
+    /// messages of its client have no effect any more.</summary>
+    public void Close()
+    {
+        lock (_gate)
+        {
+            _client = null;
+            ReleaseHeldKeys();
+            _input.Writer.TryComplete();
+            _wake.Writer.TryComplete();
         }
     }
 

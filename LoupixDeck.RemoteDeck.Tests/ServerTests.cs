@@ -73,6 +73,18 @@ public sealed class ServerTests : IAsyncLifetime
         }
     }
 
+    /// <summary>The next control message of any type.</summary>
+    private static async Task<RemoteDeckMessage> ReceiveAny(ClientWebSocket socket)
+    {
+        using CancellationTokenSource timeout = new(Patience);
+        byte[] buffer = new byte[64 * 1024];
+        WebSocketReceiveResult result;
+        do result = await socket.ReceiveAsync(buffer, timeout.Token);
+        while (result.MessageType == WebSocketMessageType.Binary);
+        Assert.True(RemoteDeckProtocol.TryParse(buffer.AsSpan(0, result.Count), out RemoteDeckMessage message));
+        return message;
+    }
+
     private static async Task<RemoteDeckMessage> Greet(ClientWebSocket socket, RemoteDeckMessage message)
     {
         await Send(socket, message);
@@ -234,6 +246,47 @@ public sealed class ServerTests : IAsyncLifetime
         _service.Remove(device.Id);
         Assert.Empty(_service.Links.AttachedIds);
         socket.Dispose();
+    }
+
+    [Fact]
+    public async Task NewShapeStartsOver()
+    {
+        DeviceCredentials device = await PairDevice();
+        using ClientWebSocket socket = await Connect();
+        await Greet(socket, HelloMessage(device));
+        await Eventually(() => _service.Links.AttachedIds.Count == 1);
+        RemoteDeckLink old = _service.Links.Get(device.Id);
+
+        _service.SetShape(device.Id, RemoteDeckShape.Default);
+        Assert.Same(old, _service.Links.Get(device.Id));
+        Assert.True(_service.Devices.Single().IsConnected);
+
+        _service.SetShape(device.Id, new RemoteDeckShape(5, 2, 3));
+        Assert.Empty(_service.Links.AttachedIds);
+        Assert.Equal(new RemoteDeckShape(5, 2, 3), _service.Devices.Single().Shape);
+        Assert.Null(await Receive(socket));
+        Assert.Equal(WebSocketCloseStatus.EndpointUnavailable, socket.CloseStatus);
+
+        using ClientWebSocket again = await Connect();
+        await Send(again, HelloMessage(device));
+        RemoteDeckMessage welcome = await ReceiveAny(again);
+        RemoteDeckMessage layout = await ReceiveAny(again);
+        Assert.Equal(("welcome", "layout"), (welcome.Type, layout.Type));
+        Assert.Equal((5, 2, 3), (layout.Columns, layout.Rows, layout.Dials));
+        await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+
+        RemoteDeckLink link = _service.Links.Get(device.Id);
+        using (SkiaSharp.SKBitmap bitmap = new(180, 180))
+            link.Screen.Write(9, bitmap, 0, 0);
+        link.Show();
+        RemoteDeckMessage keys;
+        do keys = await ReceiveAny(again);
+        while (keys.Type != "keys");
+        Assert.Equal((1, 9), (keys.N, keys.Keys.Single().Index));
+
+        // Longer than a dropped deck stays.
+        await Task.Delay(1500);
+        Assert.Equal([device.Id], _service.Links.AttachedIds);
     }
 
     [Fact]

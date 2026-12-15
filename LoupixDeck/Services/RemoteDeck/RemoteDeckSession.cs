@@ -17,6 +17,7 @@ public sealed class RemoteDeckSession : IRemoteDeckSession
         Channel.CreateUnbounded<(byte[] Data, WebSocketMessageType Type)>(new UnboundedChannelOptions { SingleReader = true });
     private readonly CancellationTokenSource _lifetime;
     private long _lastReceived = Environment.TickCount64;
+    private WebSocketCloseStatus _closeStatus;
     private volatile bool _closing;
 
     internal RemoteDeckSession(WebSocket socket, RemoteDevice device, RemoteDeckServerOptions options, CancellationToken stopping)
@@ -40,10 +41,13 @@ public sealed class RemoteDeckSession : IRemoteDeckSession
     public void SendImage(byte[] message) => _outgoing.Writer.TryWrite((message, WebSocketMessageType.Binary));
 
     /// <summary>Sends <paramref name="reason"/> after everything queued so far and closes the connection.</summary>
+    /// <param name="reason">Why the device is rejected, or null when it should connect again.</param>
     public void Close(string reason)
     {
+        _closeStatus = reason == null ? WebSocketCloseStatus.EndpointUnavailable : WebSocketCloseStatus.PolicyViolation;
         _closing = true;
-        Send(RemoteDeckSocket.Rejected(reason));
+        if (reason != null)
+            Send(RemoteDeckSocket.Rejected(reason));
         _outgoing.Writer.TryComplete();
         try { _lifetime.CancelAfter(CloseTimeout); }
         catch (ObjectDisposedException) { /* already ended */ }
@@ -92,7 +96,7 @@ public sealed class RemoteDeckSession : IRemoteDeckSession
                 await _socket.SendAsync(data, type, true, _lifetime.Token);
 
             if (_closing)
-                await _socket.CloseOutputAsync(WebSocketCloseStatus.PolicyViolation, null, _lifetime.Token);
+                await _socket.CloseOutputAsync(_closeStatus, null, _lifetime.Token);
         }
         catch (Exception ex) when (RemoteDeckSocket.IsConnectionEnd(ex))
         {
