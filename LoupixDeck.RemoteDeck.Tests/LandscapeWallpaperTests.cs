@@ -23,6 +23,12 @@ public sealed class LandscapeWallpaperTests
 
         TouchButtonPage loaded = JsonConvert.DeserializeObject<TouchButtonPage>(json);
         Assert.True(loaded.LandscapeWallpaper.IsEmpty);
+
+        // A generated background that is switched off keeps its colours.
+        loaded.LandscapeWallpaper.Fill.Angle = 45;
+        Assert.Contains("LandscapeWallpaper", JsonConvert.SerializeObject(loaded));
+        loaded.LandscapeWallpaper.Clear();
+        Assert.True(loaded.LandscapeWallpaper.IsEmpty);
         Assert.Equal("assets/a.png", loaded.MainWallpaper.AssetPath);
 
         int changes = 0;

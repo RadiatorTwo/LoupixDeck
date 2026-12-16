@@ -1,5 +1,6 @@
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Newtonsoft.Json;
 
 namespace LoupixDeck.Models;
 
@@ -103,6 +104,20 @@ public partial class WallpaperFill
         CenterY = other.CenterY;
         Radius = other.Radius;
         Vignette = other.Vignette;
+    }
+
+    /// <summary>Whether all settings are those of a new one. Also false for a disabled one the user has set up.</summary>
+    [JsonIgnore]
+    public bool IsDefault
+    {
+        get
+        {
+            WallpaperFill blank = new();
+            return (Enabled, Mode, StartColor, EndColor, UseMidColor, MidColor) ==
+                   (blank.Enabled, blank.Mode, blank.StartColor, blank.EndColor, blank.UseMidColor, blank.MidColor) &&
+                   (Angle, CenterX, CenterY, Radius, Vignette) ==
+                   (blank.Angle, blank.CenterX, blank.CenterY, blank.Radius, blank.Vignette);
+        }
     }
 
     /// <summary>Resets to the disabled default.</summary>

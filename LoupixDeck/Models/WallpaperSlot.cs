@@ -225,7 +225,7 @@ public partial class WallpaperSlot
     /// <summary>Whether the slot has neither content nor settings that differ from a new one.</summary>
     [JsonIgnore]
     public bool IsEmpty =>
-        !HasImage && !HasVideo && !(Fill?.Enabled ?? false) && Scaling == 100 && PositionX == 0 && PositionY == 0 &&
+        !HasImage && !HasVideo && (Fill?.IsDefault ?? true) && VideoFps == 30 && Scaling == 100 && PositionX == 0 && PositionY == 0 &&
         ScalingOption == BitmapHelper.ScalingOption.Fit && !Mirror && Opacity == 0;
 
     /// <summary>
