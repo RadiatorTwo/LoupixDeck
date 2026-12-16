@@ -1344,7 +1344,7 @@ public static class BitmapHelper
         var current = config?.ActiveWorkspace?.CurrentPageLayout;
         // A page playing a clip has a wallpaper of its own even without a still image: while the
         // clip is paused its keys draw on the clip's last frame, never on an earlier page's image.
-        if ((current?.HasAnyWallpaper ?? false) || (current?.MainWallpaper?.HasVideo ?? false) ||
+        if ((current?.HasOwnBackground() ?? false) ||
             !(config?.InheritWallpaperFromPreviousPage ?? false)) return current;
 
         return TouchButtonPage.FindWallpaperSource(config.TouchButtonPages, config.CurrentTouchPageIndex) ?? current;

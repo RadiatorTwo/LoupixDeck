@@ -222,6 +222,12 @@ public partial class WallpaperSlot
     [JsonIgnore]
     public bool HasVideo => !string.IsNullOrWhiteSpace(VideoPath);
 
+    /// <summary>Whether the slot has neither content nor settings that differ from a new one.</summary>
+    [JsonIgnore]
+    public bool IsEmpty =>
+        !HasImage && !HasVideo && !(Fill?.Enabled ?? false) && Scaling == 100 && PositionX == 0 && PositionY == 0 &&
+        ScalingOption == BitmapHelper.ScalingOption.Fit && !Mirror && Opacity == 0;
+
     /// <summary>
     /// Raised whenever a property that affects the rendered result changes, so the
     /// owning <see cref="TouchButtonPage"/> can ask the controller to repaint.

@@ -25,7 +25,8 @@ public sealed record RemoteDeckShape(int Columns, int Rows, int Dials)
         Rows = Rows,
         PhysicalKeys = true,
         HasVibration = true,
-        HasLedButtons = false
+        HasLedButtons = false,
+        HasOrientations = true
     };
 
     /// <summary>A shape within the limits. Missing values become the default.</summary>

@@ -225,6 +225,7 @@ public static class ButtonSnapshot
            || (page.TouchButtons.All(IsEmpty)
                && page.ParkedKeys.Count == 0
                && !page.HasAnyWallpaper
+               && page.LandscapeWallpaper is null or { IsEmpty: true }
                && IsEmpty(page.TouchButtonWrap)
                && page.WheelModes.Count <= 1
                && page.WheelModes.All(IsEmpty));
