@@ -696,7 +696,7 @@
 
                                                             <DataTemplate DataType="{x:Type macros:IfStep}">
                                                                 <StackPanel Spacing="4" DataContext="{Binding Condition}">
-                                                                    <Grid ColumnDefinitions="Auto,190,Auto,*">
+                                                                    <Grid ColumnDefinitions="Auto,290,Auto,*">
                                                                         <TextBlock Grid.Column="0" Classes="editor-label lead"
                                                                                    Text="{loc:Tr MacroEditor_If}" Margin="0,0,10,0" />
                                                                         <ComboBox Grid.Column="1"
@@ -852,7 +852,7 @@
 
                                                             <DataTemplate DataType="{x:Type macros:WaitForConditionStep}">
                                                                 <StackPanel Spacing="4">
-                                                                    <Grid ColumnDefinitions="Auto,190,Auto,*">
+                                                                    <Grid ColumnDefinitions="Auto,290,Auto,*">
                                                                         <TextBlock Grid.Column="0" Classes="editor-label lead"
                                                                                    Text="{loc:Tr MacroEditor_Until}" Margin="0,0,10,0" />
                                                                         <ComboBox Grid.Column="1"
