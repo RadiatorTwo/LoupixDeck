@@ -27,7 +27,7 @@ public sealed class RemoteWallpaperRenderer
     /// the one of portrait and fills the screen with it.
     /// </summary>
     public static WallpaperSlot SlotFor(TouchButtonPage page, bool landscape) =>
-        SlotFor(page?.MainWallpaper, page?.LandscapeWallpaper, landscape);
+        SlotFor(page?.MainWallpaper, page is { Geometry.HasOrientations: true } ? page.LandscapeWallpaper : null, landscape);
 
     /// <inheritdoc cref="SlotFor(TouchButtonPage, bool)"/>
     public static WallpaperSlot SlotFor(WallpaperSlot portrait, WallpaperSlot landscapeSlot, bool landscape)
@@ -69,7 +69,7 @@ public sealed class RemoteWallpaperRenderer
                 using SKCanvas canvas = new(result);
                 canvas.Clear(SKColors.Black);
                 canvas.DrawBitmap(baked, 0, 0, SKSamplingOptions.Default, paint: null);
-                DrawDim(canvas, slot.Opacity, width, height);
+                DrawDim(canvas, copy.Opacity, width, height);
             }
 
             return result;
@@ -100,6 +100,8 @@ public sealed class RemoteWallpaperRenderer
         if (slot is not { HasStill: true })
             return null;
 
+        // The user may be dragging a slider: the key has to name exactly what is drawn.
+        slot = slot.Clone();
         string key = $"{width}x{height} {JsonConvert.SerializeObject(slot)}";
         lock (_gate)
         {
