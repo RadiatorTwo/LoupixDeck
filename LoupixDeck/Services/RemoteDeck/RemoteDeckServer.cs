@@ -209,17 +209,17 @@ public sealed class RemoteDeckServer(
         {
             Type = RemoteDeckMessageTypes.Welcome,
             Protocol = RemoteDeckProtocol.Version,
-            Capabilities = [],
+            Capabilities = [RemoteDeckProtocol.LayersCapability],
             Host = new HostInfo(store.HostId, Environment.MachineName, AppVersion),
             Device = new DeviceCredentials(result.Device.Id, result.Token)
         });
-        Register(session, result.Token ?? first.Message.Token, first.Message.ImageCache);
+        Register(session, result.Token ?? first.Message.Token, first.Message);
         if (result.Token != null)
             Paired?.Invoke(result.Device);
         return session;
     }
 
-    private void Register(RemoteDeckSession session, string token, int? imageCache)
+    private void Register(RemoteDeckSession session, string token, RemoteDeckMessage greeting)
     {
         string id = session.Device.Id;
         RemoteDeckSession older;
@@ -237,7 +237,8 @@ public sealed class RemoteDeckServer(
             _sessions[id] = session;
             // The link that took the session, because a new shape could replace it at any time. Nothing is
             // received before the session runs.
-            RemoteDeckLink link = links.Connect(id, session, imageCache);
+            RemoteDeckLink link = links.Connect(id, session, greeting.ImageCache,
+                greeting.Capabilities?.Contains(RemoteDeckProtocol.LayersCapability) == true);
             session.Received += message => link.Receive(session, message);
         }
 

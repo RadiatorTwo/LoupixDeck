@@ -1,5 +1,4 @@
 using System.Net.WebSockets;
-using System.Threading.Channels;
 
 namespace LoupixDeck.Services.RemoteDeck;
 
@@ -13,8 +12,7 @@ public sealed class RemoteDeckSession : IRemoteDeckSession
 
     private readonly WebSocket _socket;
     private readonly RemoteDeckServerOptions _options;
-    private readonly Channel<(byte[] Data, WebSocketMessageType Type)> _outgoing =
-        Channel.CreateUnbounded<(byte[] Data, WebSocketMessageType Type)>(new UnboundedChannelOptions { SingleReader = true });
+    private readonly SendQueue _outgoing = new();
     private readonly CancellationTokenSource _lifetime;
     private long _lastReceived = Environment.TickCount64;
     private WebSocketCloseStatus _closeStatus;
@@ -34,11 +32,12 @@ public sealed class RemoteDeckSession : IRemoteDeckSession
     internal event Action<RemoteDeckMessage> Received;
 
     /// <summary>Queues a message. Does nothing once the session is closing.</summary>
-    public void Send(RemoteDeckMessage message) =>
-        _outgoing.Writer.TryWrite((RemoteDeckProtocol.Write(message), WebSocketMessageType.Text));
+    public void Send(RemoteDeckMessage message, SendLane lane = SendLane.Keys) =>
+        _outgoing.Add(new Outgoing(RemoteDeckProtocol.Write(message), WebSocketMessageType.Text, null), lane);
 
     /// <inheritdoc />
-    public void SendImage(byte[] message) => _outgoing.Writer.TryWrite((message, WebSocketMessageType.Binary));
+    public void SendBinary(byte[] message, SendLane lane = SendLane.Keys, Action sent = null) =>
+        _outgoing.Add(new Outgoing(message, WebSocketMessageType.Binary, sent), lane);
 
     /// <summary>Sends <paramref name="reason"/> after everything queued so far and closes the connection.</summary>
     /// <param name="reason">Why the device is rejected, or null when it should connect again.</param>
@@ -48,7 +47,7 @@ public sealed class RemoteDeckSession : IRemoteDeckSession
         _closing = true;
         if (reason != null)
             Send(RemoteDeckSocket.Rejected(reason));
-        _outgoing.Writer.TryComplete();
+        _outgoing.Complete();
         try { _lifetime.CancelAfter(CloseTimeout); }
         catch (ObjectDisposedException) { /* already ended */ }
     }
@@ -64,7 +63,7 @@ public sealed class RemoteDeckSession : IRemoteDeckSession
         }
         finally
         {
-            _outgoing.Writer.TryComplete();
+            _outgoing.Complete();
             await _lifetime.CancelAsync();
             await Task.WhenAll(sending, checking);
             _lifetime.Dispose();
@@ -92,8 +91,11 @@ public sealed class RemoteDeckSession : IRemoteDeckSession
     {
         try
         {
-            await foreach ((byte[] data, WebSocketMessageType type) in _outgoing.Reader.ReadAllAsync(_lifetime.Token))
-                await _socket.SendAsync(data, type, true, _lifetime.Token);
+            while (await _outgoing.TakeAsync(_lifetime.Token) is { } next)
+            {
+                await _socket.SendAsync(next.Data, next.Type, true, _lifetime.Token);
+                next.Sent?.Invoke();
+            }
 
             if (_closing)
                 await _socket.CloseOutputAsync(_closeStatus, null, _lifetime.Token);
