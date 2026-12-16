@@ -1,5 +1,6 @@
 using System.Diagnostics;
-using LoupixDeck.Registry;
+using LoupixDeck.Services.RemoteDeck;
+using LoupixDeck.Utils;
 
 namespace LoupixDeck.Services.Animation;
 
@@ -22,12 +23,6 @@ namespace LoupixDeck.Services.Animation;
 /// </summary>
 public sealed class ScreensaverAnimationSource : IAnimationSource, IDisposable
 {
-    // Panel geometry / frame size come from the device (the continuous virtual panel the
-    // wallpaper system assumes). ffmpeg is told to scale to exactly this size and its stdout
-    // is read in fixed frame-sized chunks, so a stale panel size would not merely letterbox —
-    // it would desync the whole stream.
-    private readonly DeviceGeometry _geometry;
-
     private readonly int _fps;
     private readonly Action _onEnded;
 
@@ -60,12 +55,17 @@ public sealed class ScreensaverAnimationSource : IAnimationSource, IDisposable
     public ScreensaverAnimationSource(LoupedeckDevice.Device.LoupedeckDevice device,
         string absoluteVideoPath, int fps, bool loop, Action onEnded)
     {
-        _geometry = device.Geometry;
         _fps = Math.Clamp(fps <= 0 ? 30 : fps, 1, 120);
         _onEnded = onEnded;
-        _stream = new VideoFrameStream(absoluteVideoPath, _geometry.PanelWidth, _geometry.PanelHeight,
-            _fps, loop, _debug, "[Screensaver]");
-        _writer = new FullDisplayFrameWriter(device, _debug, "[Screensaver]");
+        _writer = new FullDisplayFrameWriter(device, _debug, "[Screensaver]", FrameLayer.Cover);
+
+        // The frame size comes from the writer. ffmpeg is told to scale to exactly this size and its
+        // stdout is read in fixed frame-sized chunks, so a stale size would not merely letterbox —
+        // it would desync the whole stream. A panel gets the clip stretched as ever; the tall display
+        // of a remote deck would distort it beyond recognition, so there it is cropped.
+        _stream = new VideoFrameStream(absoluteVideoPath, _writer.FrameWidth, _writer.FrameHeight,
+            _fps, loop, _debug, "[Screensaver]",
+            _writer.IsLayer ? BitmapHelper.ScalingOption.Fill : BitmapHelper.ScalingOption.Stretch);
     }
 
     public int TargetFps => _fps;

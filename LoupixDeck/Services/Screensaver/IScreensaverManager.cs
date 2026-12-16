@@ -42,6 +42,10 @@ public interface IScreensaverManager
     /// race the caller.</summary>
     void StopRunning();
 
+    /// <summary>Starts a running screensaver anew after the display of the device changed its shape or
+    /// was turned. Does nothing while none runs. Returns at once.</summary>
+    void FitToDisplay();
+
     /// <summary>Raised when the screensaver starts playing. The controller suppresses its
     /// own rendering (and stops side-strip provider timers) while it owns the display.</summary>
     event Action Started;

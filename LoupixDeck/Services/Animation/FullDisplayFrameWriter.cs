@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using LoupixDeck.LoupedeckDevice.Device;
 using LoupixDeck.Registry;
+using LoupixDeck.Services.RemoteDeck;
 using LoupixDeck.Utils;
 using SkiaSharp;
 
@@ -22,6 +24,9 @@ namespace LoupixDeck.Services.Animation;
 /// A caller may also composite on top of the frame before it is sliced (the <c>overlay</c>
 /// argument of <see cref="PushAsync"/>) — that is how content can sit above a full-display
 /// animation without a second, tearing write.
+///
+/// A remote deck with layers can take the frames on a layer of its own instead of its key grid. They then
+/// have the shape of its display, and one that it cannot take yet is dropped.
 /// </summary>
 public sealed class FullDisplayFrameWriter : IDisposable
 {
@@ -34,6 +39,10 @@ public sealed class FullDisplayFrameWriter : IDisposable
 
     private readonly bool _debug;
     private readonly string _logPrefix;
+
+    // Set when the frames go to a layer of a remote deck.
+    private readonly RemoteDeckLink _link;
+    private readonly FrameLayer _layer;
 
     // Signaled while no frame is being pushed to the device. Dispose() waits on this so a
     // caller that closes the serial port right after (controller shutdown on app quit)
@@ -54,18 +63,41 @@ public sealed class FullDisplayFrameWriter : IDisposable
     public FullDisplayFrameWriter(
         LoupedeckDevice.Device.LoupedeckDevice device,
         bool debug = false,
-        string logPrefix = "[FullDisplay]")
+        string logPrefix = "[FullDisplay]",
+        FrameLayer? layer = null)
     {
         _device = device;
         _geometry = device.Geometry;
         _debug = debug;
         _logPrefix = logPrefix;
+        (FrameWidth, FrameHeight) = (_geometry.PanelWidth, _geometry.PanelHeight);
+
+        if (layer is { } target && device is RemoteDeckDevice { Link: { Layered: true } link })
+        {
+            _link = link;
+            _layer = target;
+            (FrameWidth, FrameHeight) = link.Display.FrameSize(link.IsLandscape);
+            return;
+        }
+
         BuildTargets();
     }
 
+    /// <summary>Width of the frames <see cref="PushAsync"/> takes.</summary>
+    public int FrameWidth { get; }
+
+    /// <summary>Height of the frames <see cref="PushAsync"/> takes.</summary>
+    public int FrameHeight { get; }
+
+    /// <summary>Size of one BGRA frame.</summary>
+    public int FrameBytes => FrameWidth * FrameHeight * 4;
+
+    /// <summary>Whether the frames go to a layer of a remote deck, where they cover its whole display.</summary>
+    public bool IsLayer => _link != null;
+
     /// <summary>How many displays this writer will push to. Zero means the device has no drawable
     /// display and the caller should abort cleanly.</summary>
-    public int TargetCount => _targets.Count;
+    public int TargetCount => IsLayer ? 1 : _targets.Count;
 
     /// <summary>
     /// Composites the per-display slices under the shared Skia gate, then pushes each to its
@@ -89,6 +121,8 @@ public sealed class FullDisplayFrameWriter : IDisposable
     public async Task<bool> PushAsync(byte[] bgra, CancellationToken token, Action<SKCanvas> overlay = null,
         Func<bool> shouldPush = null)
     {
+        if (IsLayer && !_link.TakesFrame(_layer)) return false;
+
         var draws = new List<(string Id, SKBitmap Bitmap)>(_targets.Count);
 
         lock (SkiaRenderGate.Sync)
@@ -96,14 +130,13 @@ public sealed class FullDisplayFrameWriter : IDisposable
             if (_disposed) return false;
             if (shouldPush != null && !shouldPush()) return false;
 
-            _frame ??= new SKBitmap(new SKImageInfo(_geometry.PanelWidth, _geometry.PanelHeight,
-                SKColorType.Bgra8888, SKAlphaType.Opaque));
+            _frame ??= new SKBitmap(new SKImageInfo(FrameWidth, FrameHeight, SKColorType.Bgra8888, SKAlphaType.Opaque));
             _slices ??= new SKBitmap[_targets.Count];
             SKBitmap frame = _frame;
 
             // Copy exactly one frame: the buffer may be pooled (ArrayPool) so it can be larger
             // than one frame — never use bgra.Length here.
-            Marshal.Copy(bgra, 0, frame.GetPixels(), _geometry.FrameBytes);
+            Marshal.Copy(bgra, 0, frame.GetPixels(), FrameBytes);
 
             if (overlay != null)
             {
@@ -155,6 +188,16 @@ public sealed class FullDisplayFrameWriter : IDisposable
         _idle.Reset();
         try
         {
+            if (IsLayer)
+            {
+                // Away from the scheduler, and without the gate: nothing else touches this frame.
+                byte[] encoded = await Task.Run(() => RemoteWallpaperRenderer.EncodeFrame(_frame), CancellationToken.None)
+                    .ConfigureAwait(false);
+                if (encoded == null) return false;
+                _link.SetFrame(_layer, encoded);
+                return true;
+            }
+
             foreach (var draw in draws)
             {
                 if (token.IsCancellationRequested) return false;

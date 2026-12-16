@@ -1351,6 +1351,12 @@ public static class BitmapHelper
     }
 
     /// <summary>
+    /// Stands for a wallpaper the device draws by itself (<see cref="LoupedeckConfig.WallpaperIsLayer"/>):
+    /// a key is transparent where a cutout of it would be drawn. Never drawn.
+    /// </summary>
+    private static readonly SKBitmap WallpaperBehindKeys = new(1, 1);
+
+    /// <summary>
     /// Resolves the baked main wallpaper (and its opacity dim) to draw for the current
     /// view. Returns (null, 0) when the source page has no main wallpaper. Shared by the
     /// centre grid and the Razer side strips so they stay in sync.
@@ -1359,6 +1365,7 @@ public static class BitmapHelper
     {
         var page = ResolveWallpaperSourcePage(config);
         if (page == null) return (null, 0);
+        if (config.WallpaperIsLayer) return (page.HasOwnBackground() ? WallpaperBehindKeys : null, 0);
 
         int width = config.Geometry.PanelWidth;
         int height = config.Geometry.PanelHeight;
@@ -1746,7 +1753,11 @@ public static class BitmapHelper
             return;
         }
 
-        if (wallpaper != null && wallpaperSource is { } source)
+        if (ReferenceEquals(wallpaper, WallpaperBehindKeys))
+        {
+            canvas.Clear(SKColors.Transparent);
+        }
+        else if (wallpaper != null && wallpaperSource is { } source)
         {
             // The caller says which part of the panel-wide wallpaper this key covers
             // (device.GetWallpaperKeyRect). It has to come from there rather than from
@@ -1790,6 +1801,12 @@ public static class BitmapHelper
     private static void DrawFolderBackTileBackground(SKCanvas canvas, SKBitmap wallpaper, SKRectI? wallpaperSource,
         int width, int height)
     {
+        if (ReferenceEquals(wallpaper, WallpaperBehindKeys))
+        {
+            canvas.Clear(new SKColor(0, 0, 0, FolderBackTileDim));
+            return;
+        }
+
         canvas.Clear(SKColors.Black);
         if (wallpaper == null || wallpaperSource is not { } source) return;
 
@@ -1798,9 +1815,11 @@ public static class BitmapHelper
             WallpaperSampling(canvas), paint: null);
 
         using var paint = new SKPaint();
-        paint.Color = new SKColor(0, 0, 0, 160);
+        paint.Color = new SKColor(0, 0, 0, FolderBackTileDim);
         canvas.DrawRect(destRect, paint);
     }
+
+    private const byte FolderBackTileDim = 160;
 
     /// <summary>
     /// Dims a key bound to a command of a plugin that reported itself unavailable (see
@@ -4469,7 +4488,7 @@ public static class BitmapHelper
         lock (SkiaRenderGate.Sync)
         {
             using var canvas = new SKCanvas(bitmap);
-            canvas.Clear(SKColors.Black);
+            canvas.Clear(device.BlankColor);
             var count = device.Columns * device.Rows;
             for (var i = 0; i < count; i++)
             {
@@ -4686,7 +4705,11 @@ public static class BitmapHelper
     {
         var (wallpaperToUse, opacityToUse) = ResolveWallpaper(config);
 
-        if (wallpaperToUse != null && (gridColumns > 0 || wallpaperSource != null))
+        if (ReferenceEquals(wallpaperToUse, WallpaperBehindKeys))
+        {
+            canvas.Clear(SKColors.Transparent);
+        }
+        else if (wallpaperToUse != null && (gridColumns > 0 || wallpaperSource != null))
         {
             var col = gridColumns > 0 ? slotIndex % gridColumns : 0;
             var row = gridColumns > 0 ? slotIndex / gridColumns : 0;

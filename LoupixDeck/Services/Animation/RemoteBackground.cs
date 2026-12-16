@@ -1,0 +1,135 @@
+using LoupixDeck.LoupedeckDevice.Device;
+using LoupixDeck.Models;
+using LoupixDeck.Services.RemoteDeck;
+using LoupixDeck.Utils;
+
+namespace LoupixDeck.Services.Animation;
+
+/// <summary>
+/// The background of a remote deck that draws it behind its keys: wallpapers for both orientations, and
+/// the clip of the page while there is one. Does nothing for a client without layers, whose keys have the
+/// wallpaper in their images.
+/// </summary>
+/// <param name="device">The deck.</param>
+/// <param name="config">Its pages.</param>
+/// <param name="scheduler">Drives the clip.</param>
+/// <param name="mayPlay">Asked before every frame: false while something else pauses the clip.</param>
+public sealed class RemoteBackground(
+    RemoteDeckDevice device, LoupedeckConfig config, IAnimationScheduler scheduler, Func<bool> mayPlay) : IDisposable
+{
+    private readonly RemoteWallpaperRenderer _renderer = new();
+    private readonly Lock _gate = new();
+    private LayerVideoSource _video;
+    private VideoKey? _playing;
+    private string _lastProblem;
+    private bool _disposed;
+
+    private LatestOnly Updates => field ?? Interlocked.CompareExchange(ref field, new LatestOnly(Update), null) ?? field;
+
+    private readonly record struct VideoKey(string Path, int Fps, BitmapHelper.ScalingOption Scaling, (int, int) Size);
+
+    /// <summary>Brings the background in line with the page, the display and its orientation. Returns at once.</summary>
+    public void Refresh() => Updates.Request();
+
+    private Task Update()
+    {
+        RemoteDeckLink link = device.Link;
+        if (!link.Layered)
+        {
+            StopVideo();
+            return Task.CompletedTask;
+        }
+
+        RemoteDisplay display = link.Display;
+
+        // A clip belongs to its own page, or to the one a companion follows; pages after it do not
+        // inherit it, unlike a still picture.
+        TouchButtonPage current = (config.WallpaperMaster ?? config).ActiveWorkspace?.CurrentPageLayout;
+        PlayVideo(RemoteWallpaperRenderer.SlotFor(current, link.IsLandscape), display.FrameSize(link.IsLandscape));
+
+        TouchButtonPage source = BitmapHelper.ResolveWallpaperSourcePage(config);
+        EncodedWallpaper[] wallpapers = new EncodedWallpaper[2];
+        Parallel.For(0, 2, i =>
+        {
+            (int width, int height) = display.Size(i == 1);
+            wallpapers[i] = _renderer.Get(RemoteWallpaperRenderer.SlotFor(source, i == 1), width, height);
+        });
+        link.SetWallpapers(new RemoteWallpapers(display, wallpapers[0], wallpapers[1]));
+        return Task.CompletedTask;
+    }
+
+    private void PlayVideo(WallpaperSlot slot, (int Width, int Height) size)
+    {
+        if (slot is not { HasVideo: true } || !IsPlayable(slot.VideoPath))
+        {
+            StopVideo();
+            return;
+        }
+
+        VideoKey key = new(slot.VideoPath, slot.VideoFps, slot.ScalingOption, size);
+        lock (_gate)
+        {
+            if (_disposed)
+                return;
+
+            if (_playing == key && _video is { IsActive: true } running)
+            {
+                running.SetOpacity(slot.Opacity);
+                return;
+            }
+
+            // The last frame of the old clip stays until the new one has its first.
+            End();
+            LayerVideoSource video = new(device, slot.VideoPath, slot.VideoFps, slot.ScalingOption, slot.Opacity, mayPlay);
+            if (!video.Start())
+            {
+                video.Dispose();
+                device.Link.ClearFrame(FrameLayer.Background);
+                return;
+            }
+
+            _video = video;
+            _playing = key;
+            scheduler.Register(video);
+        }
+    }
+
+    private bool IsPlayable(string path)
+    {
+        string problem = !File.Exists(path) ? $"clip not found: {path}"
+            : !FfmpegDetector.IsAvailable() ? "ffmpeg not found on PATH, showing the still wallpaper."
+            : null;
+        if (problem != null && problem != _lastProblem)
+            Console.WriteLine($"[Wallpaper] {problem}");
+        _lastProblem = problem;
+        return problem == null;
+    }
+
+    private void StopVideo()
+    {
+        lock (_gate)
+            End();
+        device.Link.ClearFrame(FrameLayer.Background);
+    }
+
+    /// <summary>Ends the clip and keeps its last frame on the display. Under the gate.</summary>
+    private void End()
+    {
+        if (_video == null)
+            return;
+
+        scheduler.Unregister(_video);
+        _video.Dispose();
+        _video = null;
+        _playing = null;
+    }
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            _disposed = true;
+            End();
+        }
+    }
+}

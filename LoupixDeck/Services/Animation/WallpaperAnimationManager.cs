@@ -1,3 +1,4 @@
+using LoupixDeck.LoupedeckDevice.Device;
 using LoupixDeck.Models;
 using LoupixDeck.Models.Extensions;
 using LoupixDeck.PluginSdk;
@@ -43,6 +44,9 @@ public sealed class WallpaperAnimationManager : IWallpaperAnimationManager, IDis
     private volatile bool _screensaverActive;
 
     private WallpaperAnimationSource _source;
+
+    // Takes the place of everything here for a remote deck that draws its background by itself.
+    private RemoteBackground _remote;
 
     // The slot we are subscribed to, and the clip identity we started for. The slot raises Changed
     // for every parameter including the opacity slider, so playback is only rebuilt when the clip
@@ -99,6 +103,8 @@ public sealed class WallpaperAnimationManager : IWallpaperAnimationManager, IDis
         _fullDisplay.Started += OnTakeoverStateChanged;
         _fullDisplay.Stopped += OnTakeoverStateChanged;
         _deviceService.ClipKeyRedraw = RedirectTemporaryTextKey;
+        if (_deviceService.Device is RemoteDeckDevice remote)
+            _remote = new RemoteBackground(remote, _config, _scheduler, IsDisplayFree);
 
         Rebuild();
     }
@@ -248,6 +254,13 @@ public sealed class WallpaperAnimationManager : IWallpaperAnimationManager, IDis
     private void Rebuild()
     {
         if (_disposed) return;
+
+        _remote?.Refresh();
+        if (_config?.WallpaperIsLayer == true)
+        {
+            Stop();
+            return;
+        }
 
         // A companion following its master's backgrounds (issue #665) plays the master's clip.
         // An open folder has no background of its own, so the page it was opened from keeps
@@ -424,5 +437,6 @@ public sealed class WallpaperAnimationManager : IWallpaperAnimationManager, IDis
 
         WatchSlot(null);
         Stop();
+        _remote?.Dispose();
     }
 }

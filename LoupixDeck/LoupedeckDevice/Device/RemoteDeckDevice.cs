@@ -17,6 +17,7 @@ public sealed class RemoteDeckDevice : LoupedeckDevice
     public static readonly DeviceGeometry KnownGeometry = RemoteDeckShape.Default.Geometry;
 
     private readonly RemoteDeckLink _link;
+    private int _slide;
 
     public RemoteDeckDevice(RemoteDeckLink link) : base(null, $"remote:{link.DeviceId}", autoConnect: false)
     {
@@ -40,6 +41,12 @@ public sealed class RemoteDeckDevice : LoupedeckDevice
         _link.DialPressed += OnDialPressed;
         ConnectBlind();
     }
+
+    /// <summary>The connection to the client.</summary>
+    public RemoteDeckLink Link => _link;
+
+    /// <inheritdoc />
+    public override SKColor BlankColor => _link.Layered ? SKColors.Transparent : SKColors.Black;
 
     /// <inheritdoc />
     public override DeviceGeometry Geometry => _link.Geometry;
@@ -82,8 +89,30 @@ public sealed class RemoteDeckDevice : LoupedeckDevice
     /// <inheritdoc />
     protected override bool ShowDisplay(string id)
     {
-        _link.Show();
+        // Single keys of the new page wait for the rest of it, so that they all slide together.
+        if (Volatile.Read(ref _slide) == 0)
+            _link.Show();
         return true;
+    }
+
+    /// <summary>Holds back what is drawn until the whole grid was, or until <see cref="EndSlide"/>. The
+    /// client then slides all keys at once.</summary>
+    /// <param name="slide">1 for the next page, -1 for the previous one.</param>
+    public void BeginSlide(int slide) => Volatile.Write(ref _slide, slide);
+
+    /// <summary>Shows what is still held back, without a slide.</summary>
+    public void EndSlide()
+    {
+        if (Interlocked.Exchange(ref _slide, 0) != 0)
+            _link.Show();
+    }
+
+    /// <inheritdoc />
+    public override async Task DrawCenterGridRegion(SKBitmap gridBitmap, bool refresh = true)
+    {
+        await base.DrawCenterGridRegion(gridBitmap, refresh);
+        if (refresh && Interlocked.Exchange(ref _slide, 0) is var slide and not 0)
+            _link.Show(slide);
     }
 
     /// <inheritdoc />

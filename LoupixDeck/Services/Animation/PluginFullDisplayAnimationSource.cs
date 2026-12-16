@@ -1,6 +1,6 @@
 using System.Buffers;
 using LoupixDeck.PluginSdk;
-using LoupixDeck.Registry;
+using LoupixDeck.Services.RemoteDeck;
 
 namespace LoupixDeck.Services.Animation;
 
@@ -17,7 +17,6 @@ public sealed class PluginFullDisplayAnimationSource : IAnimationSource, IDispos
     private readonly FullDisplaySurface _surface;
     private readonly Action _onEnded;
 
-    private readonly DeviceGeometry _geometry;
     private volatile bool _enabled;
     private volatile bool _paused;
     private bool _started;
@@ -29,21 +28,22 @@ public sealed class PluginFullDisplayAnimationSource : IAnimationSource, IDispos
     /// through a plugin session leave this null — the stream then simply freezes on its last frame
     /// and the plugin releases the session itself. The screensaver passes a callback so a one-shot
     /// renderer ends the screensaver, exactly like a non-looping video clip.</param>
+    /// <param name="layer">Where a remote deck with layers shows the frames. Null for its key grid, which
+    /// is what a plugin takeover gets because its touches belong to keys.</param>
     public PluginFullDisplayAnimationSource(
         LoupedeckDevice.Device.LoupedeckDevice device, IFullDisplayRenderer renderer,
-        Action onEnded = null)
+        Action onEnded = null, FrameLayer? layer = null)
     {
         _renderer = renderer;
-        _geometry = device.Geometry;
         _onEnded = onEnded;
-        _writer = new FullDisplayFrameWriter(device);
+        _writer = new FullDisplayFrameWriter(device, layer: layer);
         // The plugin sees the device's real panel through IRenderCanvas' runtime
         // Width/Height, so a differently sized panel needs no SDK change.
         _surface = new FullDisplaySurface
         {
-            Width = _geometry.PanelWidth,
-            Height = _geometry.PanelHeight,
-            Stride = _geometry.PanelWidth * 4,
+            Width = _writer.FrameWidth,
+            Height = _writer.FrameHeight,
+            Stride = _writer.FrameWidth * 4,
             PixelFormat = FullDisplayPixelFormat.Bgra8888
         };
     }
@@ -90,7 +90,7 @@ public sealed class PluginFullDisplayAnimationSource : IAnimationSource, IDispos
         if (!_enabled || _paused)
             return;
 
-        var buffer = ArrayPool<byte>.Shared.Rent(_geometry.FrameBytes);
+        var buffer = ArrayPool<byte>.Shared.Rent(_writer.FrameBytes);
         try
         {
             FullDisplayFrameContext frame = new()
@@ -118,8 +118,12 @@ public sealed class PluginFullDisplayAnimationSource : IAnimationSource, IDispos
             // written, so idle ticks cost no serial I/O.
             if (result.Drawn && result.FrameNumber != _lastPushed)
             {
-                await _writer.PushAsync(buffer, context.CancellationToken).ConfigureAwait(false);
-                _lastPushed = result.FrameNumber;
+                bool pushed = await _writer.PushAsync(buffer, context.CancellationToken).ConfigureAwait(false);
+
+                // A remote deck that is still busy with the last frame gets this one again later, unless
+                // the plugin has a newer one by then.
+                if (pushed || !_writer.IsLayer)
+                    _lastPushed = result.FrameNumber;
             }
 
             // A one-shot source freezes on its last frame; the session stays open until released.

@@ -324,6 +324,13 @@ public partial class LoupedeckConfig : ObservableObject
     [JsonIgnore]
     public LoupedeckConfig WallpaperMaster { get; set; }
 
+    /// <summary>
+    /// Runtime-only: the device draws the wallpaper behind its keys by itself, so key images leave it out
+    /// and are transparent where it shows. Set for remote decks with layers.
+    /// </summary>
+    [JsonIgnore]
+    public bool WallpaperIsLayer { get; set; }
+
     /// <summary>The active profile resolved from <see cref="ActiveProfileId"/>, falling back to the
     /// first profile. Null only before <see cref="EnsureDefaultProfile"/> has run.</summary>
     [JsonIgnore]
