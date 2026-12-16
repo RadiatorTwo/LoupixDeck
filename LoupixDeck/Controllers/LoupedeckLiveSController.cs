@@ -4557,6 +4557,12 @@ public partial class LoupedeckLiveSController(
                         () => deviceService.Device.SetBrightness(EffectiveBrightness));
                     break;
 
+                case nameof(LoupedeckConfig.CurrentTouchPageIndex):
+                    // Moving pages in the settings changes the index without a page change.
+                    if (config.CurrentTouchPageIndex >= 0)
+                        UpdateRemotePages();
+                    break;
+
                 case nameof(LoupedeckConfig.CurrentRotaryButtonPage):
                     // Also raised when the page was replaced, not only when another one was chosen.
                     RefreshDialValues();
