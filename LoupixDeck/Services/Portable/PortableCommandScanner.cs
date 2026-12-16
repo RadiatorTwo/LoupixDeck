@@ -23,6 +23,13 @@ public static class PortableCommandScanner
     /// <summary>Command name used to invoke a user macro: <c>System.Macro(&lt;Name&gt;)</c>.</summary>
     public const string MacroCommandName = "System.Macro";
 
+    /// <summary>Command name used to stop one user macro: <c>System.StopMacro(&lt;Name&gt;)</c>.</summary>
+    public const string StopMacroCommandName = "System.StopMacro";
+
+    /// <summary>True when the command's first parameter is the name of a user macro.</summary>
+    public static bool IsMacroReference(string commandName) =>
+        commandName is MacroCommandName or StopMacroCommandName;
+
     /// <summary>
     /// JSON property names that hold a command (or, for <c>StripSegmentCommands</c>, a list of them).
     /// <c>Command</c> — <c>LoupedeckButton</c> / <c>ButtonState</c> / <c>WheelSegment</c> /
@@ -127,7 +134,8 @@ public static class PortableCommandScanner
     }
 
     /// <summary>
-    /// Returns the macro names referenced via <c>System.Macro(&lt;Name&gt;)</c> anywhere below
+    /// Returns the macro names referenced via <c>System.Macro(&lt;Name&gt;)</c> or
+    /// <c>System.StopMacro(&lt;Name&gt;)</c> anywhere below
     /// <paramref name="root"/>. Comparison of the names themselves is case-insensitive, matching
     /// <c>IMacroManager.Get</c>.
     /// </summary>
@@ -139,7 +147,7 @@ public static class PortableCommandScanner
         {
             foreach (CommandCall call in command)
             {
-                if (!string.Equals(call.Name, MacroCommandName, StringComparison.Ordinal))
+                if (!IsMacroReference(call.Name))
                     continue;
 
                 string[] parameters = call.GetParameters();

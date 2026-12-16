@@ -40,6 +40,9 @@ public interface IMacroExecutionRegistry
     /// <summary>Removes a finished run from the active-run table.</summary>
     void End(string macroName, CancellationTokenSource cts);
 
+    /// <summary>Cancels every run of one macro on all devices (#794). Other macros keep running.</summary>
+    void Cancel(string macroName);
+
     /// <summary>Logs a run-state transition and raises <see cref="ExecutionStateChanged"/>.</summary>
     void Report(string macroName, MacroExecutionState state);
 
@@ -117,6 +120,25 @@ public sealed class MacroExecutionRegistry : IMacroExecutionRegistry
             list.RemoveAll(run => ReferenceEquals(run.Cts, cts));
             if (list.Count == 0)
                 _active.Remove(name);
+        }
+    }
+
+    public void Cancel(string macroName)
+    {
+        List<ActiveRun> runs;
+        lock (_lock)
+        {
+            if (!_active.TryGetValue(macroName?.Trim() ?? string.Empty, out List<ActiveRun> list))
+                return;
+
+            runs = list.ToList();
+        }
+
+        // Outside the lock and on a copy: a cancelled run may unwind at once and call End().
+        foreach (ActiveRun run in runs)
+        {
+            try { run.Cts.Cancel(); }
+            catch (ObjectDisposedException) { /* already finished */ }
         }
     }
 

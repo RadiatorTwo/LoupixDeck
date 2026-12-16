@@ -173,6 +173,33 @@ public class MacroCommand(IMacroManager macroManager, MacroRunner macroRunner) :
 }
 
 [Command(
+    "System.StopMacro",
+    "Stop Macro",
+    "User Macros",
+    "({Name})",
+    ["Name"],
+    [typeof(string)],
+    Platform = CommandPlatform.All,
+    Icon = "\U000F04DB", // mdi-stop
+    Description = "Cancel one running macro",
+    // UserMacroMenuContributor emits one menu entry per defined macro.
+    Hidden = true)]
+public class StopMacroCommand(IMacroExecutionRegistry executionRegistry) : IExecutableCommand
+{
+    public Task Execute(string[] parameters)
+    {
+        if (parameters.Length != 1)
+        {
+            Console.WriteLine("Invalid Parametercount");
+            return Task.CompletedTask;
+        }
+
+        executionRegistry.Cancel(parameters[0]);
+        return Task.CompletedTask;
+    }
+}
+
+[Command(
     "System.StopMacros",
     "Stop Macros",
     "User Macros",

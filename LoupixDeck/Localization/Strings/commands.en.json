@@ -130,6 +130,8 @@
   "Show the start page of the current workspace on every companion": "Show the start page of the current workspace on every companion",
   "Simple Macro": "Simple Macro",
   "Start an installed application": "Start an installed application",
+  "Cancel one running macro": "Cancel one running macro",
+  "Stop Macro": "Stop Macro",
   "Stop Macros": "Stop Macros",
   "Switch a dial label to one of its states, by dial page number, dial and state name or number": "Switch a dial label to one of its states, by dial page number, dial and state name or number",
   "Switch a touch button to one of its states, by page number, button number and state name or number": "Switch a touch button to one of its states, by page number, button number and state name or number",
