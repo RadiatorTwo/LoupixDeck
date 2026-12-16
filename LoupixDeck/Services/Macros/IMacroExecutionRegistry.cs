@@ -31,8 +31,11 @@ public interface IMacroExecutionRegistry
     /// run) for <see cref="MacroExecutionMode.RunOnce"/> while the macro is already running;
     /// for <see cref="MacroExecutionMode.RestartOnTrigger"/> it cancels the in-flight run(s)
     /// first. On true, <paramref name="cts"/> is tracked until <see cref="End"/> is called.
+    ///
+    /// A run that passed a <paramref name="retrigger"/> signal receives every further trigger of
+    /// the macro itself, whatever the mode: the signal is notified and no new run starts.
     /// </summary>
-    bool TryBegin(Macro macro, CancellationTokenSource cts);
+    bool TryBegin(Macro macro, CancellationTokenSource cts, MacroRetriggerSignal retrigger = null);
 
     /// <summary>Removes a finished run from the active-run table.</summary>
     void End(string macroName, CancellationTokenSource cts);
@@ -48,10 +51,12 @@ public interface IMacroExecutionRegistry
 public sealed class MacroExecutionRegistry : IMacroExecutionRegistry
 {
     private readonly Lock _lock = new();
-    private readonly Dictionary<string, List<CancellationTokenSource>> _active =
+    private readonly record struct ActiveRun(CancellationTokenSource Cts, MacroRetriggerSignal Retrigger);
+
+    private readonly Dictionary<string, List<ActiveRun>> _active =
         new(StringComparer.OrdinalIgnoreCase);
 
-    public bool TryBegin(Macro macro, CancellationTokenSource cts)
+    public bool TryBegin(Macro macro, CancellationTokenSource cts, MacroRetriggerSignal retrigger = null)
     {
         if (macro == null || cts == null)
             return false;
@@ -63,6 +68,21 @@ public sealed class MacroExecutionRegistry : IMacroExecutionRegistry
             _active.TryGetValue(name, out var list);
             var running = list is { Count: > 0 };
 
+            // A run that waits for "pressed again" takes the press. One that is already cancelled
+            // will not react any more, so it must not swallow it.
+            bool taken = false;
+            foreach (ActiveRun run in list ?? [])
+            {
+                if (run.Retrigger == null || run.Cts.IsCancellationRequested)
+                    continue;
+
+                run.Retrigger.Notify();
+                taken = true;
+            }
+
+            if (taken)
+                return false;
+
             switch (macro.ExecutionMode)
             {
                 case MacroExecutionMode.RunOnce when running:
@@ -72,7 +92,7 @@ public sealed class MacroExecutionRegistry : IMacroExecutionRegistry
                     // Cancel the in-flight run(s); each removes itself via End() as it unwinds.
                     foreach (var existing in list)
                     {
-                        try { existing.Cancel(); }
+                        try { existing.Cts.Cancel(); }
                         catch (ObjectDisposedException) { /* already finished */ }
                     }
                     break;
@@ -80,7 +100,7 @@ public sealed class MacroExecutionRegistry : IMacroExecutionRegistry
 
             if (list == null)
                 _active[name] = list = [];
-            list.Add(cts);
+            list.Add(new ActiveRun(cts, retrigger));
             return true;
         }
     }
@@ -94,7 +114,7 @@ public sealed class MacroExecutionRegistry : IMacroExecutionRegistry
             if (!_active.TryGetValue(name, out var list))
                 return;
 
-            list.Remove(cts);
+            list.RemoveAll(run => ReferenceEquals(run.Cts, cts));
             if (list.Count == 0)
                 _active.Remove(name);
         }

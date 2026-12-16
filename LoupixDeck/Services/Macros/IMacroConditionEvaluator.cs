@@ -28,6 +28,7 @@ public sealed class MacroConditionEvaluator(IActiveWindowState activeWindow) : I
                 activeWindow.Current?.Title, context.Expand(condition.Target)),
             ConditionType.Variable => EvaluateVariable(condition, context),
             ConditionType.TriggerButtonReleased => !context.IsTriggerHeld,
+            ConditionType.TriggerButtonPressedAgain => context.Retrigger?.TryConsume() == true,
             ConditionType.OperatingSystem => IsCurrentPlatform(condition.Platform),
             _ => false
         };

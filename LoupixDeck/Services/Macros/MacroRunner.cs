@@ -105,7 +105,9 @@ public class MacroRunner : IDisposable
 
         // Enforce the macro's execution mode app-wide. RunOnce skips a re-trigger while busy;
         // RestartOnTrigger cancels the in-flight run; AllowParallel always admits.
-        if (!_executionRegistry.TryBegin(macro, cts))
+        // A macro that tests "pressed again" receives further triggers as a signal instead (#794).
+        MacroRetriggerSignal retrigger = TestsPressedAgain(macro) ? new MacroRetriggerSignal() : null;
+        if (!_executionRegistry.TryBegin(macro, cts, retrigger))
             return;
 
         lock (_runLock)
@@ -113,7 +115,11 @@ public class MacroRunner : IDisposable
 
         // Capture the triggering press before the first await, while the caller's ambient is
         // still in scope, so a "wait until the trigger is released" step can see it (#185).
-        var context = new MacroContext(_globalVariables) { TriggerPress = TriggerPressScope.Current };
+        var context = new MacroContext(_globalVariables)
+        {
+            TriggerPress = TriggerPressScope.Current,
+            Retrigger = retrigger
+        };
         var failed = false;
         _executionRegistry.Report(macro.Name, MacroExecutionState.Running);
         try
@@ -139,6 +145,13 @@ public class MacroRunner : IDisposable
             _executionRegistry.End(macro.Name, cts);
         }
     }
+
+    private static bool TestsPressedAgain(Macro macro) => macro.Steps.Any(step => step switch
+    {
+        IfStep ifStep => ifStep.Condition?.Type == ConditionType.TriggerButtonPressedAgain,
+        WaitForConditionStep wait => wait.Condition?.Type == ConditionType.TriggerButtonPressedAgain,
+        _ => false
+    });
 
     /// <summary>
     /// Guaranteed cleanup: release every key / mouse button the macro left held, in reverse
@@ -425,9 +438,13 @@ public class MacroRunner : IDisposable
         // moment the button comes up, so a held modifier is released without the poll interval's
         // tail (#185). Every other condition type keeps the plain poll loop. The poll arm stays in
         // place either way — it keeps the timeout ticking and covers a run with no trigger press.
-        Task releaseSignal = step.Condition.Type == ConditionType.TriggerButtonReleased
-            ? context.TriggerPress?.Released
-            : null;
+        // "Pressed again" is signalled the same way, with a new task after every consumed press.
+        Task CurrentSignal() => step.Condition.Type switch
+        {
+            ConditionType.TriggerButtonReleased => context.TriggerPress?.Released,
+            ConditionType.TriggerButtonPressedAgain => context.Retrigger?.Pressed,
+            _ => null
+        };
 
         while (true)
         {
@@ -440,10 +457,13 @@ public class MacroRunner : IDisposable
             if (step.TimeoutMilliseconds > 0 && elapsed.Elapsed.TotalMilliseconds >= step.TimeoutMilliseconds)
                 return false;
 
-            // Only race the signal while the press is actually held — once it has completed,
-            // WhenAny would return instantly and spin the loop until the timeout.
-            if (releaseSignal is { IsCompleted: false })
-                await Task.WhenAny(releaseSignal, Task.Delay(pollMs, token));
+            // Only race a signal that is still open — once it has completed, WhenAny would
+            // return instantly and spin the loop until the timeout.
+            Task signal = CurrentSignal();
+            if (signal is { IsCompleted: false })
+                await Task.WhenAny(signal, Task.Delay(pollMs, token));
+            else if (signal != null && step.Condition.Type == ConditionType.TriggerButtonPressedAgain)
+                continue; // Pressed since the test above: test again at once, which consumes it.
             else
                 await Delay(pollMs, token);
         }

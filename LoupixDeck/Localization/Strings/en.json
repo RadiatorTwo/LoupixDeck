@@ -115,6 +115,7 @@
   "Condition_ActiveWindowTitleContains": "Active window title contains",
   "Condition_OperatingSystem": "Operating system is",
   "Condition_ProcessRunning": "Process running",
+  "Condition_TriggerButtonPressedAgain": "Trigger button pressed again",
   "Condition_TriggerButtonReleased": "Trigger button released",
   "Condition_Variable": "Variable",
   "Confirm_ApplyTemplateMessage": "Applying this template removes {0} other layer(s) from this button.",

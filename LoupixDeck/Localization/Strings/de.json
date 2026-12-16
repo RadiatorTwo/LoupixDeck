@@ -115,6 +115,7 @@
   "Condition_ActiveWindowTitleContains": "Titel des aktiven Fensters enthält",
   "Condition_OperatingSystem": "Betriebssystem ist",
   "Condition_ProcessRunning": "Prozess läuft",
+  "Condition_TriggerButtonPressedAgain": "Auslösende Taste erneut gedrückt",
   "Condition_TriggerButtonReleased": "Auslösende Taste losgelassen",
   "Condition_Variable": "Variable",
   "Confirm_ApplyTemplateMessage": "Wenn du diese Vorlage anwendest, werden {0} andere Ebene(n) von dieser Taste entfernt.",

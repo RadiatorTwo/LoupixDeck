@@ -115,6 +115,7 @@
   "Condition_ActiveWindowTitleContains": "El título de la ventana activa contiene",
   "Condition_OperatingSystem": "El sistema operativo es",
   "Condition_ProcessRunning": "Proceso en ejecución",
+  "Condition_TriggerButtonPressedAgain": "Botón de activación pulsado de nuevo",
   "Condition_TriggerButtonReleased": "Botón de activación soltado",
   "Condition_Variable": "Variable",
   "Confirm_ApplyTemplateMessage": "Al aplicar esta plantilla se quitan otras {0} capa(s) de este botón.",

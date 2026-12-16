@@ -45,6 +45,12 @@ public sealed class MacroContext(MacroGlobalVariables globals = null)
     /// <summary>True while the button that triggered this macro is still held down.</summary>
     public bool IsTriggerHeld => TriggerPress?.IsHeld == true;
 
+    /// <summary>
+    /// Further triggers of this macro while it runs (#794), or null when the macro has no
+    /// <see cref="ConditionType.TriggerButtonPressedAgain"/> condition.
+    /// </summary>
+    public MacroRetriggerSignal Retrigger { get; init; }
+
     // Insertion-ordered so cleanup can release in reverse acquisition order.
     private readonly List<string> _heldKeys = [];
     private readonly List<MouseButton> _heldButtons = [];
