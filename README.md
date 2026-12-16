@@ -16,6 +16,8 @@ Built with [Avalonia](https://avaloniaui.net/) and [.NET 10](https://dotnet.micr
 
 [**Download latest release**](https://github.com/RadiatorTwo/LoupixDeck/releases/latest) · [**Read the user manual**](docs/USER_MANUAL.md) · [**Report a bug**](https://github.com/RadiatorTwo/LoupixDeck/issues/new) · [**Plugin SDK**](https://github.com/RadiatorTwo/LoupixDeck.PluginSdk)
 
+[![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/radiatortwo)
+
 ---
 
 ## Why LoupixDeck?
