@@ -18,6 +18,7 @@ public sealed class RemoteBackground(
     RemoteDeckDevice device, LoupedeckConfig config, IAnimationScheduler scheduler, Func<bool> mayPlay) : IDisposable
 {
     private readonly RemoteWallpaperRenderer _renderer = new();
+    private readonly RemoteWallpaperPreview _clipPreview = new();
     private readonly Lock _gate = new();
     private LayerVideoSource _video;
     private VideoKey? _playing;
@@ -28,6 +29,21 @@ public sealed class RemoteBackground(
 
     private readonly record struct VideoKey(string Path, int Fps, BitmapHelper.ScalingOption Scaling, (int, int) Size);
 
+    /// <summary>An encoded picture of the background in the current orientation, or null.</summary>
+    public byte[] Preview { get; private set; }
+
+    /// <summary>Raised on any thread.</summary>
+    public event Action PreviewChanged;
+
+    private void SetPreview(byte[] preview)
+    {
+        if (ReferenceEquals(Preview, preview))
+            return;
+
+        Preview = preview;
+        PreviewChanged?.Invoke();
+    }
+
     /// <summary>Brings the background in line with the page, the display and its orientation. Returns at once.</summary>
     public void Refresh() => Updates.Request();
 
@@ -37,6 +53,7 @@ public sealed class RemoteBackground(
         if (!link.Layered)
         {
             StopVideo();
+            SetPreview(null);
             return Task.CompletedTask;
         }
 
@@ -45,7 +62,9 @@ public sealed class RemoteBackground(
         // A clip belongs to its own page, or to the one a companion follows; pages after it do not
         // inherit it, unlike a still picture.
         TouchButtonPage current = (config.WallpaperMaster ?? config).ActiveWorkspace?.CurrentPageLayout;
-        PlayVideo(RemoteWallpaperRenderer.SlotFor(current, link.IsLandscape), display.FrameSize(link.IsLandscape));
+        bool landscape = link.IsLandscape;
+        WallpaperSlot shown = RemoteWallpaperRenderer.SlotFor(current, landscape);
+        bool plays = PlayVideo(shown, display.FrameSize(landscape));
 
         TouchButtonPage source = BitmapHelper.ResolveWallpaperSourcePage(config);
         EncodedWallpaper[] wallpapers = new EncodedWallpaper[2];
@@ -55,27 +74,44 @@ public sealed class RemoteBackground(
             wallpapers[i] = _renderer.Get(RemoteWallpaperRenderer.SlotFor(source, i == 1), width, height);
         });
         link.SetWallpapers(new RemoteWallpapers(display, wallpapers[0], wallpapers[1]));
+        SetPreview(plays ? ClipPreview(shown, display, landscape) : wallpapers[landscape ? 1 : 0]?.Webp);
         return Task.CompletedTask;
     }
 
-    private void PlayVideo(WallpaperSlot slot, (int Width, int Height) size)
+    private SkiaSharp.SKBitmap _lastClipPicture;
+    private byte[] _lastClipPreview;
+
+    private byte[] ClipPreview(WallpaperSlot slot, RemoteDisplay display, bool landscape)
+    {
+        SkiaSharp.SKBitmap picture = _clipPreview.Get(slot, display, landscape);
+        if (!ReferenceEquals(picture, _lastClipPicture))
+        {
+            _lastClipPicture = picture;
+            _lastClipPreview = picture == null ? null : RemoteWallpaperRenderer.EncodeFrame(picture);
+        }
+
+        return _lastClipPreview;
+    }
+
+    /// <summary>Plays the clip of the slot, or ends the one that plays. False when there is none to play.</summary>
+    private bool PlayVideo(WallpaperSlot slot, (int Width, int Height) size)
     {
         if (slot is not { HasVideo: true } || !IsPlayable(slot.VideoPath))
         {
             StopVideo();
-            return;
+            return false;
         }
 
         VideoKey key = new(slot.VideoPath, slot.VideoFps, slot.ScalingOption, size);
         lock (_gate)
         {
             if (_disposed)
-                return;
+                return false;
 
             if (_playing == key && _video is { IsActive: true } running)
             {
                 running.SetOpacity(slot.Opacity);
-                return;
+                return true;
             }
 
             // The last frame of the old clip stays until the new one has its first.
@@ -85,12 +121,13 @@ public sealed class RemoteBackground(
             {
                 video.Dispose();
                 device.Link.ClearFrame(FrameLayer.Background);
-                return;
+                return false;
             }
 
             _video = video;
             _playing = key;
             scheduler.Register(video);
+            return true;
         }
     }
 

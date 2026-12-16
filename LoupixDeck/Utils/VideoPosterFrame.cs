@@ -23,7 +23,8 @@ public static class VideoPosterFrame
     /// when the file is missing, ffmpeg is unavailable, or decoding failed. Never throws — a preview
     /// is a convenience and must not take the dialog down with it.
     /// </summary>
-    public static SKBitmap Extract(string path, int width, int height)
+    public static SKBitmap Extract(string path, int width, int height,
+        BitmapHelper.ScalingOption scaling = BitmapHelper.ScalingOption.Stretch)
     {
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return null;
         if (width <= 0 || height <= 0) return null;
@@ -37,7 +38,7 @@ public static class VideoPosterFrame
             {
                 FileName = FfmpegDetector.FfmpegPath,
                 Arguments = $"-v error -i \"{path}\" -frames:v 1 " +
-                            $"-vf scale={width}:{height} -f image2pipe -vcodec png -",
+                            $"-vf {Services.Animation.VideoFrameStream.ScaleFilter(scaling, width, height)} -f image2pipe -vcodec png -",
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 UseShellExecute = false,

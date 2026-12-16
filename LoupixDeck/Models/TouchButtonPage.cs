@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using LoupixDeck.Registry;
+using LoupixDeck.Services.RemoteDeck;
 using LoupixDeck.Utils;
 using Newtonsoft.Json;
 using SkiaSharp;
@@ -110,9 +111,23 @@ public sealed partial class TouchButtonPage : ButtonPageBase, IWheelModeHost
     /// <summary>
     /// Baked main wallpaper, used for thumbnails/previews (settings list). Read-only;
     /// computed on demand from <see cref="MainWallpaper"/>. Returns null when unset.
+    /// A deck with orientations shows the one of portrait, or else of landscape, in the shape of a phone.
     /// </summary>
     [JsonIgnore]
-    public SKBitmap Wallpaper => BitmapHelper.GetOrBakeSlot(MainWallpaper, Geometry.PanelWidth, Geometry.PanelHeight);
+    public SKBitmap Wallpaper
+    {
+        get
+        {
+            if (!Geometry.HasOrientations)
+                return BitmapHelper.GetOrBakeSlot(MainWallpaper, Geometry.PanelWidth, Geometry.PanelHeight);
+
+            bool landscape = MainWallpaper is not ({ HasStill: true } or { HasVideo: true });
+            return (_displayPreview ??= new RemoteWallpaperPreview())
+                .Get(landscape ? LandscapeWallpaper : MainWallpaper, RemoteDisplay.Default, landscape);
+        }
+    }
+
+    private RemoteWallpaperPreview _displayPreview;
 
     /// <summary>
     /// <see cref="Wallpaper"/> as an image for the page list in the settings. Every slot edit

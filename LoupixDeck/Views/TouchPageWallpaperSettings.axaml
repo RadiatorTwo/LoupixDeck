@@ -83,8 +83,28 @@
                             <TextBlock Classes="label" Text="{loc:Tr Wallpaper_Wheel}" FontSize="11" HorizontalAlignment="Center" />
                         </StackPanel>
 
+                        <!-- The two orientations of a remote deck, in the shape of its display. -->
+                        <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding HasOrientations}">
+                            <StackPanel Spacing="4">
+                                <Button Classes="region" Classes.selected="{Binding IsMainSelected}"
+                                        Command="{Binding SelectMainCommand}"
+                                        Width="{Binding OrientationPreviewWidth}" Height="{Binding OrientationPreviewHeight}">
+                                    <Image Source="{Binding MainPreview}" Stretch="Uniform" />
+                                </Button>
+                                <TextBlock Classes="label" Text="{loc:Tr Wallpaper_Portrait}" FontSize="11" HorizontalAlignment="Center" />
+                            </StackPanel>
+                            <StackPanel Spacing="4" VerticalAlignment="Center">
+                                <Button Classes="region" Classes.selected="{Binding IsLandscapeSelected}"
+                                        Command="{Binding SelectLandscapeCommand}"
+                                        Width="{Binding OrientationPreviewHeight}" Height="{Binding OrientationPreviewWidth}">
+                                    <Image Source="{Binding LandscapePreview}" Stretch="Uniform" />
+                                </Button>
+                                <TextBlock Classes="label" Text="{loc:Tr Wallpaper_Landscape}" FontSize="11" HorizontalAlignment="Center" />
+                            </StackPanel>
+                        </StackPanel>
+
                         <!-- Main wallpaper -->
-                        <StackPanel Spacing="4" IsVisible="{Binding !IsWheel}">
+                        <StackPanel Spacing="4" IsVisible="{Binding IsPanel}">
                             <Button Classes="region" Classes.selected="{Binding IsMainSelected}"
                                     Command="{Binding SelectMainCommand}"
                                     Width="356" Height="200">
@@ -214,6 +234,9 @@
 
                     <TextBlock Classes="card-title" Margin="0" Text="{Binding ActiveTargetTitle}" />
                     <TextBlock Classes="label" Text="{Binding ActiveTargetSizeInfo}" />
+                    <TextBlock Classes="hint" TextWrapping="Wrap"
+                               IsVisible="{Binding ShowsLandscapeFallback}"
+                               Text="{loc:Tr Wallpaper_LandscapeFallback}" />
 
                     <StackPanel Orientation="Horizontal" Spacing="12">
                         <Border BorderBrush="{DynamicResource AppBorderSubtle}" BorderThickness="1" CornerRadius="3">
@@ -292,14 +315,14 @@
                                    VerticalAlignment="Center" HorizontalAlignment="Right" />
 
                         <TextBlock Grid.Row="2" Grid.Column="0" Classes="label" Text="{loc:Tr Wallpaper_PositionX}" VerticalAlignment="Center" />
-                        <Slider    Grid.Row="2" Grid.Column="1" Minimum="-480" Maximum="480"
+                        <Slider    Grid.Row="2" Grid.Column="1" Minimum="{Binding MinPositionX}" Maximum="{Binding MaxPositionX}"
                                    TickFrequency="1" IsSnapToTickEnabled="True"
                                    Value="{Binding WallpaperPositionX, Mode=TwoWay}" />
                         <TextBlock Grid.Row="2" Grid.Column="2" Classes="value" Text="{Binding WallpaperPositionX}"
                                    VerticalAlignment="Center" HorizontalAlignment="Right" />
 
                         <TextBlock Grid.Row="3" Grid.Column="0" Classes="label" Text="{loc:Tr Wallpaper_PositionY}" VerticalAlignment="Center" />
-                        <Slider    Grid.Row="3" Grid.Column="1" Minimum="-270" Maximum="270"
+                        <Slider    Grid.Row="3" Grid.Column="1" Minimum="{Binding MinPositionY}" Maximum="{Binding MaxPositionY}"
                                    TickFrequency="1" IsSnapToTickEnabled="True"
                                    Value="{Binding WallpaperPositionY, Mode=TwoWay}" />
                         <TextBlock Grid.Row="3" Grid.Column="2" Classes="value" Text="{Binding WallpaperPositionY}"
@@ -314,6 +337,7 @@
                         <Button Content="{loc:Tr Wallpaper_Reset}" Command="{Binding ResetCommand}" />
                         <Button Content="{loc:Tr Wallpaper_MirrorToOtherSide}"
                                 Command="{Binding MirrorToOtherSideCommand}"
+                                IsVisible="{Binding !HasOrientations}"
                                 IsEnabled="{Binding IsSideSelected}" />
                     </StackPanel>
                 </StackPanel>

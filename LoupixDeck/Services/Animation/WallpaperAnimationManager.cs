@@ -87,6 +87,10 @@ public sealed class WallpaperAnimationManager : IWallpaperAnimationManager, IDis
 
     public event Action StripOwnerChanged;
 
+    public byte[] LayerWallpaper => _remote?.Preview;
+
+    public event Action LayerWallpaperChanged;
+
     public void Start()
     {
         lock (_gate)
@@ -104,7 +108,10 @@ public sealed class WallpaperAnimationManager : IWallpaperAnimationManager, IDis
         _fullDisplay.Stopped += OnTakeoverStateChanged;
         _deviceService.ClipKeyRedraw = RedirectTemporaryTextKey;
         if (_deviceService.Device is RemoteDeckDevice remote)
+        {
             _remote = new RemoteBackground(remote, _config, _scheduler, IsDisplayFree);
+            _remote.PreviewChanged += () => LayerWallpaperChanged?.Invoke();
+        }
 
         Rebuild();
     }

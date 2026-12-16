@@ -150,6 +150,40 @@ public partial class MainWindowViewModel : ViewModelBase
     public double GridHeight => GridKeySize * _geometry.Rows;
     private double GridKeySize => Math.Min(640.0 / _geometry.Columns, 480.0 / _geometry.Rows);
 
+    private readonly Services.Animation.IWallpaperAnimationManager _wallpaperAnimation;
+    private Services.RemoteDeck.LatestOnly _layerWallpaperLoads;
+
+    /// <summary>The wallpaper of a remote deck that draws it behind its keys, or null. The images of its
+    /// keys leave it out.</summary>
+    public Avalonia.Media.Imaging.Bitmap LayerWallpaper
+    {
+        get;
+        private set
+        {
+            Avalonia.Media.Imaging.Bitmap old = field;
+            if (SetProperty(ref field, value))
+                old?.Dispose();
+        }
+    }
+
+    private void OnLayerWallpaperChanged()
+    {
+        Services.RemoteDeck.LatestOnly loads = new(LoadLayerWallpaper);
+        (Interlocked.CompareExchange(ref _layerWallpaperLoads, loads, null) ?? loads).Request();
+    }
+
+    private async Task LoadLayerWallpaper()
+    {
+        Avalonia.Media.Imaging.Bitmap loaded = null;
+        if (_wallpaperAnimation.LayerWallpaper is { } encoded)
+        {
+            using MemoryStream stream = new(encoded);
+            loaded = Avalonia.Media.Imaging.Bitmap.DecodeToWidth(stream, 720);
+        }
+
+        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => LayerWallpaper = loaded);
+    }
+
     public int DialCount => LoupedeckController.DialCount;
     public bool HasDials => DialCount > 0;
 
@@ -339,10 +373,13 @@ public partial class MainWindowViewModel : ViewModelBase
         IDeviceService deviceService,
         IPastePluginActivation pastePlugins,
         Services.History.IWorkspaceHistoryService history,
+        Services.Animation.IWallpaperAnimationManager wallpaperAnimation,
         IButtonStateService buttonStates = null,
         Services.Plugins.ISideStripProviderRegistry sideStripRegistry = null)
     {
         _sideStripRegistry = sideStripRegistry;
+        _wallpaperAnimation = wallpaperAnimation;
+        _wallpaperAnimation.LayerWallpaperChanged += OnLayerWallpaperChanged;
         FolderPanel = folderPanel;
         _history = history;
         _history.Changed += OnHistoryChanged;
@@ -535,6 +572,7 @@ public partial class MainWindowViewModel : ViewModelBase
             app.ActualThemeVariantChanged -= OnThemeVariantChanged;
         LocalizationManager.Instance.PropertyChanged -= OnLanguageChanged;
         _exclusiveMode.StateChanged -= OnExclusiveModeStateChanged;
+        _wallpaperAnimation.LayerWallpaperChanged -= OnLayerWallpaperChanged;
         _workspaceActivation.ActiveProfileChanged -= OnActiveProfileChanged;
         _workspaceActivation.ActiveWorkspaceChanged -= OnActiveWorkspaceChanged;
         ProfileMenu.LinkChanged -= RefreshPanelProfileLinks;

@@ -26,16 +26,18 @@ public sealed class RemoteWallpaperRenderer
     /// The slot whose background a page shows in an orientation. Landscape without one of its own takes
     /// the one of portrait and fills the screen with it.
     /// </summary>
-    public static WallpaperSlot SlotFor(TouchButtonPage page, bool landscape)
-    {
-        if (page == null)
-            return null;
-        if (!landscape)
-            return page.MainWallpaper;
-        if (page.LandscapeWallpaper is { } own && (own.HasStill || own.HasVideo))
-            return own;
+    public static WallpaperSlot SlotFor(TouchButtonPage page, bool landscape) =>
+        SlotFor(page?.MainWallpaper, page?.LandscapeWallpaper, landscape);
 
-        WallpaperSlot filling = page.MainWallpaper?.Clone();
+    /// <inheritdoc cref="SlotFor(TouchButtonPage, bool)"/>
+    public static WallpaperSlot SlotFor(WallpaperSlot portrait, WallpaperSlot landscapeSlot, bool landscape)
+    {
+        if (!landscape)
+            return portrait;
+        if (landscapeSlot is { HasStill: true } or { HasVideo: true })
+            return landscapeSlot;
+
+        WallpaperSlot filling = portrait?.Clone();
         if (filling != null)
         {
             filling.ScalingOption = BitmapHelper.ScalingOption.Fill;

@@ -54,4 +54,13 @@ public interface IWallpaperAnimationManager
     /// paused or resumed — so the strips can be redrawn for the new owner of their pixels.
     /// </summary>
     event Action StripOwnerChanged;
+
+    /// <summary>
+    /// The wallpaper a remote deck draws behind its keys in its current orientation, encoded, or null.
+    /// Its keys leave it out, so the main window draws it behind them as well.
+    /// </summary>
+    byte[] LayerWallpaper { get; }
+
+    /// <summary>Raised on any thread when <see cref="LayerWallpaper"/> changed.</summary>
+    event Action LayerWallpaperChanged;
 }
