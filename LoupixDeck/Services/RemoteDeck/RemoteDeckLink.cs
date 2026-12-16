@@ -512,7 +512,8 @@ public sealed class RemoteDeckLink
 
         if (_wallpapers is not { } wallpapers || !client.HasScreen || wallpapers.Display != Display ||
             client.AwaitsNeed || client.Transfers.Count > 0 ||
-            (client.Wallpapers?.Portrait?.Id == wallpapers.Portrait?.Id && client.Wallpapers?.Landscape?.Id == wallpapers.Landscape?.Id))
+            // Also sent when there are none, because the client still shows the ones of its last connection.
+            (client.Wallpapers is { } known && known.Portrait?.Id == wallpapers.Portrait?.Id && known.Landscape?.Id == wallpapers.Landscape?.Id))
         {
             return;
         }

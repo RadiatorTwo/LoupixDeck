@@ -590,6 +590,19 @@ public sealed class LinkTests
     }
 
     [Fact]
+    public async Task NewClientLearnsThatThereIsNoWallpaper()
+    {
+        SetWallpapers(null, null);
+        _link.Connect(_client, null, true);
+        Screen(_client);
+        await Eventually(() => _client.Of("wallpaper").Count == 1);
+        _link.Receive(_client, new RemoteDeckMessage { Type = "need", Images = [] });
+        SetWallpapers(null, null);
+        await Settle();
+        Assert.Single(_client.Of("wallpaper"));
+    }
+
+    [Fact]
     public async Task OnlyTheNewestWallpaperFollowsATransfer()
     {
         _client.HoldsWallpapers = true;
