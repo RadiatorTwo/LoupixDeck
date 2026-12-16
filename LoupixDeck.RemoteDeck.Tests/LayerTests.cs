@@ -152,6 +152,10 @@ public sealed class LayerTests : IDisposable
 
         First.LandscapeWallpaper.VideoPath = "clip.mp4";
         Assert.Same(First.LandscapeWallpaper, RemoteWallpaperRenderer.SlotFor(First, true));
+
+        // A phone can follow a USB deck, whose landscape slot nobody sees there.
+        First.Geometry = Registry.DeviceGeometry.Default;
+        Assert.False(RemoteWallpaperRenderer.SlotFor(First, true).HasVideo);
     }
 
     [Fact]
@@ -251,6 +255,58 @@ public sealed class LayerTests : IDisposable
         // A plugin that takes the keys keeps them.
         using FullDisplayFrameWriter takeover = new(device);
         Assert.False(takeover.IsLayer);
+    }
+
+    [Fact]
+    public async Task PluginFrameWaitsForTheDeck()
+    {
+        RemoteDeckDevice device = new(_link);
+        Client client = new();
+        _link.Connect(client, null, true);
+        _link.Receive(client, new RemoteDeckMessage { Type = "screen", Width = 300, Height = 600 });
+
+        // Draws three frames and then has nothing new.
+        using PluginFullDisplayAnimationSource source = new(device, new ThreeFrames(), layer: FrameLayer.Cover);
+        Assert.True(source.Start());
+        for (int i = 0; i < 4; i++)
+            await source.RenderFrameAsync(default);
+        Assert.Single(client.Frames);
+        for (int n = 1; n <= 2; n++)
+        {
+            _link.Receive(client, new RemoteDeckMessage { Type = "frame", N = n });
+            await Eventually(() => _link.TakesFrame(FrameLayer.Cover));
+            await source.RenderFrameAsync(default);
+            await Eventually(() => client.Frames.Count == n + 1);
+        }
+
+        using SKBitmap last = SKBitmap.Decode(client.Frames.Last()[10..]);
+        Assert.InRange(last.GetPixel(100, 100).Red, 180, 220);
+    }
+
+    private sealed class ThreeFrames : PluginSdk.IFullDisplayRenderer
+    {
+        private int _drawn;
+
+        public int TargetFps => 30;
+
+        public bool IsActive => true;
+
+        public void OnStart(PluginSdk.FullDisplaySurface surface)
+        {
+        }
+
+        public void OnStop()
+        {
+        }
+
+        public PluginSdk.FullDisplayFrameResult RenderFrame(byte[] buffer, in PluginSdk.FullDisplayFrameContext frame)
+        {
+            if (_drawn == 3)
+                return PluginSdk.FullDisplayFrameResult.Skip();
+            _drawn++;
+            Array.Fill(buffer, (byte)(_drawn == 3 ? 200 : 50));
+            return PluginSdk.FullDisplayFrameResult.Frame(_drawn);
+        }
     }
 
     private sealed class Client : IRemoteDeckSession

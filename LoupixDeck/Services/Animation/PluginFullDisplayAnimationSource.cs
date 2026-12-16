@@ -23,6 +23,9 @@ public sealed class PluginFullDisplayAnimationSource : IAnimationSource, IDispos
     private bool _endedRaised;
     private long _lastPushed = -1;
 
+    // The last frame a remote deck could not take yet, or null. The plugin does not give it out again.
+    private byte[] _waiting;
+
     /// <param name="onEnded">Optional: invoked once, right after the final frame was pushed, when the
     /// renderer reports <see cref="FullDisplayFrameResult.IsFinal"/>. Callers that own the display
     /// through a plugin session leave this null — the stream then simply freezes on its last frame
@@ -56,7 +59,7 @@ public sealed class PluginFullDisplayAnimationSource : IAnimationSource, IDispos
 
     // The scheduler polls this every tick: pausing (device inactive) or the plugin itself going
     // idle stops frames without unregistering the source.
-    public bool IsActive => _enabled && !_paused && _renderer.IsActive;
+    public bool IsActive => _enabled && !_paused && (_renderer.IsActive || Volatile.Read(ref _waiting) != null);
 
     /// <summary>Calls the plugin's <see cref="IFullDisplayRenderer.OnStart"/> with the target surface
     /// and arms the source. Returns false (having called nothing that needs undoing) when there is no
@@ -90,6 +93,12 @@ public sealed class PluginFullDisplayAnimationSource : IAnimationSource, IDispos
         if (!_enabled || _paused)
             return;
 
+        if (!_renderer.IsActive)
+        {
+            await PushWaiting(context.CancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         var buffer = ArrayPool<byte>.Shared.Rent(_writer.FrameBytes);
         try
         {
@@ -120,10 +129,16 @@ public sealed class PluginFullDisplayAnimationSource : IAnimationSource, IDispos
             {
                 bool pushed = await _writer.PushAsync(buffer, context.CancellationToken).ConfigureAwait(false);
 
-                // A remote deck that is still busy with the last frame gets this one again later, unless
-                // the plugin has a newer one by then.
-                if (pushed || !_writer.IsLayer)
-                    _lastPushed = result.FrameNumber;
+                _lastPushed = result.FrameNumber;
+
+                // A remote deck that is still busy with the last frame gets this one later, unless the
+                // plugin has a newer one by then.
+                Volatile.Write(ref _waiting,
+                    pushed || !_writer.IsLayer ? null : buffer.AsSpan(0, _writer.FrameBytes).ToArray());
+            }
+            else
+            {
+                await PushWaiting(context.CancellationToken).ConfigureAwait(false);
             }
 
             // A one-shot source freezes on its last frame; the session stays open until released.
@@ -145,6 +160,12 @@ public sealed class PluginFullDisplayAnimationSource : IAnimationSource, IDispos
         {
             ArrayPool<byte>.Shared.Return(buffer);
         }
+    }
+
+    private async Task PushWaiting(CancellationToken token)
+    {
+        if (_waiting is { } frame && await _writer.PushAsync(frame, token).ConfigureAwait(false))
+            Volatile.Write(ref _waiting, null);
     }
 
     public void Dispose()
