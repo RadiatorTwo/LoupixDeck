@@ -270,11 +270,17 @@ public sealed class ScreensaverManager : IScreensaverManager, IDisposable
         (old as IDisposable)?.Dispose();
 
         // Under the gate, so a screensaver that ends right now does not leave its source registered.
+        bool ended;
         lock (_gate)
         {
             if (ReferenceEquals(_source, source))
                 _scheduler.Register(source);
+            ended = _source == null;
         }
+
+        // Ending it only waited for the new source, so a last frame of the old one may have come after that.
+        if (ended && device is RemoteDeckDevice remote)
+            remote.Link.ClearFrame(FrameLayer.Cover);
 
         return Task.CompletedTask;
     }
