@@ -16,6 +16,12 @@ public class MacroSettings
     public List<Macro> Macros { get; set; } = [];
 
     /// <summary>
+    /// Variables shared by all macros (#794). Additive — older files have none, and every variable
+    /// then stays local to its run as before.
+    /// </summary>
+    public List<MacroGlobalVariable> GlobalVariables { get; set; } = [];
+
+    /// <summary>
     /// Optional global hotkey (e.g. "Ctrl+Alt+Esc") that cancels all running macros.
     /// Empty disables the hotkey. Additive — older files default to disabled.
     /// </summary>

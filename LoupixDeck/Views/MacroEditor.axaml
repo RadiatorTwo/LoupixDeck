@@ -149,7 +149,7 @@
 
             <!-- Left: macro list -->
             <Border Grid.Column="0" Classes="card" Margin="0,0,12,0" Padding="10">
-                <Grid RowDefinitions="Auto,*,Auto,Auto">
+                <Grid RowDefinitions="Auto,*,Auto,Auto,Auto">
                     <TextBlock Grid.Row="0" Classes="card-title" Text="{loc:Tr MacroEditor_Macros}" />
 
                     <ListBox Grid.Row="1"
@@ -180,8 +180,42 @@
                                 Command="{Binding RemoveMacroCommand}" />
                     </Grid>
 
-                    <!-- Global stop hotkey -->
+                    <!-- Global variables -->
                     <StackPanel Grid.Row="3" Spacing="4" Margin="0,12,0,0">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Classes="editor-label" VerticalAlignment="Center"
+                                       Text="{loc:Tr MacroEditor_GlobalVariables}" />
+                            <Button Grid.Column="1" Content="{loc:Tr MacroEditor_AddGlobalVariable}"
+                                    Command="{Binding AddGlobalVariableCommand}" />
+                        </Grid>
+                        <ScrollViewer MaxHeight="150">
+                            <ItemsControl ItemsSource="{Binding GlobalVariables}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type macros:MacroGlobalVariable}">
+                                        <Grid ColumnDefinitions="*,*,Auto" Margin="0,0,0,4">
+                                            <TextBox Text="{Binding Name, Mode=TwoWay}" MinWidth="0"
+                                                     PlaceholderText="{loc:Tr MacroEditor_Name}" />
+                                            <TextBox Grid.Column="1" Margin="4,0" MinWidth="0"
+                                                     Text="{Binding InitialValue, Mode=TwoWay}"
+                                                     PlaceholderText="{loc:Tr MacroEditor_StartValue}"
+                                                     ToolTip.Tip="{loc:Tr MacroEditor_StartValue}" />
+                                            <Button Grid.Column="2" Classes="row-action" Content="✕"
+                                                    ToolTip.Tip="{loc:Tr MacroEditor_Remove}"
+                                                    Command="{Binding $parent[ItemsControl].((vm:MacroEditorViewModel)DataContext).RemoveGlobalVariableCommand}"
+                                                    CommandParameter="{Binding}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                        <TextBlock Classes="validation-error"
+                                   Text="{Binding GlobalVariableMessage}"
+                                   IsVisible="{Binding HasGlobalVariableMessage}" />
+                        <TextBlock Classes="hint" Text="{loc:Tr MacroEditor_GlobalVariablesHint}" />
+                    </StackPanel>
+
+                    <!-- Global stop hotkey -->
+                    <StackPanel Grid.Row="4" Spacing="4" Margin="0,12,0,0">
                         <TextBlock Classes="editor-label" Text="{loc:Tr MacroEditor_GlobalStopHotkey}" />
                         <TextBox Text="{Binding StopHotkey, Mode=TwoWay}"
                                  PlaceholderText="{loc:Tr MacroEditor_EGCtrlAltEsc}" />

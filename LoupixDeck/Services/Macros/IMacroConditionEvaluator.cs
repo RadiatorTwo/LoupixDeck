@@ -78,7 +78,7 @@ public sealed class MacroConditionEvaluator(IActiveWindowState activeWindow) : I
     private static bool EvaluateVariable(MacroCondition condition, MacroContext context)
     {
         var name = (condition.Target ?? string.Empty).Trim();
-        context.Variables.TryGetValue(name, out var left);
+        context.TryGetVariable(name, out string left);
         left ??= string.Empty;
         var right = context.Expand(condition.Operand) ?? string.Empty;
 

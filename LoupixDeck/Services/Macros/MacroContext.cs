@@ -9,13 +9,32 @@ namespace LoupixDeck.Services.Macros;
 /// runner can release everything still pressed when the macro ends or is cancelled
 /// (guaranteed cleanup), without double-releasing keys the macro already lifted itself.
 /// </summary>
-public sealed class MacroContext
+public sealed class MacroContext(MacroGlobalVariables globals = null)
 {
     /// <summary>
-    /// Case-insensitive variable store. Values are kept as strings; numeric operations
-    /// parse on demand. Populated by SetVariable / Prompt steps and read via <see cref="Expand"/>.
+    /// Case-insensitive store of the variables that belong to this run only. Values are kept as
+    /// strings; numeric operations parse on demand. A name declared as a global variable (#794)
+    /// never lands here: it is read from and written to the shared store.
     /// </summary>
-    public Dictionary<string, string> Variables { get; } = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _variables = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Reads a variable: the global one when the name is declared, else the run's own.</summary>
+    public bool TryGetVariable(ReadOnlySpan<char> name, out string value) =>
+        (globals != null && globals.TryGet(name, out value)) ||
+        _variables.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(name, out value);
+
+    /// <summary>Sets a variable: the global one when the name is declared, else the run's own.</summary>
+    public void SetVariable(string name, string value) => UpdateVariable(name, _ => value);
+
+    /// <summary>
+    /// Replaces a variable's value in one step. <paramref name="update"/> gets the current value,
+    /// or null when the variable was never set. It must not access variables itself.
+    /// </summary>
+    public void UpdateVariable(string name, Func<string, string> update)
+    {
+        if (globals?.TryUpdate(name, update) != true)
+            _variables[name] = update(_variables.GetValueOrDefault(name));
+    }
 
     /// <summary>
     /// The physical button / touch press that started this run (#185), or null when the macro
@@ -76,7 +95,6 @@ public sealed class MacroContext
         if (firstOpen < 0)
             return template;
 
-        var lookup = Variables.GetAlternateLookup<ReadOnlySpan<char>>();
         var builder = new StringBuilder(template.Length);
         int i = 0;
         while (i < span.Length)
@@ -108,7 +126,7 @@ public sealed class MacroContext
             }
 
             ReadOnlySpan<char> name = inner.Trim();
-            if (lookup.TryGetValue(name, out var value))
+            if (TryGetVariable(name, out string value))
             {
                 if (value != null)
                     builder.Append(value);

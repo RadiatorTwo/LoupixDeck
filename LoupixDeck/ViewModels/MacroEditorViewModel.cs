@@ -78,6 +78,9 @@ public partial class MacroEditorViewModel : DialogViewModelBase<DialogResult>, I
     /// <summary>Editable working copies of all macros.</summary>
     public ObservableCollection<Macro> Macros { get; } = [];
 
+    /// <summary>Editable working copies of the variables all macros share (#794).</summary>
+    public ObservableCollection<MacroGlobalVariable> GlobalVariables { get; } = [];
+
     /// <summary>Command tree offered inside CommandStep editors.</summary>
     public ObservableCollection<MenuEntry> SystemCommandMenus { get; } = [];
 
@@ -107,6 +110,12 @@ public partial class MacroEditorViewModel : DialogViewModelBase<DialogResult>, I
     public partial string ValidationMessage { get; private set; } = string.Empty;
 
     public bool HasValidationMessage => !string.IsNullOrEmpty(ValidationMessage);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasGlobalVariableMessage))]
+    public partial string GlobalVariableMessage { get; private set; } = string.Empty;
+
+    public bool HasGlobalVariableMessage => !string.IsNullOrEmpty(GlobalVariableMessage);
 
     /// <summary>Default delay (ms) applied by the bulk "set / insert delay" actions.</summary>
     [ObservableProperty]
@@ -216,9 +225,17 @@ public partial class MacroEditorViewModel : DialogViewModelBase<DialogResult>, I
             Macros.Add(clone);
         }
 
+        foreach (MacroGlobalVariable variable in macroManager.GlobalVariables)
+        {
+            MacroGlobalVariable clone = CloneVariable(variable);
+            clone.PropertyChanged += GlobalVariable_PropertyChanged;
+            GlobalVariables.Add(clone);
+        }
+
         SelectedMacro = Macros.FirstOrDefault();
 
         Macros.CollectionChanged += Macros_CollectionChanged;
+        GlobalVariables.CollectionChanged += GlobalVariables_CollectionChanged;
 
         _applyTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
         _applyTimer.Tick += (_, _) =>
@@ -248,7 +265,7 @@ public partial class MacroEditorViewModel : DialogViewModelBase<DialogResult>, I
         RedoCommand = new RelayCommand(Redo);
 
         // Baseline snapshot so the first edit has something to undo back to.
-        _currentSnapshot = SerializeMacros();
+        _currentSnapshot = SerializeSnapshot();
     }
 
     public async Task InitializeAsync()
@@ -316,6 +333,24 @@ public partial class MacroEditorViewModel : DialogViewModelBase<DialogResult>, I
         var index = Macros.IndexOf(SelectedMacro);
         Macros.Remove(SelectedMacro);
         SelectedMacro = Macros.Count > 0 ? Macros[Math.Min(index, Macros.Count - 1)] : null;
+    }
+
+    [RelayCommand]
+    private void AddGlobalVariable()
+    {
+        const string baseName = "variable";
+        string name = baseName;
+        int counter = 2;
+        while (GlobalVariables.Any(v => string.Equals(v.Name, name, StringComparison.OrdinalIgnoreCase)))
+            name = $"{baseName}{counter++}";
+
+        GlobalVariables.Add(new MacroGlobalVariable { Name = name });
+    }
+
+    [RelayCommand]
+    private void RemoveGlobalVariable(MacroGlobalVariable variable)
+    {
+        GlobalVariables.Remove(variable);
     }
 
     private void AddStep(string stepType)
@@ -673,6 +708,19 @@ public partial class MacroEditorViewModel : DialogViewModelBase<DialogResult>, I
         ScheduleApply();
     }
 
+    private void GlobalVariables_CollectionChanged(object sender, NotifyCollectionChangedEventArgs e)
+    {
+        foreach (MacroGlobalVariable variable in e.OldItems ?? Array.Empty<MacroGlobalVariable>())
+            variable.PropertyChanged -= GlobalVariable_PropertyChanged;
+
+        foreach (MacroGlobalVariable variable in e.NewItems ?? Array.Empty<MacroGlobalVariable>())
+            variable.PropertyChanged += GlobalVariable_PropertyChanged;
+
+        ScheduleApply();
+    }
+
+    private void GlobalVariable_PropertyChanged(object sender, PropertyChangedEventArgs e) => ScheduleApply();
+
     private void Attach(Macro macro)
     {
         macro.PropertyChanged += Macro_PropertyChanged;
@@ -763,7 +811,7 @@ public partial class MacroEditorViewModel : DialogViewModelBase<DialogResult>, I
     private void Apply()
     {
         // Push clones so the manager never shares instances with the editor's working set.
-        _macroManager.ReplaceAll(Macros.Select(DeepClone));
+        _macroManager.ReplaceAll(Macros.Select(DeepClone), GlobalVariables.Select(CloneVariable));
         RecordSnapshot();
     }
 
@@ -783,7 +831,7 @@ public partial class MacroEditorViewModel : DialogViewModelBase<DialogResult>, I
 
     private void RecordSnapshot()
     {
-        var snapshot = SerializeMacros();
+        var snapshot = SerializeSnapshot();
         if (snapshot == _currentSnapshot)
             return;
 
@@ -832,6 +880,7 @@ public partial class MacroEditorViewModel : DialogViewModelBase<DialogResult>, I
     private void RestoreSnapshot(string snapshot)
     {
         var selectedName = SelectedMacro?.Name;
+        MacroSettings state = JsonConvert.DeserializeObject<MacroSettings>(snapshot, CloneSettings);
 
         _suspendTracking = true;
         Macros.CollectionChanged -= Macros_CollectionChanged;
@@ -841,11 +890,17 @@ public partial class MacroEditorViewModel : DialogViewModelBase<DialogResult>, I
                 Detach(macro);
             Macros.Clear();
 
-            foreach (var macro in DeserializeMacros(snapshot))
+            foreach (Macro macro in state.Macros)
             {
                 Attach(macro);
                 Macros.Add(macro);
             }
+
+            // One by one instead of Clear(): a reset event would not name the removed entries.
+            while (GlobalVariables.Count > 0)
+                GlobalVariables.RemoveAt(GlobalVariables.Count - 1);
+            foreach (MacroGlobalVariable variable in state.GlobalVariables)
+                GlobalVariables.Add(variable);
         }
         finally
         {
@@ -856,11 +911,12 @@ public partial class MacroEditorViewModel : DialogViewModelBase<DialogResult>, I
         SelectedMacro = Macros.FirstOrDefault(m => m.Name == selectedName) ?? Macros.FirstOrDefault();
 
         // Mirror the restored state into the manager (bypassing the debounce).
-        _macroManager.ReplaceAll(Macros.Select(DeepClone));
+        _macroManager.ReplaceAll(Macros.Select(DeepClone), GlobalVariables.Select(CloneVariable));
 
         OnPropertyChanged(nameof(MacroPreview));
         RefreshSelectionState();
         ValidationMessage = string.Empty;
+        GlobalVariableMessage = string.Empty;
     }
 
     private void RaiseUndoRedoState()
@@ -869,12 +925,40 @@ public partial class MacroEditorViewModel : DialogViewModelBase<DialogResult>, I
         OnPropertyChanged(nameof(CanRedo));
     }
 
-    private string SerializeMacros() => JsonConvert.SerializeObject(Macros, CloneSettings);
+    /// <summary>The undoable editor state: all macros and the global variables.</summary>
+    private string SerializeSnapshot() => JsonConvert.SerializeObject(
+        new MacroSettings { Macros = Macros.ToList(), GlobalVariables = GlobalVariables.ToList() }, CloneSettings);
 
-    private static IEnumerable<Macro> DeserializeMacros(string json) =>
-        JsonConvert.DeserializeObject<List<Macro>>(json, CloneSettings) ?? [];
+    private static MacroGlobalVariable CloneVariable(MacroGlobalVariable variable) =>
+        new() { Name = variable.Name, InitialValue = variable.InitialValue };
 
-    private bool Validate()
+    // Both checks always run, so each message is up to date.
+    private bool Validate() => ValidateGlobalVariables() & ValidateMacros();
+
+    private bool ValidateGlobalVariables()
+    {
+        HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
+        foreach (MacroGlobalVariable variable in GlobalVariables)
+        {
+            string name = variable.Name?.Trim() ?? string.Empty;
+            if (name.Length == 0 || name.IndexOfAny(['{', '}']) >= 0)
+            {
+                GlobalVariableMessage = Loc.Tr("MacroEditor_GlobalVariableInvalidName");
+                return false;
+            }
+
+            if (!names.Add(name))
+            {
+                GlobalVariableMessage = string.Format(Loc.Tr("MacroEditor_GlobalVariableDuplicateFmt"), name);
+                return false;
+            }
+        }
+
+        GlobalVariableMessage = string.Empty;
+        return true;
+    }
+
+    private bool ValidateMacros()
     {
         foreach (var macro in Macros)
         {

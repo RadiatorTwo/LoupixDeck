@@ -23,10 +23,12 @@ public class MacroRunner : IDisposable
     private readonly IMacroExecutionRegistry _executionRegistry;
     private readonly IMacroPromptService _promptService;
     private readonly ITextPaster _textPaster;
+    private readonly MacroGlobalVariables _globalVariables;
 
     public MacroRunner(IUInputKeyboard keyboard, IVirtualMouse mouse, ICommandService commandService,
         IMacroStopCoordinator stopCoordinator, IMacroConditionEvaluator conditionEvaluator,
-        IMacroExecutionRegistry executionRegistry, IMacroPromptService promptService, ITextPaster textPaster)
+        IMacroExecutionRegistry executionRegistry, IMacroPromptService promptService, ITextPaster textPaster,
+        MacroGlobalVariables globalVariables)
     {
         _keyboard = keyboard;
         _mouse = mouse;
@@ -36,6 +38,7 @@ public class MacroRunner : IDisposable
         _executionRegistry = executionRegistry;
         _promptService = promptService;
         _textPaster = textPaster;
+        _globalVariables = globalVariables;
 
         // Join the app-global registry so the global stop hotkey can reach this runner.
         _stopCoordinator.Register(this);
@@ -110,7 +113,7 @@ public class MacroRunner : IDisposable
 
         // Capture the triggering press before the first await, while the caller's ambient is
         // still in scope, so a "wait until the trigger is released" step can see it (#185).
-        var context = new MacroContext { TriggerPress = TriggerPressScope.Current };
+        var context = new MacroContext(_globalVariables) { TriggerPress = TriggerPressScope.Current };
         var failed = false;
         _executionRegistry.Report(macro.Name, MacroExecutionState.Running);
         try
@@ -350,7 +353,7 @@ public class MacroRunner : IDisposable
 
                     // Cancelling the prompt (or a Stop) leaves the variable unchanged.
                     if (answer != null && !string.IsNullOrWhiteSpace(prompt.VariableName))
-                        context.Variables[prompt.VariableName.Trim()] = answer;
+                        context.SetVariable(prompt.VariableName.Trim(), answer);
                     i++;
                     break;
 
@@ -460,7 +463,7 @@ public class MacroRunner : IDisposable
         if (token.Contains('{'))
             return context.Expand(token);
 
-        return context.Variables.TryGetValue(token, out string value) ? value ?? string.Empty : string.Empty;
+        return context.TryGetVariable(token, out string value) ? value ?? string.Empty : string.Empty;
     }
 
     /// <summary>
@@ -625,23 +628,22 @@ public class MacroRunner : IDisposable
         switch (step.Operation)
         {
             case VariableOperation.Set:
-                context.Variables[name] = context.Expand(step.Value) ?? string.Empty;
+                context.SetVariable(name, context.Expand(step.Value) ?? string.Empty);
                 break;
 
             case VariableOperation.Increment:
             case VariableOperation.Decrement:
-                var current = context.Variables.TryGetValue(name, out var raw)
-                              && long.TryParse(raw, out var parsed)
-                    ? parsed
-                    : 0;
-
                 var amountText = context.Expand(step.Value);
                 var amount = long.TryParse(string.IsNullOrWhiteSpace(amountText) ? "1" : amountText, out var a)
                     ? a
                     : 1;
 
-                var result = step.Operation == VariableOperation.Increment ? current + amount : current - amount;
-                context.Variables[name] = result.ToString();
+                context.UpdateVariable(name, raw =>
+                {
+                    long current = long.TryParse(raw, out long parsed) ? parsed : 0;
+                    long result = step.Operation == VariableOperation.Increment ? current + amount : current - amount;
+                    return result.ToString();
+                });
                 break;
         }
     }

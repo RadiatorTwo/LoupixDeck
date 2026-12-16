@@ -258,6 +258,7 @@ public static class ServiceCollectionExtensions
         collection.AddSingleton<ICommandClipboardService, CommandClipboardService>();
 
         // User-defined macros: in-memory store (macros.json), shared across devices.
+        collection.AddSingleton<MacroGlobalVariables>();
         collection.AddSingleton<IMacroManager, MacroManager>();
 
         // User-created dial presets: in-memory store (dial-presets.json), shared across devices so
@@ -361,6 +362,7 @@ public static class ServiceCollectionExtensions
         collection.Forward<IMacroExecutionRegistry>(root);
         collection.Forward<IMacroPromptService>(root);
         collection.Forward<IMacroManager>(root);
+        collection.Forward<MacroGlobalVariables>(root);
         collection.Forward<IDialPresetStore>(root);
         collection.Forward<IMacroStopCoordinator>(root);
         collection.Forward<IButtonClipboardService>(root);

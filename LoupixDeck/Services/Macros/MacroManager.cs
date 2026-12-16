@@ -6,7 +6,7 @@ using Newtonsoft.Json;
 namespace LoupixDeck.Services.Macros;
 
 /// <inheritdoc cref="IMacroManager"/>
-public class MacroManager : IMacroManager
+public class MacroManager(MacroGlobalVariables globalValues) : IMacroManager
 {
     private const string FileName = "macros.json";
 
@@ -25,6 +25,7 @@ public class MacroManager : IMacroManager
     private readonly Lock _lock = new();
 
     private List<Macro> _macros = [];
+    private List<MacroGlobalVariable> _globalVariables = [];
     private Dictionary<string, Macro> _byName = new(StringComparer.OrdinalIgnoreCase);
     private string _stopHotkey = string.Empty;
 
@@ -60,6 +61,15 @@ public class MacroManager : IMacroManager
         }
     }
 
+    public IReadOnlyList<MacroGlobalVariable> GlobalVariables
+    {
+        get
+        {
+            lock (_lock)
+                return _globalVariables.ToList();
+        }
+    }
+
     public event EventHandler MacrosChanged;
 
     public void Load()
@@ -87,6 +97,7 @@ public class MacroManager : IMacroManager
         {
             _stopHotkey = settings.StopHotkey?.Trim() ?? string.Empty;
             _macros = Sanitize(settings.Macros);
+            SetGlobalVariables(settings.GlobalVariables);
             RebuildIndex();
         }
     }
@@ -150,10 +161,15 @@ public class MacroManager : IMacroManager
         }
     }
 
-    public void ReplaceAll(IEnumerable<Macro> macros)
+    public void ReplaceAll(IEnumerable<Macro> macros) => ReplaceAll(macros, null);
+
+    public void ReplaceAll(IEnumerable<Macro> macros, IEnumerable<MacroGlobalVariable> globalVariables)
     {
         lock (_lock)
         {
+            if (globalVariables != null)
+                SetGlobalVariables(globalVariables);
+
             _macros = macros?
                 .Where(m => m != null && !string.IsNullOrWhiteSpace(m.Name))
                 .ToList() ?? [];
@@ -170,7 +186,12 @@ public class MacroManager : IMacroManager
         MacroSettings settings;
         lock (_lock)
         {
-            settings = new MacroSettings { Macros = _macros.ToList(), StopHotkey = _stopHotkey };
+            settings = new MacroSettings
+            {
+                Macros = _macros.ToList(),
+                GlobalVariables = _globalVariables.ToList(),
+                StopHotkey = _stopHotkey
+            };
         }
 
         try
@@ -221,6 +242,13 @@ public class MacroManager : IMacroManager
             var existing = _byName.GetValueOrDefault(name.Trim());
             return existing == null || ReferenceEquals(existing, ignore);
         }
+    }
+
+    // Caller must hold _lock.
+    private void SetGlobalVariables(IEnumerable<MacroGlobalVariable> globalVariables)
+    {
+        _globalVariables = globalVariables?.Where(v => !string.IsNullOrWhiteSpace(v?.Name)).ToList() ?? [];
+        globalValues.Configure(_globalVariables);
     }
 
     // Caller must hold _lock.
