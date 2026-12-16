@@ -61,20 +61,20 @@
       "repository": "RadiatorTwo/LoupixDeck.Plugin.Audio",
       "icon": "https://raw.githubusercontent.com/RadiatorTwo/LoupixDeck.Plugin.Audio/master/icon.png",
       "platforms": [ "Windows", "Linux", "macOS" ],
-      "minSdkVersion": "1.37.0",
+      "minSdkVersion": "1.39.0",
       "commandPrefixes": [ "Audio." ],
       "release": {
-        "version": "1.20.0",
-        "tag": "v1.20.0",
-        "publishedAt": "2026-11-19T19:53:08Z",
-        "sdkVersion": "1.37",
-        "releaseNotesUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.Audio/releases/tag/v1.20.0",
+        "version": "1.21.0",
+        "tag": "v1.21.0",
+        "publishedAt": "2026-12-16T19:10:46Z",
+        "sdkVersion": "1.39",
+        "releaseNotesUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.Audio/releases/tag/v1.21.0",
         "packages": [
           {
             "platform": "any",
-            "fileName": "audio-1.20.0-any.zip",
-            "downloadUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.Audio/releases/download/v1.20.0/audio-1.20.0-any.zip",
-            "sha256": "a149b5e2d30ef55461ec9fd7681ee598a19c83171fa714fc9f92c9e2c82831ee"
+            "fileName": "audio-1.21.0-any.zip",
+            "downloadUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.Audio/releases/download/v1.21.0/audio-1.21.0-any.zip",
+            "sha256": "5c729a7f7f20924eed63220306fa3bf8a77e5a8c50b700977349414c046785d1"
           }
         ]
       }
