@@ -45,6 +45,12 @@ public interface ICommandService
     AdjustmentValue? GetAdjustmentValue(CommandBinding command, int? sourceIndex = null);
 
     /// <summary>
+    /// The id of the plugin that <see cref="GetAdjustmentValue"/> would ask, empty for a core command.
+    /// Null when the command reports no value.
+    /// </summary>
+    string GetAdjustmentOwner(CommandBinding command);
+
+    /// <summary>
     /// True when the command string resolves to a registered adjustment command, i.e.
     /// the rotary path drives it through ApplyAdjustment/ApplyReset. Lets the device
     /// controller decide whether a dial needs its indicator repainted after a turn.
@@ -168,6 +174,12 @@ public class CommandService : ICommandService
         using var _routerScope = _router.Enter(_deviceProvider);
         return registered.GetValue(part.GetParameters(), sourceIndex);
     }
+
+    public string GetAdjustmentOwner(CommandBinding command) =>
+        FirstChainPart(command) is { } part
+        && _commandRegistry.Get(part.Name) is { IsAdjustmentCommand: true, GetValue: not null } registered
+            ? registered.Info?.OwnerPluginId ?? string.Empty
+            : null;
 
     public bool IsAdjustmentCommand(CommandBinding command)
     {

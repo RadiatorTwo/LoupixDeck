@@ -23,9 +23,12 @@ public static class FolderReferenceCleaner
 
         foreach (TouchButtonPage layout in workspace.EnumerateTouchLayouts())
         {
-            foreach (TouchButton button in layout.TouchButtons)
-                if (button != null && CleanStateful(button, folderIds, ButtonContentReset.ClearTouchContent))
+            foreach (TouchButton button in layout.AllKeys())
+                if (CleanStateful(button, folderIds, ButtonContentReset.ClearTouchContent))
                     changed++;
+
+            // A parked key has no cell to stay empty in.
+            layout.ParkedKeys.RemoveAll(static parked => parked?.Button == null || ButtonSnapshot.IsEmpty(parked.Button));
 
             if (CleanWrap(layout.TouchButtonWrap, folderIds))
                 changed++;
@@ -66,8 +69,8 @@ public static class FolderReferenceCleaner
 
         foreach (TouchButtonPage layout in workspace.EnumerateTouchLayouts())
         {
-            foreach (TouchButton button in layout.TouchButtons)
-                foreach (ButtonState state in button?.States ?? [])
+            foreach (TouchButton button in layout.AllKeys())
+                foreach (ButtonState state in button.States ?? [])
                 {
                     Collect(state?.Command);
                     Collect(state?.FnCommand);

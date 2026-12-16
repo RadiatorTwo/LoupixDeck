@@ -31,6 +31,10 @@ public sealed partial class TouchButtonPage : ButtonPageBase, IWheelModeHost
 
     public bool ShouldSerializeParkedKeys() => ParkedKeys.Count > 0;
 
+    /// <summary>The keys of the grid and the parked ones, for changes that must reach every key.</summary>
+    public IEnumerable<TouchButton> AllKeys() =>
+        TouchButtons.Concat(ParkedKeys.Select(static parked => parked?.Button)).Where(static key => key != null);
+
     /// <summary>
     /// Main 480×270 wallpaper. Always non-null; an empty slot (no
     /// <see cref="WallpaperSlot.AssetPath"/>) means "no wallpaper".

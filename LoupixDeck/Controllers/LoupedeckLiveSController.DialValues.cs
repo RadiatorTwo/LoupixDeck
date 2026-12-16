@@ -18,6 +18,12 @@ public partial class LoupedeckLiveSController
     private readonly HashSet<RotaryButton> _shownDials = [];
     private bool _dialValuesStopped;
 
+    /// <summary>Stands for the open plugin folder. Only one is open at a time.</summary>
+    private const string FolderOwner = "folder:";
+
+    private DialValueReader DialValues => field ?? Interlocked.CompareExchange(ref field,
+        new DialValueReader(dials => deviceService.Device?.SetDials(dials)), null) ?? field;
+
     private LatestOnly DialValueUpdates => field ?? Interlocked.CompareExchange(ref field, new LatestOnly(SendDialValues), null) ?? field;
 
     /// <summary>Brings the dials on the device up to date. Returns at once; does nothing on a device that
@@ -35,15 +41,13 @@ public partial class LoupedeckLiveSController
 
         RotaryButton[] dials = [.. (config.CurrentRotaryButtonPage?.RotaryButtons ?? []).Take(device.RotaryCount)];
         WatchShownDials(dials);
-        device.SetDials([.. Enumerable.Range(0, device.RotaryCount).Select(i => ReadDial(i, i < dials.Length ? dials[i] : null))]);
+        DialValues.Show([.. Enumerable.Range(0, device.RotaryCount).Select(i => SourceOf(i, i < dials.Length ? dials[i] : null))]);
         return Task.CompletedTask;
     }
 
     /// <summary>What a dial shows, from whatever a turn of it would reach right now.</summary>
-    private DialValue ReadDial(int index, RotaryButton dial)
+    private DialSource SourceOf(int index, RotaryButton dial)
     {
-        string label = null;
-        AdjustmentValue? value = null;
         try
         {
             if (exclusiveMode.Owns(ExclusiveControlScope.RotaryTurn))
@@ -52,24 +56,24 @@ public partial class LoupedeckLiveSController
             }
             else if (folderNav.IsActive)
             {
-                if (folderNav.CurrentProvider?.RotaryOverrides?.TryGetValue(index, out var folderDial) == true)
-                {
-                    label = folderDial?.Label;
-                    value = folderDial?.GetValue?.Invoke();
-                }
+                Services.FolderNavigation.IFolderProvider folder = folderNav.CurrentProvider;
+                if (folder?.RotaryOverrides?.TryGetValue(index, out var folderDial) == true && folderDial != null)
+                    return new DialSource((folder, index), folderDial.Label, FolderOwner, folderDial.GetValue);
             }
             else if (dial != null)
             {
-                label = dial.DisplayText;
-                value = ResolveDialAdjustmentValue(dial, index);
+                // A dial with commands of several plugins counts for the first one that can report a value.
+                string owner = dial.DialCommands().Select(commandService.GetAdjustmentOwner).FirstOrDefault(static name => name != null);
+                return new DialSource(dial, dial.DisplayText, owner,
+                    owner == null ? null : () => ResolveDialAdjustmentValue(dial, index));
             }
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Reading the value of dial {index} failed: {ex.Message}");
+            Console.WriteLine($"Reading dial {index} failed: {ex.Message}");
         }
 
-        return new DialValue(index, label, value?.Normalized, value?.Text);
+        return new DialSource(null, null, null, null);
     }
 
     private bool ShowsDialFor(string commandName)
