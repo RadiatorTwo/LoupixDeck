@@ -2,9 +2,11 @@ using System.Collections.ObjectModel;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.Input;
 using LoupixDeck.Localization;
+using LoupixDeck.LoupedeckDevice.Device;
 using LoupixDeck.Models;
 using LoupixDeck.Registry;
 using LoupixDeck.Services;
+using LoupixDeck.Services.RemoteDeck;
 using LoupixDeck.Utils;
 using LoupixDeck.ViewModels.Base;
 using SkiaSharp;
@@ -17,12 +19,14 @@ namespace LoupixDeck.ViewModels;
 /// <summary>
 /// Edits a touch page's wallpapers. Supports three independent targets — the main
 /// 480×270 panel and (on devices with side strips) the left/right 60×270 side
-/// displays. The left panel is a clickable device preview; the right panel binds to
+/// displays. A remote deck has one target per orientation instead, in the size of its display.
+/// The left panel is a clickable device preview; the right panel binds to
 /// the currently selected target's settings.
 /// </summary>
 public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButtonPage, DialogResult>
 {
-    public enum WallpaperTarget { Main, Left, Right }
+    /// <summary>The main slot is the one for portrait on a deck with orientations.</summary>
+    public enum WallpaperTarget { Main, Left, Right, Landscape }
 
     // Asset sub-folder for page wallpapers — kept in sync with WallpaperAssetMigrator.
     private const string WallpapersSubFolder = "wallpapers";
@@ -33,6 +37,7 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
     private WallpaperSlot _main;
     private WallpaperSlot _left;
     private WallpaperSlot _right;
+    private WallpaperSlot _landscape;
     private string _name;
 
     // Size the main slot is baked at: the device panel, or the square wheel screen.
@@ -43,10 +48,12 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
     private WallpaperSlot _mainSnapshot;
     private WallpaperSlot _leftSnapshot;
     private WallpaperSlot _rightSnapshot;
+    private WallpaperSlot _landscapeSnapshot;
 
     public IRelayCommand SelectMainCommand => field ??= Relay.Create(() => SelectedTarget = WallpaperTarget.Main);
     public IRelayCommand SelectLeftCommand => field ??= Relay.Create(() => SelectedTarget = WallpaperTarget.Left);
     public IRelayCommand SelectRightCommand => field ??= Relay.Create(() => SelectedTarget = WallpaperTarget.Right);
+    public IRelayCommand SelectLandscapeCommand => field ??= Relay.Create(() => SelectedTarget = WallpaperTarget.Landscape);
     public IAsyncRelayCommand SelectMediaCommand => field ??= Relay.Create(SelectMedia);
     public IRelayCommand RemoveCommand => field ??= Relay.Create(RemoveMedia);
     public IRelayCommand ResetCommand => field ??= Relay.Create(ResetAll);
@@ -86,6 +93,7 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
         _geometry = geometry ?? DeviceGeometry.Default;
         _hasSideStripDisplays = deviceService?.Device?.HasSideStrips ?? false;
         HasSideStrips = _hasSideStripDisplays;
+        _display = (deviceService?.Device as RemoteDeckDevice)?.Link.Display ?? RemoteDisplay.Default;
         _mainWidth = _geometry.PanelWidth;
         _mainHeight = _geometry.PanelHeight;
 
@@ -100,7 +108,8 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
 
     public override void Initialize(TouchButtonPage parameter) =>
         SetTarget(parameter?.MainWallpaper, parameter?.LeftWallpaper, parameter?.RightWallpaper,
-            parameter?.PageName, _geometry.PanelWidth, _geometry.PanelHeight, isWheel: false);
+            parameter?.PageName, _geometry.PanelWidth, _geometry.PanelHeight, isWheel: false,
+            landscape: _geometry.HasOrientations ? parameter?.LandscapeWallpaper : null);
 
     /// <summary>
     /// Edits the background of a Loupedeck CT wheel mode (issue #743) instead of a touch page: one
@@ -114,12 +123,13 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
     }
 
     private void SetTarget(WallpaperSlot main, WallpaperSlot left, WallpaperSlot right, string name,
-        int mainWidth, int mainHeight, bool isWheel)
+        int mainWidth, int mainHeight, bool isWheel, WallpaperSlot landscape = null)
     {
         UnwatchSlots();
         _main = main;
         _left = left;
         _right = right;
+        _landscape = landscape;
         _name = name;
         _mainWidth = mainWidth;
         _mainHeight = mainHeight;
@@ -132,10 +142,13 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
         _mainSnapshot = _main?.Clone() ?? new WallpaperSlot();
         _leftSnapshot = _left?.Clone() ?? new WallpaperSlot();
         _rightSnapshot = _right?.Clone() ?? new WallpaperSlot();
+        _landscapeSnapshot = _landscape?.Clone() ?? new WallpaperSlot();
 
         OnPropertyChanged(nameof(PageName));
         OnPropertyChanged(nameof(HasSideStrips));
         OnPropertyChanged(nameof(IsWheel));
+        OnPropertyChanged(nameof(HasOrientations));
+        OnPropertyChanged(nameof(IsPanel));
         NotifyTargetChanged();
         RefreshPreviews();
     }
@@ -151,6 +164,29 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
 
     /// <summary>Whether the dialog edits a CT wheel mode's background rather than a touch page.</summary>
     public bool IsWheel { get; private set; }
+
+    /// <summary>Whether the targets are the two orientations of a remote deck.</summary>
+    public bool HasOrientations => _landscape != null;
+
+    /// <summary>Whether the main target is the panel of a USB device.</summary>
+    public bool IsPanel => !IsWheel && !HasOrientations;
+
+    // The display of a remote deck. Its wallpapers are made in this size.
+    private readonly RemoteDisplay _display;
+
+    private const double OrientationPreviewLength = 220;
+
+    /// <summary>Short side of the two orientation previews, in the shape of the display.</summary>
+    public double OrientationPreviewWidth => Math.Round(OrientationPreviewLength * _display.ShortSide / _display.LongSide);
+
+    public double OrientationPreviewHeight => OrientationPreviewLength;
+
+    // The same for both orientations: a range that shrank with the target would cut the position of the
+    // newly selected one before it is read.
+    public double MaxPositionX => _geometry.HasOrientations ? _display.LongSide : 480;
+    public double MinPositionX => -MaxPositionX;
+    public double MaxPositionY => _geometry.HasOrientations ? _display.LongSide : 270;
+    public double MinPositionY => -MaxPositionY;
 
     // ───────── Target selection ─────────
 
@@ -169,20 +205,27 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
     {
         WallpaperTarget.Left => _left,
         WallpaperTarget.Right => _right,
+        WallpaperTarget.Landscape => _landscape,
         _ => _main,
     };
 
     public bool IsMainSelected => SelectedTarget == WallpaperTarget.Main;
     public bool IsLeftSelected => SelectedTarget == WallpaperTarget.Left;
     public bool IsRightSelected => SelectedTarget == WallpaperTarget.Right;
+    public bool IsLandscapeSelected => SelectedTarget == WallpaperTarget.Landscape;
 
     /// <summary>True for the two side targets — gates "Mirror from other side".</summary>
-    public bool IsSideSelected => SelectedTarget != WallpaperTarget.Main;
+    public bool IsSideSelected => SelectedTarget is WallpaperTarget.Left or WallpaperTarget.Right;
+
+    /// <summary>Landscape has nothing of its own, so the deck shows the wallpaper of portrait there.</summary>
+    public bool ShowsLandscapeFallback => IsLandscapeSelected && ActiveSlot is { HasStill: false, HasVideo: false };
 
     public string ActiveTargetTitle => SelectedTarget switch
     {
         WallpaperTarget.Left => "Left Side Display",
         WallpaperTarget.Right => "Right Side Display",
+        WallpaperTarget.Landscape => Loc.Tr("Wallpaper_Landscape"),
+        _ when HasOrientations => Loc.Tr("Wallpaper_Portrait"),
         _ => "Main Wallpaper",
     };
 
@@ -190,6 +233,8 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
     {
         WallpaperTarget.Left => $"Left Side Display: {_geometry.StripWidth} × {_geometry.PanelHeight}",
         WallpaperTarget.Right => $"Right Side Display: {_geometry.StripWidth} × {_geometry.PanelHeight}",
+        WallpaperTarget.Landscape => $"{_display.LongSide} × {_display.ShortSide}",
+        _ when HasOrientations => $"{_display.ShortSide} × {_display.LongSide}",
         _ => "Main Wallpaper",
     };
 
@@ -200,6 +245,7 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
         OnPropertyChanged(nameof(IsMainSelected));
         OnPropertyChanged(nameof(IsLeftSelected));
         OnPropertyChanged(nameof(IsRightSelected));
+        OnPropertyChanged(nameof(IsLandscapeSelected));
         OnPropertyChanged(nameof(IsSideSelected));
         OnPropertyChanged(nameof(ActiveTargetTitle));
         OnPropertyChanged(nameof(ActiveTargetSizeInfo));
@@ -337,6 +383,7 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
         OnPropertyChanged(nameof(IsFillLinear));
         OnPropertyChanged(nameof(IsFillRadial));
         OnPropertyChanged(nameof(ActiveContentKind));
+        OnPropertyChanged(nameof(ShowsLandscapeFallback));
     }
 
     // The fill's fields are bound straight to the model, so the previews follow its change signal
@@ -354,7 +401,7 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
     }
 
     private IEnumerable<WallpaperSlot> Slots() =>
-        new[] { _main, _left, _right }.Where(static slot => slot != null);
+        new[] { _main, _left, _right, _landscape }.Where(static slot => slot != null);
 
     private void OnSlotChanged(object sender, EventArgs e)
     {
@@ -363,14 +410,14 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
         RefreshPreviews();
     }
 
-    // ───────── Video clip (main target only) ─────────
+    // ───────── Video clip (main and landscape target only) ─────────
 
     /// <summary>
     /// Only the main slot plays a clip: it covers the whole panel, side strips included, so a
     /// per-side clip has nothing left to play on. A side slot's still image still wins over the
     /// video for its own column. The CT wheel screen plays none.
     /// </summary>
-    public bool SupportsVideo => IsMainSelected && !IsWheel;
+    public bool SupportsVideo => (IsMainSelected && !IsWheel) || IsLandscapeSelected;
 
     public bool HasActiveVideo => ActiveSlot?.HasVideo ?? false;
 
@@ -408,6 +455,9 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
     {
         get
         {
+            if (HasOrientations)
+                return _mainPreviewBuffer.Show(_portraitPicture.Get(_main, _display, landscape: false));
+
             var slot = _main;
             if (slot is { HasVideo: true } && !IsWheel)
                 return _mainPreviewBuffer.Show(GetPosterFrame(slot.VideoPath));
@@ -415,6 +465,16 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
             return _mainPreviewBuffer.Show(BitmapHelper.GetOrBakeSlot(slot, _mainWidth, _mainHeight));
         }
     }
+
+    private readonly RemoteWallpaperPreview _portraitPicture = new();
+    private readonly RemoteWallpaperPreview _landscapePicture = new();
+    private readonly PreviewBitmapBuffer _landscapePreviewBuffer = new();
+
+    /// <summary>What the deck shows in landscape, which may be the wallpaper of portrait.</summary>
+    public Avalonia.Media.Imaging.Bitmap LandscapePreview => HasOrientations
+        ? _landscapePreviewBuffer.Show(
+            _landscapePicture.Get(RemoteWallpaperRenderer.SlotFor(_main, _landscape, true), _display, landscape: true))
+        : null;
 
     // The poster frame costs an ffmpeg call, and the preview properties are re-read on every slider
     // move, so keep the last one. Only one clip can be selected at a time, so a single-entry cache
@@ -442,6 +502,7 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
     {
         WallpaperTarget.Left => LeftPreview,
         WallpaperTarget.Right => RightPreview,
+        WallpaperTarget.Landscape => LandscapePreview,
         _ => MainPreview,
     };
 
@@ -450,6 +511,7 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
         OnPropertyChanged(nameof(MainPreview));
         OnPropertyChanged(nameof(LeftPreview));
         OnPropertyChanged(nameof(RightPreview));
+        OnPropertyChanged(nameof(LandscapePreview));
         OnPropertyChanged(nameof(ActivePreview));
         OnPropertyChanged(nameof(HasActiveImage));
     }
@@ -568,6 +630,7 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
         _main?.CopyFrom(_mainSnapshot);
         _left?.CopyFrom(_leftSnapshot);
         _right?.CopyFrom(_rightSnapshot);
+        _landscape?.CopyFrom(_landscapeSnapshot);
         Cancel();
         CloseRequested?.Invoke();
     }
@@ -580,6 +643,9 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
         _mainPreviewBuffer.Dispose();
         _leftPreviewBuffer.Dispose();
         _rightPreviewBuffer.Dispose();
+        _landscapePreviewBuffer.Dispose();
+        _portraitPicture.Dispose();
+        _landscapePicture.Dispose();
 
         _poster?.Dispose();
         _poster = null;

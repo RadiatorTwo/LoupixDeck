@@ -11,14 +11,19 @@ namespace LoupixDeck.Services.RemoteDeck;
 public static class RemoteDeckProtocol
 {
     public const int Major = 1;
-    public const int Minor = 3;
+    public const int Minor = 4;
     public const int DefaultPort = 47815;
     public const string Path = "/deck";
 
     /// <summary>Largest message a client may send.</summary>
     public const int MaxClientMessageBytes = 16 * 1024;
 
+    /// <summary>The client draws wallpaper, keys and screensaver as separate layers.</summary>
+    public const string LayersCapability = "layers";
+
     private const byte ImageKind = 1;
+    private const byte WallpaperKind = 2;
+    private const byte FrameKind = 3;
 
     public static readonly ProtocolVersion Version = new(Major, Minor);
 
@@ -56,6 +61,38 @@ public static class RemoteDeckProtocol
         return message;
     }
 
+    /// <summary>The binary message with a piece of a wallpaper.</summary>
+    /// <param name="id">The id the wallpaper was announced with.</param>
+    /// <param name="webp">The whole file.</param>
+    /// <param name="offset">Where the piece starts in it.</param>
+    /// <param name="length">The size of the piece.</param>
+    public static byte[] WriteWallpaper(ulong id, ReadOnlySpan<byte> webp, int offset, int length)
+    {
+        const int header = 1 + sizeof(ulong) + (2 * sizeof(uint));
+        byte[] message = new byte[header + length];
+        message[0] = WallpaperKind;
+        BinaryPrimitives.WriteUInt64BigEndian(message.AsSpan(1), id);
+        BinaryPrimitives.WriteUInt32BigEndian(message.AsSpan(9), (uint)webp.Length);
+        BinaryPrimitives.WriteUInt32BigEndian(message.AsSpan(13), (uint)offset);
+        webp.Slice(offset, length).CopyTo(message.AsSpan(header));
+        return message;
+    }
+
+    /// <summary>The binary message with a frame of moving content.</summary>
+    public static byte[] WriteFrame(FrameLayer layer, long number, ReadOnlySpan<byte> webp)
+    {
+        const int header = 2 + sizeof(long);
+        byte[] message = new byte[header + webp.Length];
+        message[0] = FrameKind;
+        message[1] = (byte)layer;
+        BinaryPrimitives.WriteInt64BigEndian(message.AsSpan(2), number);
+        webp.CopyTo(message.AsSpan(header));
+        return message;
+    }
+
+    /// <summary>A frame layer as control messages write it.</summary>
+    public static string LayerName(FrameLayer layer) => layer == FrameLayer.Cover ? "cover" : "background";
+
     /// <summary>An image id as control messages write it.</summary>
     public static string ImageId(ulong id) => id.ToString("x16");
 }
@@ -77,6 +114,24 @@ public static class RemoteDeckMessageTypes
     public const string Vibrate = "vibrate";
     public const string Dials = "dials";
     public const string Dial = "dial";
+    public const string Screen = "screen";
+    public const string Wallpaper = "wallpaper";
+    public const string Need = "need";
+    public const string Frame = "frame";
+    public const string Clear = "clear";
+    public const string Wake = "wake";
+    public const string Pages = "pages";
+    public const string Page = "page";
+}
+
+/// <summary>Where a client with layers shows moving content.</summary>
+public enum FrameLayer : byte
+{
+    /// <summary>Behind the keys, over the wallpaper.</summary>
+    Background = 0,
+
+    /// <summary>Over everything.</summary>
+    Cover = 1
 }
 
 public static class RejectReasons
@@ -135,4 +190,12 @@ public sealed record RemoteDeckMessage
     public IReadOnlyList<VibrationStep> Steps { get; init; }
     public IReadOnlyList<DialValue> Values { get; init; }
     public int? Turn { get; init; }
+    public int? Slide { get; init; }
+    public int? Width { get; init; }
+    public int? Height { get; init; }
+    public string Portrait { get; init; }
+    public string Landscape { get; init; }
+    public string Layer { get; init; }
+    public int? Count { get; init; }
+    public int? Current { get; init; }
 }

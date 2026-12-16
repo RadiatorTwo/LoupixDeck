@@ -145,6 +145,35 @@ public sealed class RemoteDeviceStore
         device.Dials = shape.Dials;
     });
 
+    /// <summary>The display a device reported last, or null.</summary>
+    public RemoteDisplay? DisplayOf(string id)
+    {
+        lock (_gate)
+            return Find(id) is { } device ? RemoteDisplay.From(device.DisplayShortSide, device.DisplayLongSide) : null;
+    }
+
+    /// <summary>Stores the display of a device. The device reports it again with the next connection, so
+    /// a write error is only logged.</summary>
+    public void SetDisplay(string id, RemoteDisplay display)
+    {
+        if (DisplayOf(id) == display)
+            return;
+
+        try
+        {
+            Update(() =>
+            {
+                if (Find(id) is not { } device) return;
+                device.DisplayShortSide = display.ShortSide;
+                device.DisplayLongSide = display.LongSide;
+            }, true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Console.WriteLine($"[RemoteDeck] Could not store the display size: {ex.Message}");
+        }
+    }
+
     private StoredDevice Find(string id) => _data.Devices.Find(d => d.Id == id);
 
     /// <param name="keepOnError">Whether the change stays in effect when it cannot be written.</param>
@@ -221,6 +250,8 @@ public sealed class RemoteDeviceStore
         public int? Columns { get; set; }
         public int? Rows { get; set; }
         public int? Dials { get; set; }
+        public int? DisplayShortSide { get; set; }
+        public int? DisplayLongSide { get; set; }
         [JsonExtensionData] public Dictionary<string, JsonElement> Unknown { get; set; }
     }
 }

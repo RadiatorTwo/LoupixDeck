@@ -101,6 +101,7 @@ public static class WorkspaceFolderConverter
             layout.MainWallpaper.Clear();
             layout.LeftWallpaper.Clear();
             layout.RightWallpaper.Clear();
+            layout.LandscapeWallpaper.Clear();
         }
     }
 

@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using LoupixDeck.Registry;
+using LoupixDeck.Services.RemoteDeck;
 using LoupixDeck.Utils;
 using Newtonsoft.Json;
 using SkiaSharp;
@@ -18,6 +19,7 @@ public sealed partial class TouchButtonPage : ButtonPageBase, IWheelModeHost
         MainWallpaper = new WallpaperSlot();
         LeftWallpaper = new WallpaperSlot();
         RightWallpaper = new WallpaperSlot();
+        LandscapeWallpaper = new WallpaperSlot();
     }
 
     public ObservableCollection<TouchButton> TouchButtons { get; }
@@ -87,11 +89,46 @@ public sealed partial class TouchButtonPage : ButtonPageBase, IWheelModeHost
     }
 
     /// <summary>
+    /// Optional wallpaper for landscape on a deck with <see cref="DeviceGeometry.HasOrientations"/>, where
+    /// <see cref="MainWallpaper"/> is the one for portrait. Other devices keep and ignore it.
+    /// </summary>
+    public WallpaperSlot LandscapeWallpaper
+    {
+        get;
+        set
+        {
+            if (ReferenceEquals(field, value)) return;
+            field?.Changed -= OnWallpaperSlotChanged;
+            field = value;
+            field?.Changed += OnWallpaperSlotChanged;
+            OnPropertyChanged();
+            OnWallpaperSlotChanged(this, EventArgs.Empty);
+        }
+    }
+
+    public bool ShouldSerializeLandscapeWallpaper() => LandscapeWallpaper is { IsEmpty: false };
+
+    /// <summary>
     /// Baked main wallpaper, used for thumbnails/previews (settings list). Read-only;
     /// computed on demand from <see cref="MainWallpaper"/>. Returns null when unset.
+    /// A deck with orientations shows the one of portrait, or else of landscape, in the shape of a phone.
+    /// Clips are left out, because reading their first frame would hold up the settings.
     /// </summary>
     [JsonIgnore]
-    public SKBitmap Wallpaper => BitmapHelper.GetOrBakeSlot(MainWallpaper, Geometry.PanelWidth, Geometry.PanelHeight);
+    public SKBitmap Wallpaper
+    {
+        get
+        {
+            if (!Geometry.HasOrientations)
+                return BitmapHelper.GetOrBakeSlot(MainWallpaper, Geometry.PanelWidth, Geometry.PanelHeight);
+
+            bool landscape = MainWallpaper is not { HasStill: true };
+            return (_displayPreview ??= new RemoteWallpaperPreview())
+                .Get(landscape ? LandscapeWallpaper : MainWallpaper, RemoteDisplay.Default, landscape, withClip: false);
+        }
+    }
+
+    private RemoteWallpaperPreview _displayPreview;
 
     /// <summary>
     /// <see cref="Wallpaper"/> as an image for the page list in the settings. Every slot edit
@@ -123,18 +160,20 @@ public sealed partial class TouchButtonPage : ButtonPageBase, IWheelModeHost
         OnPropertyChanged(nameof(WallpaperThumbnail));
     }
 
-    /// <summary>True when any of the three wallpaper slots holds an image or a generated background.</summary>
+    /// <summary>True when any wallpaper slot the device uses holds an image or a generated background.</summary>
     [JsonIgnore]
     public bool HasAnyWallpaper =>
         (MainWallpaper?.HasStill ?? false) ||
         (LeftWallpaper?.HasStill ?? false) ||
-        (RightWallpaper?.HasStill ?? false);
+        (RightWallpaper?.HasStill ?? false) ||
+        (Geometry.HasOrientations && (LandscapeWallpaper?.HasStill ?? false));
 
     /// <summary>
     /// True when the page draws a background of its own: a still image or generated fill in any
-    /// slot, or a clip in the main slot. A page without one shows an earlier page's background.
+    /// slot, or a clip in the main or the landscape slot. A page without one shows an earlier page's background.
     /// </summary>
-    public bool HasOwnBackground() => HasAnyWallpaper || (MainWallpaper?.HasVideo ?? false);
+    public bool HasOwnBackground() => HasAnyWallpaper || (MainWallpaper?.HasVideo ?? false) ||
+                                       (Geometry.HasOrientations && (LandscapeWallpaper?.HasVideo ?? false));
 
     /// <summary>
     /// The page whose wallpapers are drawn for the page at <paramref name="index"/> when it has

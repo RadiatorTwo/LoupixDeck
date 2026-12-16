@@ -237,6 +237,10 @@ public class LoupedeckDevice
     /// about them through <see cref="SetDials"/>.</summary>
     public virtual bool ShowsDialValues => false;
 
+    /// <summary>What a display shows where nothing is drawn: black, or transparent for a device that has
+    /// its background behind the keys.</summary>
+    public virtual SKColor BlankColor => SKColors.Black;
+
     /// <summary>Tells the device what its dials show. Does nothing on one that does not show it.</summary>
     public virtual void SetDials(IReadOnlyList<Services.RemoteDeck.DialValue> dials)
     {
@@ -1984,7 +1988,7 @@ public class LoupedeckDevice
         lock (SkiaRenderGate.Sync)
         {
             using SKCanvas canvas = new(resized);
-            canvas.Clear(SKColors.Black);
+            canvas.Clear(BlankColor);
             canvas.DrawBitmap(bitmap, SKRect.Create(0, 0, size, size),
                 new SKSamplingOptions(SKCubicResampler.Mitchell), paint: null);
         }
@@ -2016,7 +2020,7 @@ public class LoupedeckDevice
         lock (SkiaRenderGate.Sync)
         {
             using var canvas = new SKCanvas(full);
-            canvas.Clear(SKColors.Black);
+            canvas.Clear(BlankColor);
             for (var slot = 0; slot < slotBitmaps.Count; slot++)
             {
                 var bmp = slotBitmaps[slot];
@@ -2181,7 +2185,7 @@ public class LoupedeckDevice
                 lock (SkiaRenderGate.Sync)
                 {
                     using SKCanvas canvas = new(black);
-                    canvas.Clear(SKColors.Black);
+                    canvas.Clear(BlankColor);
                 }
 
                 await DrawScreen(id, black);

@@ -1,14 +1,18 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Threading.Channels;
+
 namespace LoupixDeck.Services.RemoteDeck;
 
 /// <summary>Sends to a connected client. Both methods only queue.</summary>
 public interface IRemoteDeckSession
 {
-    void Send(RemoteDeckMessage message);
+    void Send(RemoteDeckMessage message, SendLane lane = SendLane.Keys);
 
-    /// <param name="message">A message made by <see cref="RemoteDeckProtocol.WriteImage"/>.</param>
-    void SendImage(byte[] message);
+    /// <param name="message">A binary message made by <see cref="RemoteDeckProtocol"/>.</param>
+    /// <param name="lane">What it has to wait for.</param>
+    /// <param name="sent">Called once the message is on its way. Never called when the connection ended.</param>
+    void SendBinary(byte[] message, SendLane lane = SendLane.Keys, Action sent = null);
 }
 
 /// <summary>
@@ -23,6 +27,7 @@ public sealed class RemoteDeckLink
 
     private const int MaxTurn = 100;
     private const int MaxUnansweredBatches = 2;
+    private const int WallpaperPieceBytes = 32 * 1024;
     private static readonly TimeSpan MinBatchInterval = TimeSpan.FromMilliseconds(33);
 
     private readonly Lock _gate = new();
@@ -34,11 +39,19 @@ public sealed class RemoteDeckLink
         FullMode = BoundedChannelFullMode.DropWrite
     });
     private readonly Channel<Action> _input = Channel.CreateUnbounded<Action>(new UnboundedChannelOptions { SingleReader = true });
+    private readonly FrameState[] _frames = [new(), new()];
     private Client _client;
     private double? _brightness;
+    private RemoteWallpapers _wallpapers;
+    private (int Count, int Current) _pages;
+    private int _slide;
 
-    public RemoteDeckLink(string deviceId, RemoteDeckShape shape)
+    /// <param name="deviceId">Id of the deck.</param>
+    /// <param name="shape">Its grid and dials.</param>
+    /// <param name="display">The display it reported last, or null.</param>
+    public RemoteDeckLink(string deviceId, RemoteDeckShape shape, RemoteDisplay? display = null)
     {
+        Display = display ?? RemoteDisplay.Default;
         DeviceId = deviceId;
         Shape = shape;
         Geometry = shape.Geometry;
@@ -58,7 +71,28 @@ public sealed class RemoteDeckLink
     /// <summary>A dial went down or up.</summary>
     public event Action<int, bool> DialPressed;
 
+    /// <summary>The user wants the next page (1) or the previous one (-1).</summary>
+    public event Action<int> PageTurned;
+
+    /// <summary>The client was touched while it showed a cover.</summary>
+    public event Action Woken;
+
+    /// <summary><see cref="Layered"/> changed, because another version of the client connected.</summary>
+    public event Action LayersChanged;
+
+    /// <summary><see cref="Display"/> or <see cref="IsLandscape"/> changed.</summary>
+    public event Action DisplayChanged;
+
     public string DeviceId { get; }
+
+    /// <summary>Whether the client draws wallpaper, keys and cover as separate layers. Stays as it is
+    /// while the client is away.</summary>
+    public bool Layered { get; private set; }
+
+    public RemoteDisplay Display { get; private set; }
+
+    /// <summary>Whether the client is held in landscape.</summary>
+    public bool IsLandscape { get; private set; }
 
     public RemoteDeckShape Shape { get; }
 
@@ -67,9 +101,64 @@ public sealed class RemoteDeckLink
     public RemoteDeckScreen Screen { get; }
 
     /// <summary>Shows what was written to the screen and sends the keys that changed.</summary>
-    public void Show()
+    /// <param name="slide">1 when the keys belong to the next page, -1 for the previous one, 0 to change
+    /// them in place.</param>
+    public void Show(int slide = 0)
     {
-        Screen.Show();
+        lock (_gate)
+        {
+            Screen.Show();
+            if (slide != 0)
+                _slide = slide;
+        }
+
+        Wake();
+    }
+
+    /// <summary>Sets the wallpapers of a client with layers, also of one that connects later. They are
+    /// only sent while they fit its display.</summary>
+    public void SetWallpapers(RemoteWallpapers wallpapers)
+    {
+        lock (_gate)
+            _wallpapers = wallpapers;
+        Wake();
+    }
+
+    /// <summary>Sets what the page indicator shows. It is hidden with less than two pages.</summary>
+    public void SetPages(int count, int current)
+    {
+        lock (_gate)
+            _pages = count > 1 ? (count, Math.Clamp(current, 0, count - 1)) : default;
+        Wake();
+    }
+
+    /// <summary>Whether a new frame would be sent soon. While it is false, making one is wasted work.</summary>
+    public bool TakesFrame(FrameLayer layer)
+    {
+        lock (_gate)
+            return _client is { Layered: true } client && client.Frames[(int)layer] == _frames[(int)layer].Version;
+    }
+
+    /// <summary>Shows a frame of moving content. A newer one replaces it while it waits, and the last one
+    /// stays until <see cref="ClearFrame"/>, also for a client that connects later.</summary>
+    /// <param name="layer">Where it is shown.</param>
+    /// <param name="webp">The encoded frame.</param>
+    public void SetFrame(FrameLayer layer, byte[] webp) => ChangeFrame(layer, webp);
+
+    /// <summary>Removes the moving content of a layer.</summary>
+    public void ClearFrame(FrameLayer layer) => ChangeFrame(layer, null);
+
+    private void ChangeFrame(FrameLayer layer, byte[] webp)
+    {
+        lock (_gate)
+        {
+            FrameState frame = _frames[(int)layer];
+            if (webp == null && frame.Webp == null)
+                return;
+            frame.Webp = webp;
+            frame.Version++;
+        }
+
         Wake();
     }
 
@@ -119,7 +208,8 @@ public sealed class RemoteDeckLink
     /// <summary>Makes <paramref name="session"/> the client of this deck, in place of an earlier one.</summary>
     /// <param name="session">The connection, with the greeting complete.</param>
     /// <param name="imageCache">How many images the client keeps, or null when it did not say.</param>
-    public void Connect(IRemoteDeckSession session, int? imageCache)
+    /// <param name="layered">Whether the client has the capability <c>layers</c>.</param>
+    public void Connect(IRemoteDeckSession session, int? imageCache, bool layered = false)
     {
         lock (_gate)
         {
@@ -134,7 +224,13 @@ public sealed class RemoteDeckLink
             });
             if (_brightness is { } level)
                 SendBrightness(session, level);
-            _client = new Client(session, Geometry.GridSlots, Shape.Dials, Math.Max(imageCache ?? MinImageCache, MinImageCache));
+            _client = new Client(session, Geometry.GridSlots, Shape.Dials, Math.Max(imageCache ?? MinImageCache, MinImageCache), layered);
+            _slide = 0;
+            if (Layered != layered)
+            {
+                Layered = layered;
+                _input.Writer.TryWrite(() => LayersChanged?.Invoke());
+            }
         }
 
         Wake();
@@ -188,7 +284,77 @@ public sealed class RemoteDeckLink
                     _client.Answered = Math.Max(_client.Answered, n);
                     Wake();
                     break;
+                default:
+                    if (_client.Layered)
+                        ReceiveLayered(_client, message);
+                    break;
             }
+        }
+    }
+
+    private void ReceiveLayered(Client client, RemoteDeckMessage message)
+    {
+        switch (message.Type)
+        {
+            case RemoteDeckMessageTypes.Screen when RemoteDisplay.From(message.Width, message.Height) is { } display:
+                bool landscape = message.Width > message.Height;
+                bool changed = display != Display || landscape != IsLandscape;
+                Display = display;
+                IsLandscape = landscape;
+                client.HasScreen = true;
+                if (changed)
+                    _input.Writer.TryWrite(() => DisplayChanged?.Invoke());
+                Wake();
+                break;
+            case RemoteDeckMessageTypes.Need when client.Wallpapers is { } wallpapers:
+                foreach (string id in (message.Images ?? []).Take(2))
+                {
+                    if (FindWallpaper(wallpapers, id) is { } wallpaper)
+                        SendWallpaper(client, wallpaper);
+                }
+
+                client.AwaitsNeed = false;
+                Wake();
+                break;
+            case RemoteDeckMessageTypes.Frame when message.N == client.FrameSent:
+                client.FrameAnswered = client.FrameSent;
+                Wake();
+                break;
+            case RemoteDeckMessageTypes.Page when message.Turn is 1 or -1:
+                int turn = message.Turn.Value;
+                _input.Writer.TryWrite(() => PageTurned?.Invoke(turn));
+                break;
+            case RemoteDeckMessageTypes.Wake:
+                _input.Writer.TryWrite(() => Woken?.Invoke());
+                break;
+        }
+    }
+
+    private static EncodedWallpaper FindWallpaper(RemoteWallpapers wallpapers, string text)
+    {
+        if (!ulong.TryParse(text, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out ulong id))
+            return null;
+        return new[] { wallpapers.Portrait, wallpapers.Landscape }.FirstOrDefault(wallpaper => wallpaper?.Id == id);
+    }
+
+    private void SendWallpaper(Client client, EncodedWallpaper wallpaper)
+    {
+        if (!client.Transfers.Add(wallpaper.Id))
+            return;
+
+        for (int offset = 0; offset < wallpaper.Webp.Length; offset += WallpaperPieceBytes)
+        {
+            int length = Math.Min(WallpaperPieceBytes, wallpaper.Webp.Length - offset);
+            bool last = offset + length == wallpaper.Webp.Length;
+            client.Session.SendBinary(RemoteDeckProtocol.WriteWallpaper(wallpaper.Id, wallpaper.Webp, offset, length),
+                SendLane.Wallpapers, last ? Finished : null);
+        }
+
+        void Finished()
+        {
+            lock (_gate)
+                client.Transfers.Remove(wallpaper.Id);
+            Wake();
         }
     }
 
@@ -265,17 +431,25 @@ public sealed class RemoteDeckLink
     {
         Client client;
         bool dialsSent;
+        KeyImage[] shown;
+        int slide;
         lock (_gate)
         {
             client = _client;
-            if (client == null || client.Sent - client.Answered >= MaxUnansweredBatches)
+            if (client == null)
+                return false;
+            if (client.Layered)
+                SendLayers(client);
+            if (client.Sent - client.Answered >= MaxUnansweredBatches)
                 return false;
             dialsSent = SendDials(client);
+            shown = Screen.Shown;
+            slide = client.Layered ? _slide : 0;
+            _slide = 0;
         }
 
-        KeyImage[] shown = Screen.Shown;
         int[] changed = [.. Enumerable.Range(0, shown.Length).Where(i => shown[i] != null && shown[i].Id != client.Keys[i])];
-        if (changed.Length == 0)
+        if (changed.Length == 0 && slide == 0)
             return dialsSent;
 
         KeyImage[] missing =
@@ -294,7 +468,7 @@ public sealed class RemoteDeckLink
             foreach (KeyImage image in missing)
             {
                 if (image.Encode() is { } encoded)
-                    client.Session.SendImage(RemoteDeckProtocol.WriteImage(image.Id, encoded));
+                    client.Session.SendBinary(RemoteDeckProtocol.WriteImage(image.Id, encoded));
                 else
                     Console.WriteLine("[RemoteDeck] A key image could not be encoded.");
             }
@@ -309,11 +483,80 @@ public sealed class RemoteDeckLink
             {
                 Type = RemoteDeckMessageTypes.Keys,
                 N = number,
-                Keys = [.. changed.Select(i => new KeyImageRef(i, RemoteDeckProtocol.ImageId(shown[i].Id)))]
+                Keys = [.. changed.Select(i => new KeyImageRef(i, RemoteDeckProtocol.ImageId(shown[i].Id)))],
+                Slide = slide == 0 ? null : slide
             });
             ForgetOldImages(client);
             return true;
         }
+    }
+
+    /// <summary>Sends the pages, frames and wallpapers that differ from what the client has.</summary>
+    private void SendLayers(Client client)
+    {
+        if (client.Pages != _pages)
+        {
+            client.Pages = _pages;
+            bool hidden = _pages.Count == 0;
+            client.Session.Send(new RemoteDeckMessage
+            {
+                Type = RemoteDeckMessageTypes.Pages,
+                Count = hidden ? null : _pages.Count,
+                Current = hidden ? null : _pages.Current
+            });
+        }
+
+        // The cover first, because it hides the other one.
+        SendFrame(client, FrameLayer.Cover);
+        SendFrame(client, FrameLayer.Background);
+
+        if (_wallpapers is not { } wallpapers || !client.HasScreen || wallpapers.Display != Display ||
+            client.AwaitsNeed || client.Transfers.Count > 0 ||
+            // Also sent when there are none, because the client still shows the ones of its last connection.
+            (client.Wallpapers is { } known && known.Portrait?.Id == wallpapers.Portrait?.Id && known.Landscape?.Id == wallpapers.Landscape?.Id))
+        {
+            return;
+        }
+
+        client.Wallpapers = wallpapers;
+        client.AwaitsNeed = true;
+        client.Session.Send(new RemoteDeckMessage
+        {
+            Type = RemoteDeckMessageTypes.Wallpaper,
+            Portrait = wallpapers.Portrait is { } portrait ? RemoteDeckProtocol.ImageId(portrait.Id) : null,
+            Landscape = wallpapers.Landscape is { } turned ? RemoteDeckProtocol.ImageId(turned.Id) : null
+        });
+    }
+
+    private void SendFrame(Client client, FrameLayer layer)
+    {
+        FrameState frame = _frames[(int)layer];
+        if (client.Frames[(int)layer] == frame.Version)
+            return;
+
+        if (frame.Webp == null)
+        {
+            // In the lane of the frames, so it does not overtake the last one. A client that never got a
+            // frame has nothing to remove.
+            if (client.Frames[(int)layer] != 0)
+            {
+                client.Session.Send(new RemoteDeckMessage
+                {
+                    Type = RemoteDeckMessageTypes.Clear,
+                    Layer = RemoteDeckProtocol.LayerName(layer)
+                }, SendLane.Frames);
+            }
+        }
+        else if (client.FrameAnswered == client.FrameSent)
+        {
+            client.Session.SendBinary(RemoteDeckProtocol.WriteFrame(layer, ++client.FrameSent, frame.Webp), SendLane.Frames);
+        }
+        else
+        {
+            return;
+        }
+
+        client.Frames[(int)layer] = frame.Version;
     }
 
     private bool SendDials(Client client)
@@ -354,10 +597,20 @@ public sealed class RemoteDeckLink
         });
     }
 
-    /// <summary>What one connection has got so far. <see cref="Keys"/> and <see cref="Images"/> belong to
-    /// the send loop, the numbers and <see cref="Dials"/> are guarded by the gate.</summary>
-    private sealed class Client(IRemoteDeckSession session, int keys, int dials, int imageCache)
+    /// <summary>The newest frame of a layer, or none. The version changes with each of them.</summary>
+    private sealed class FrameState
     {
+        public byte[] Webp { get; set; }
+
+        public long Version { get; set; }
+    }
+
+    /// <summary>What one connection has got so far. <see cref="Keys"/> and <see cref="Images"/> belong to
+    /// the send loop, everything else is guarded by the gate.</summary>
+    private sealed class Client(IRemoteDeckSession session, int keys, int dials, int imageCache, bool layered)
+    {
+        public bool Layered => layered;
+
         public IRemoteDeckSession Session => session;
 
         public int ImageCache => imageCache;
@@ -372,5 +625,26 @@ public sealed class RemoteDeckLink
         public long Sent { get; set; }
 
         public long Answered { get; set; }
+
+        /// <summary>The client has told its size in this connection.</summary>
+        public bool HasScreen { get; set; }
+
+        public (int Count, int Current) Pages { get; set; }
+
+        /// <summary>The version of the frame it got last, per layer. A new client has none.</summary>
+        public long[] Frames { get; } = new long[2];
+
+        public long FrameSent { get; set; }
+
+        public long FrameAnswered { get; set; }
+
+        /// <summary>The wallpapers that were announced last.</summary>
+        public RemoteWallpapers Wallpapers { get; set; }
+
+        /// <summary>The client still has to say which of them it needs.</summary>
+        public bool AwaitsNeed { get; set; }
+
+        /// <summary>The wallpapers that wait to be sent.</summary>
+        public HashSet<ulong> Transfers { get; } = [];
     }
 }

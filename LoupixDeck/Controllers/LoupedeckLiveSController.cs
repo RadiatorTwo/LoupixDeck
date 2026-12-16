@@ -909,6 +909,7 @@ public partial class LoupedeckLiveSController(
         config.PropertyChanged -= ConfigOnPropertyChanged;
         ShutdownDialLabels();
         ShutdownDialValues();
+        ShutdownRemoteLayers();
 
         // Detach from whichever workspace's pages we are currently bound to (issue #132).
         if (_boundTouchPages != null)
@@ -1024,6 +1025,7 @@ public partial class LoupedeckLiveSController(
     private void OnFullDisplayStarted()
     {
         _fullDisplayActive = true;
+        UpdateRemotePages();
         try { DetachAllSideStripProviders(); } catch { /* best effort */ }
     }
 
@@ -1032,6 +1034,7 @@ public partial class LoupedeckLiveSController(
     private void OnFullDisplayStopped()
     {
         _fullDisplayActive = false;
+        UpdateRemotePages();
         _ = RedrawCurrentTouchPage();
     }
 
@@ -1205,6 +1208,8 @@ public partial class LoupedeckLiveSController(
         // (The legacy root-level → page-0 wallpaper migration now lives in
         //  WallpaperAssetMigrator, which also moves wallpapers into the asset folder.)
 
+        InitRemoteLayers();
+
         pageManager.TouchLayoutChanged += OnTouchLayoutChanged;
         folderNav.StateChanged += OnFolderStateChanged;
         exclusiveMode.StateChanged += OnExclusiveStateChanged;
@@ -1270,6 +1275,7 @@ public partial class LoupedeckLiveSController(
 
         InitButtonEvents();
         InitDialLabels();
+        UpdateRemotePages();
         StartTapLookPoll();
 
         // Save the initial configuration.
@@ -3001,7 +3007,10 @@ public partial class LoupedeckLiveSController(
         // change can change who owns the strips and the wheel.
         bool takeoverChanged = NoteExclusiveTakeover();
         if (takeoverChanged)
+        {
             RefreshDialValues();
+            UpdateRemotePages();
+        }
 
         // A takeover that claims the side displays owns the strips too: stop any
         // plugin-strip providers (idempotent). They re-attach when exclusive mode exits
@@ -3459,6 +3468,7 @@ public partial class LoupedeckLiveSController(
     private async Task RedrawFolderState(bool workspaceApplying)
     {
         RefreshDialValues();
+        UpdateRemotePages();
         try
         {
             var device = deviceService.Device;
@@ -3796,6 +3806,7 @@ public partial class LoupedeckLiveSController(
         // Move the per-button ItemChanged wiring onto the newly active page (detaches the
         // previously wired page, which may belong to a different workspace after a switch).
         AttachTouchItemChanged(newPage);
+        UpdateRemotePages();
 
         if (newPage != null)
         {
@@ -3948,6 +3959,8 @@ public partial class LoupedeckLiveSController(
 
     private void TouchButtonPagesOnCollectionChanged(object sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
     {
+        UpdateRemotePages();
+
         // Subscribe to property changes for newly added pages
         if (e.NewItems != null)
         {
@@ -3976,6 +3989,11 @@ public partial class LoupedeckLiveSController(
     private async void TouchButtonPageOnPropertyChanged(object sender, PropertyChangedEventArgs e)
     {
         if (sender is not TouchButtonPage page) return;
+
+        // A wallpaper behind the keys follows a slider without the delay below, and whatever pages it
+        // does not concern cost nothing.
+        if (config.WallpaperIsLayer && e.PropertyName == nameof(TouchButtonPage.WallpaperInvalidated))
+            wallpaperAnimation.Refresh();
 
         // Only redraw if the current view shows this page's wallpaper
         if (!ShowsWallpaperOf(page)) return;
@@ -4539,6 +4557,12 @@ public partial class LoupedeckLiveSController(
                         () => deviceService.Device.SetBrightness(EffectiveBrightness));
                     break;
 
+                case nameof(LoupedeckConfig.CurrentTouchPageIndex):
+                    // Moving pages in the settings changes the index without a page change.
+                    if (config.CurrentTouchPageIndex >= 0)
+                        UpdateRemotePages();
+                    break;
+
                 case nameof(LoupedeckConfig.CurrentRotaryButtonPage):
                     // Also raised when the page was replaced, not only when another one was chosen.
                     RefreshDialValues();
@@ -4578,6 +4602,8 @@ public partial class LoupedeckLiveSController(
                 case nameof(LoupedeckConfig.InheritWallpaperFromPreviousPage):
                     // The current page may switch between its own (empty) wallpaper and an
                     // inherited one; repaint it the same way as a dithering toggle.
+                    if (config.WallpaperIsLayer)
+                        wallpaperAnimation.Refresh();
                     await RedrawCurrentTouchPage();
                     break;
 

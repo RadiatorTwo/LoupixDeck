@@ -112,6 +112,13 @@ public sealed class AuthenticationTests : IDisposable
         Assert.Equal(new RemoteDeckShape(5, 2, 6), store.Pair("New", "android", "d1", out _).Shape);
         Assert.Equal(RemoteDeckShape.Default, store.Pair("Other", "android", null, out _).Shape);
         Assert.Equal(RemoteDeckShape.Default, store.ShapeOf("unknown"));
+
+        Assert.Null(store.DisplayOf("d1"));
+        store.SetDisplay("d1", new RemoteDisplay(1080, 2340));
+        store.SetDisplay("unknown", new RemoteDisplay(1080, 2340));
+        store = new RemoteDeviceStore(StorePath);
+        Assert.Equal((new RemoteDisplay(1080, 2340), new RemoteDeckShape(5, 2, 6)), (store.DisplayOf("d1"), store.ShapeOf("d1")));
+        Assert.Null(store.DisplayOf("unknown"));
     }
 
     [Fact]

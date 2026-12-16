@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Text;
 using LoupixDeck.LoupedeckDevice;
@@ -532,10 +533,269 @@ public sealed class LinkTests
         }
     }
 
+    private void Screen(IRemoteDeckSession client, int width = 1080, int height = 2400) =>
+        _link.Receive(client, new RemoteDeckMessage { Type = "screen", Width = width, Height = height });
+
+    private static EncodedWallpaper Picture(ulong id, int size = 70_000) =>
+        new(id, [.. Enumerable.Range(0, size).Select(i => (byte)(i + (int)id))]);
+
+    private static string Name(ulong id) => RemoteDeckProtocol.ImageId(id);
+
+    private void SetWallpapers(EncodedWallpaper portrait, EncodedWallpaper landscape, RemoteDisplay? display = null) =>
+        _link.SetWallpapers(new RemoteWallpapers(display ?? RemoteDisplay.Default, portrait, landscape));
+
+    [Fact]
+    public async Task ClientWithoutLayersGetsNoLayers()
+    {
+        SetWallpapers(Picture(1), Picture(2));
+        _link.SetPages(3, 1);
+        _link.SetFrame(FrameLayer.Cover, [1]);
+        _link.Connect(_client, null);
+        Draw(0, SKColors.Red, false);
+        _link.Show(1);
+        Screen(_client, 500, 900);
+
+        Assert.Null((await _client.NextKeys()).Slide);
+        await Settle();
+        Assert.Equal(["layout", "keys"], _client.Messages.Select(m => m.Type));
+        Assert.Empty(_client.Frames);
+        Assert.False(_link.TakesFrame(FrameLayer.Cover));
+        Assert.Equal(RemoteDisplay.Default, _link.Display);
+    }
+
+    [Fact]
+    public async Task WallpapersAreSentOnceTheyAreNeeded()
+    {
+        SetWallpapers(Picture(1), Picture(2));
+        _link.Connect(_client, null, true);
+        await Settle();
+        Assert.Empty(_client.Of("wallpaper"));
+
+        Screen(_client);
+        await Eventually(() => _client.Of("wallpaper").Count == 1);
+        RemoteDeckMessage announced = _client.Of("wallpaper")[0];
+        Assert.Equal((Name(1), Name(2)), (announced.Portrait, announced.Landscape));
+
+        _link.Receive(_client, new RemoteDeckMessage { Type = "need", Images = [Name(2), "x"] });
+        Assert.Equal([Name(2)], _client.Wallpapers.Keys);
+        Assert.Equal(Picture(2).Webp, _client.Wallpapers[Name(2)]);
+
+        // The client found its own copy damaged.
+        _link.Receive(_client, new RemoteDeckMessage { Type = "need", Images = [Name(9), Name(1)] });
+        Assert.Equal(Picture(1).Webp, _client.Wallpapers[Name(1)]);
+
+        SetWallpapers(null, null);
+        await Eventually(() => _client.Of("wallpaper").Count == 2);
+        Assert.Equal((null, null), (_client.Of("wallpaper")[1].Portrait, _client.Of("wallpaper")[1].Landscape));
+    }
+
+    [Fact]
+    public async Task NewClientLearnsThatThereIsNoWallpaper()
+    {
+        SetWallpapers(null, null);
+        _link.Connect(_client, null, true);
+        Screen(_client);
+        await Eventually(() => _client.Of("wallpaper").Count == 1);
+        _link.Receive(_client, new RemoteDeckMessage { Type = "need", Images = [] });
+        SetWallpapers(null, null);
+        await Settle();
+        Assert.Single(_client.Of("wallpaper"));
+    }
+
+    [Fact]
+    public async Task OnlyTheNewestWallpaperFollowsATransfer()
+    {
+        _client.HoldsWallpapers = true;
+        _link.Connect(_client, null, true);
+        Screen(_client);
+        SetWallpapers(Picture(1), null);
+        await Eventually(() => _client.Of("wallpaper").Count == 1);
+        for (ulong i = 2; i < 20; i++)
+            SetWallpapers(Picture(i), null);
+        await Settle();
+        Assert.Single(_client.Of("wallpaper"));
+
+        _link.Receive(_client, new RemoteDeckMessage { Type = "need", Images = [Name(1)] });
+        await Settle();
+        Assert.Single(_client.Of("wallpaper"));
+        _client.FinishWallpapers();
+        await Eventually(() => _client.Of("wallpaper").Count == 2);
+        Assert.Equal(Name(19), _client.Of("wallpaper")[1].Portrait);
+
+        // Nothing missing: the next one needs no transfer.
+        SetWallpapers(Picture(1), null);
+        _link.Receive(_client, new RemoteDeckMessage { Type = "need", Images = [] });
+        await Eventually(() => _client.Of("wallpaper").Count == 3);
+        Assert.Single(_client.Wallpapers);
+    }
+
+    [Fact]
+    public async Task WallpapersOfAnotherDisplaySizeWait()
+    {
+        int changes = 0;
+        _link.DisplayChanged += () => Interlocked.Increment(ref changes);
+        _link.Connect(_client, null, true);
+        SetWallpapers(Picture(1), Picture(2));
+        Screen(_client, 2000, 900);
+        foreach ((int width, int height) in ((int, int)[])[(0, 900), (-5, 900), (900, 100_000), (239, 900)])
+            Screen(_client, width, height);
+        await Settle();
+        Assert.Empty(_client.Of("wallpaper"));
+        Assert.Equal((new RemoteDisplay(900, 2000), true, 1), (_link.Display, _link.IsLandscape, changes));
+
+        SetWallpapers(Picture(3), null, _link.Display);
+        await Eventually(() => _client.Of("wallpaper").Count == 1);
+        Screen(_client, 900, 2000);
+        await Eventually(() => changes == 2);
+        Assert.False(_link.IsLandscape);
+    }
+
+    [Fact]
+    public async Task OneFrameIsOnTheWayAndTheNewestFollows()
+    {
+        _link.Connect(_client, null, true);
+        Assert.True(_link.TakesFrame(FrameLayer.Background));
+        _link.SetFrame(FrameLayer.Background, [1]);
+        await Eventually(() => _client.Frames.Count == 1);
+        Assert.True(_link.TakesFrame(FrameLayer.Background));
+        _link.SetFrame(FrameLayer.Background, [2]);
+        Assert.False(_link.TakesFrame(FrameLayer.Background));
+        _link.SetFrame(FrameLayer.Background, [3]);
+        _link.SetFrame(FrameLayer.Cover, [4]);
+
+        // Keys do not wait for frames.
+        Draw(0, SKColors.Red);
+        await _client.NextKeys();
+        _link.Receive(_client, new RemoteDeckMessage { Type = "frame", N = 7 });
+        await Settle();
+        Assert.Single(_client.Frames);
+
+        _link.Receive(_client, new RemoteDeckMessage { Type = "frame", N = 1 });
+        await Eventually(() => _client.Frames.Count == 2);
+        _link.Receive(_client, new RemoteDeckMessage { Type = "frame", N = 2 });
+        await Eventually(() => _client.Frames.Count == 3);
+        Assert.Equal([(0, 1, 1), (1, 2, 4), (0, 3, 3)], _client.Frames);
+
+        // The end of a layer does not wait for an answer.
+        _link.ClearFrame(FrameLayer.Cover);
+        _link.ClearFrame(FrameLayer.Cover);
+        await Eventually(() => _client.Of("clear").Count == 1);
+        Assert.Equal("cover", _client.Of("clear")[0].Layer);
+
+        // A new client gets what is still shown, and nothing about what is over.
+        FakeClient next = new();
+        _link.Connect(next, null, true);
+        await Eventually(() => next.Frames.Count == 1);
+        await Settle();
+        Assert.Equal([(0, 1, 3)], next.Frames);
+        Assert.Empty(next.Of("clear"));
+    }
+
+    [Fact]
+    public async Task PagesAndTurns()
+    {
+        ConcurrentQueue<string> events = new();
+        _link.PageTurned += turn => events.Enqueue($"page {turn}");
+        _link.Woken += () => events.Enqueue("wake");
+        _link.SetPages(1, 0);
+        _link.Connect(_client, null, true);
+        await Settle();
+        Assert.Empty(_client.Of("pages"));
+
+        _link.SetPages(4, 1);
+        await Eventually(() => _client.Of("pages").Count == 1);
+        _link.SetPages(0, 0);
+        await Eventually(() => _client.Of("pages").Count == 2);
+        Assert.Equal([(4, 1), (null, null)], _client.Of("pages").Select(m => (m.Count, m.Current)));
+
+        foreach (int? turn in (int?[])[1, 2, 0, null, -1])
+            _link.Receive(_client, new RemoteDeckMessage { Type = "page", Turn = turn });
+        _link.Receive(_client, new RemoteDeckMessage { Type = "wake" });
+        await Eventually(() => events.Count == 3);
+        Assert.Equal(["page 1", "page -1", "wake"], events);
+    }
+
+    [Fact]
+    public async Task PageChangeSlidesInOneBatch()
+    {
+        _link.Connect(_client, null, true);
+        Draw(0, SKColors.Red);
+        _client.Answer(_link, await _client.NextKeys());
+        Draw(0, SKColors.Blue, false);
+        Draw(3, SKColors.Blue, false);
+        _link.Show(1);
+        RemoteDeckMessage next = await _client.NextKeys();
+        Assert.Equal((1, 2), (next.Slide, next.Keys.Count));
+        _client.Answer(_link, next);
+
+        // Both pages look the same, and the user still sees that the page changed.
+        _link.Show(-1);
+        RemoteDeckMessage same = await _client.NextKeys();
+        Assert.Equal((-1, 0), (same.Slide, same.Keys.Count));
+        _client.Answer(_link, same);
+
+        Draw(0, SKColors.Red);
+        Assert.Null((await _client.NextKeys()).Slide);
+    }
+
+    [Fact]
+    public async Task AnotherVersionOfTheClientIsNoticed()
+    {
+        int changes = 0;
+        _link.LayersChanged += () => Interlocked.Increment(ref changes);
+        _link.Connect(_client, null, true);
+        FakeClient same = new();
+        _link.Connect(same, null, true);
+        _link.Disconnect(same);
+        await Settle();
+        Assert.Equal((1, true), (changes, _link.Layered));
+        _link.Connect(_client, null);
+        await Eventually(() => changes == 2);
+        Assert.False(_link.Layered);
+    }
+
+    [Fact]
+    public async Task KeysOvertakeFramesAndWallpapers()
+    {
+        SendQueue queue = new();
+        Outgoing[] messages = [.. Enumerable.Range(0, 7).Select(i => new Outgoing([(byte)i], default, null))];
+        queue.Add(messages[0], SendLane.Wallpapers);
+        queue.Add(messages[1], SendLane.Wallpapers);
+        queue.Add(messages[2], SendLane.Frames);
+        queue.Add(messages[3], SendLane.Keys);
+        queue.Add(messages[4], SendLane.Keys);
+        Assert.Equal([3, 4, 2, 0], await Take(4));
+
+        queue.Add(messages[5], SendLane.Keys);
+        queue.Complete();
+        queue.Add(messages[6], SendLane.Keys);
+        Assert.Equal([5], await Take(1));
+        Assert.Null(await queue.TakeAsync(CancellationToken.None).WaitAsync(Patience));
+
+        async Task<List<int>> Take(int count)
+        {
+            List<int> taken = [];
+            while (count-- > 0)
+                taken.Add((await queue.TakeAsync(CancellationToken.None)).Data[0]);
+            return taken;
+        }
+    }
+
+    [Fact]
+    public void FramesKeepTheShapeOfTheDisplay()
+    {
+        Assert.Equal((540, 1200), RemoteDisplay.Default.FrameSize(false));
+        Assert.Equal((1200, 540), RemoteDisplay.Default.FrameSize(true));
+        Assert.Equal((2400, 1080), RemoteDisplay.Default.Size(true));
+        Assert.Equal((320, 480), new RemoteDisplay(321, 481).FrameSize(false));
+        Assert.Null(RemoteDisplay.From(1080, null));
+    }
+
     /// <summary>Keeps what a client would get.</summary>
     private sealed class FakeClient : IRemoteDeckSession
     {
         private readonly ConcurrentQueue<RemoteDeckMessage> _keys = new();
+        private readonly ConcurrentQueue<Action> _unsent = new();
         private int _imageCount;
 
         public ConcurrentQueue<RemoteDeckMessage> Messages { get; } = new();
@@ -548,8 +808,26 @@ public sealed class LinkTests
 
         public bool HasKeys => !_keys.IsEmpty;
 
-        public void Send(RemoteDeckMessage message)
+        /// <summary>Frames in order, as layer, number and content.</summary>
+        public ConcurrentQueue<(int Layer, int Number, int Content)> Frames { get; } = new();
+
+        /// <summary>Received bytes of wallpapers by id.</summary>
+        public ConcurrentDictionary<string, List<byte>> Wallpapers { get; } = new();
+
+        /// <summary>Lets wallpapers wait until <see cref="FinishWallpapers"/>.</summary>
+        public bool HoldsWallpapers { get; set; }
+
+        public List<RemoteDeckMessage> Of(string type) => [.. Messages.Where(m => m.Type == type)];
+
+        public void FinishWallpapers()
         {
+            while (_unsent.TryDequeue(out Action sent))
+                sent();
+        }
+
+        public void Send(RemoteDeckMessage message, SendLane lane = SendLane.Keys)
+        {
+            Assert.Equal(message.Type == "clear" ? SendLane.Frames : SendLane.Keys, lane);
             Messages.Enqueue(message);
             if (message.Type == "keys")
             {
@@ -561,9 +839,31 @@ public sealed class LinkTests
                 Assert.True(Images.TryRemove(id, out _));
         }
 
-        public void SendImage(byte[] message)
+        public void SendBinary(byte[] message, SendLane lane = SendLane.Keys, Action sent = null)
         {
-            Assert.Equal(1, message[0]);
+            if (message[0] == 2)
+            {
+                Assert.Equal(SendLane.Wallpapers, lane);
+                List<byte> received = Wallpapers.GetOrAdd(Convert.ToHexStringLower(message.AsSpan(1, 8)), static _ => []);
+                int offset = BinaryPrimitives.ReadInt32BigEndian(message.AsSpan(13));
+                if (offset == 0) received.Clear();
+                Assert.Equal(received.Count, offset);
+                received.AddRange(message[17..]);
+                if (sent == null) return;
+                Assert.Equal(BinaryPrimitives.ReadInt32BigEndian(message.AsSpan(9)), received.Count);
+                if (HoldsWallpapers) _unsent.Enqueue(sent);
+                else _ = Task.Run(sent);
+                return;
+            }
+
+            if (message[0] == 3)
+            {
+                Assert.Equal(SendLane.Frames, lane);
+                Frames.Enqueue((message[1], (int)BinaryPrimitives.ReadInt64BigEndian(message.AsSpan(2)), message[10]));
+                return;
+            }
+
+            Assert.Equal((1, SendLane.Keys), (message[0], lane));
             Interlocked.Increment(ref _imageCount);
             Images[Convert.ToHexStringLower(message.AsSpan(1, 8))] = message[9..];
         }

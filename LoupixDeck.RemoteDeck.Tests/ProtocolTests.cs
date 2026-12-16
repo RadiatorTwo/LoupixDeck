@@ -90,7 +90,6 @@ public sealed class ProtocolTests
     [Fact]
     public void DialMessagesFollowTheSpecification()
     {
-        Assert.Equal(3, RemoteDeckProtocol.Minor);
         Assert.Equal(
             """{"type":"dials","values":[{"index":0,"label":"Volume","value":0.42,"text":"42%"},{"index":1,"label":""}]}""",
             Encoding.UTF8.GetString(RemoteDeckProtocol.Write(new RemoteDeckMessage
@@ -104,6 +103,32 @@ public sealed class ProtocolTests
         Assert.True(Parse("""{"type":"dial","index":0,"down":true}""", out RemoteDeckMessage press));
         Assert.Equal((0, (int?)null, true), (press.Index, press.Turn, press.Down));
         Assert.False(Parse("""{"type":"dial","index":0,"turn":1.5}""", out _));
+    }
+
+    private static string Written(RemoteDeckMessage message) => Encoding.UTF8.GetString(RemoteDeckProtocol.Write(message));
+
+    [Fact]
+    public void LayerMessagesFollowTheSpecification()
+    {
+        Assert.Equal(4, RemoteDeckProtocol.Minor);
+        Assert.Equal("layers", RemoteDeckProtocol.LayersCapability);
+        Assert.Equal("{\"type\":\"keys\",\"n\":2,\"keys\":[],\"slide\":-1}",
+            Written(new RemoteDeckMessage { Type = RemoteDeckMessageTypes.Keys, N = 2, Keys = [], Slide = -1 }));
+        Assert.Equal("{\"type\":\"wallpaper\",\"portrait\":\"01b2c3d4e5f60718\"}",
+            Written(new RemoteDeckMessage { Type = RemoteDeckMessageTypes.Wallpaper, Portrait = RemoteDeckProtocol.ImageId(0x01b2c3d4e5f60718) }));
+        Assert.Equal("{\"type\":\"clear\",\"layer\":\"cover\"}",
+            Written(new RemoteDeckMessage { Type = RemoteDeckMessageTypes.Clear, Layer = RemoteDeckProtocol.LayerName(FrameLayer.Cover) }));
+        Assert.Equal("{\"type\":\"pages\",\"count\":4,\"current\":1}",
+            Written(new RemoteDeckMessage { Type = RemoteDeckMessageTypes.Pages, Count = 4, Current = 1 }));
+
+        Assert.True(Parse("{\"type\":\"screen\",\"width\":1080,\"height\":2400}", out RemoteDeckMessage screen));
+        Assert.Equal((RemoteDeckMessageTypes.Screen, 1080, 2400), (screen.Type, screen.Width, screen.Height));
+        Assert.True(Parse("{\"type\":\"need\",\"images\":[\"0f1e2d3c4b5a6978\"]}", out RemoteDeckMessage need));
+        Assert.Equal(["0f1e2d3c4b5a6978"], need.Images);
+
+        Assert.Equal([2, 0x01, 0xb2, 0xc3, 0xd4, 0xe5, 0xf6, 0x07, 0x18, 0, 0, 0, 4, 0, 0, 0, 1, 11, 12],
+            RemoteDeckProtocol.WriteWallpaper(0x01b2c3d4e5f60718, [10, 11, 12, 13], 1, 2));
+        Assert.Equal([3, 1, 0, 0, 0, 0, 0, 0, 1, 2, 42], RemoteDeckProtocol.WriteFrame(FrameLayer.Cover, 258, [42]));
     }
 
     [Fact]

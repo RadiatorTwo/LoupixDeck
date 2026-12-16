@@ -195,7 +195,8 @@ public sealed class ButtonClipboardService : IButtonClipboardService
         {
             [nameof(TouchButtonPage.MainWallpaper)] = SlotToken(page.MainWallpaper),
             [nameof(TouchButtonPage.LeftWallpaper)] = SlotToken(page.LeftWallpaper),
-            [nameof(TouchButtonPage.RightWallpaper)] = SlotToken(page.RightWallpaper)
+            [nameof(TouchButtonPage.RightWallpaper)] = SlotToken(page.RightWallpaper),
+            [nameof(TouchButtonPage.LandscapeWallpaper)] = SlotToken(page.LandscapeWallpaper)
         }.ToString(Formatting.None);
         _linkedFolders = [];
         _pastedFolders.Clear();
@@ -211,6 +212,7 @@ public sealed class ButtonClipboardService : IButtonClipboardService
         target.MainWallpaper.CopyFrom(SlotFrom(snapshot, nameof(TouchButtonPage.MainWallpaper)));
         target.LeftWallpaper.CopyFrom(SlotFrom(snapshot, nameof(TouchButtonPage.LeftWallpaper)));
         target.RightWallpaper.CopyFrom(SlotFrom(snapshot, nameof(TouchButtonPage.RightWallpaper)));
+        target.LandscapeWallpaper.CopyFrom(SlotFrom(snapshot, nameof(TouchButtonPage.LandscapeWallpaper)));
     }
 
     public void CopyWheelBackground(RotaryButton wheel)

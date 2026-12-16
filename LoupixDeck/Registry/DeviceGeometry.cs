@@ -58,6 +58,12 @@ public sealed record DeviceGeometry
     /// <summary>False on devices without addressable LED buttons — SET_COLOR is then not sent.</summary>
     public bool HasLedButtons { get; init; } = true;
 
+    /// <summary>
+    /// True for a deck that can be turned and shows the wallpaper on its whole screen, so pages have one
+    /// for portrait and one for landscape.
+    /// </summary>
+    public bool HasOrientations { get; init; }
+
     /// <summary>Size of one full-panel BGRA frame, as used by the full-display animation path.</summary>
     public int FrameBytes => PanelWidth * PanelHeight * 4;
 

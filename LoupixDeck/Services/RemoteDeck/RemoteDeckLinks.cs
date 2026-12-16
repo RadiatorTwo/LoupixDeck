@@ -6,7 +6,10 @@ namespace LoupixDeck.Services.RemoteDeck;
 /// </summary>
 /// <param name="detachDelay">How long a deck stays after its connection dropped.</param>
 /// <param name="shapeOf">The current shape of a deck.</param>
-public sealed class RemoteDeckLinks(TimeSpan detachDelay, Func<string, RemoteDeckShape> shapeOf)
+/// <param name="displayOf">The display a deck reported last, or null.</param>
+/// <param name="displayChanged">Called with the display a deck reports.</param>
+public sealed class RemoteDeckLinks(TimeSpan detachDelay, Func<string, RemoteDeckShape> shapeOf,
+    Func<string, RemoteDisplay?> displayOf = null, Action<string, RemoteDisplay> displayChanged = null)
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Entry> _entries = [];
@@ -34,7 +37,7 @@ public sealed class RemoteDeckLinks(TimeSpan detachDelay, Func<string, RemoteDec
     }
 
     /// <summary>Attaches the deck and returns the link <paramref name="session"/> belongs to.</summary>
-    public RemoteDeckLink Connect(string deviceId, IRemoteDeckSession session, int? imageCache)
+    public RemoteDeckLink Connect(string deviceId, IRemoteDeckSession session, int? imageCache, bool layered = false)
     {
         RemoteDeckLink link;
         lock (_gate)
@@ -43,7 +46,7 @@ public sealed class RemoteDeckLinks(TimeSpan detachDelay, Func<string, RemoteDec
             entry.Version++;
             entry.Attached = true;
             link = entry.Link;
-            link.Connect(session, imageCache);
+            link.Connect(session, imageCache, layered);
         }
 
         AttachedChanged?.Invoke();
@@ -57,7 +60,7 @@ public sealed class RemoteDeckLinks(TimeSpan detachDelay, Func<string, RemoteDec
         {
             Entry entry = Find(deviceId);
             entry.Link.Close();
-            entry.Link = new RemoteDeckLink(deviceId, shapeOf(deviceId));
+            entry.Link = Create(deviceId);
             entry.Version++;
             entry.Attached = false;
         }
@@ -106,8 +109,15 @@ public sealed class RemoteDeckLinks(TimeSpan detachDelay, Func<string, RemoteDec
     private Entry Find(string deviceId)
     {
         if (!_entries.TryGetValue(deviceId, out Entry entry))
-            _entries[deviceId] = entry = new Entry { Link = new RemoteDeckLink(deviceId, shapeOf(deviceId)) };
+            _entries[deviceId] = entry = new Entry { Link = Create(deviceId) };
         return entry;
+    }
+
+    private RemoteDeckLink Create(string deviceId)
+    {
+        RemoteDeckLink link = new(deviceId, shapeOf(deviceId), displayOf?.Invoke(deviceId));
+        link.DisplayChanged += () => displayChanged?.Invoke(deviceId, link.Display);
+        return link;
     }
 
     private sealed class Entry

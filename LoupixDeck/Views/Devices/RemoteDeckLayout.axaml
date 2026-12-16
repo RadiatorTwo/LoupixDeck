@@ -116,7 +116,10 @@
             <Border CornerRadius="36" Background="{DynamicResource DeviceBodyBrush}"
                     BorderBrush="{DynamicResource DeviceButtonBorder}" BorderThickness="2" />
             <Border Classes="Bezel" Classes.dials="{Binding HasDials}" Margin="28" VerticalAlignment="Top"
-                    CornerRadius="20" Background="{DynamicResource DeviceBezelBrush}" />
+                    CornerRadius="20" Background="{DynamicResource DeviceBezelBrush}" ClipToBounds="True">
+                <!-- Only a client with layers has one; it is not in the images of its keys then. -->
+                <Image Source="{Binding LayerWallpaper}" Stretch="UniformToFill" />
+            </Border>
 
             <Panel Height="480" Margin="0,40,0,0" VerticalAlignment="Top">
             <ItemsControl Width="{Binding GridWidth}" Height="{Binding GridHeight}"

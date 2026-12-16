@@ -1,9 +1,11 @@
 using System.ComponentModel;
+using LoupixDeck.LoupedeckDevice.Device;
 using LoupixDeck.Models;
 using LoupixDeck.Services.Animation;
 using LoupixDeck.PluginSdk;
 using LoupixDeck.Services.FolderNavigation;
 using LoupixDeck.Services.Plugins;
+using LoupixDeck.Services.RemoteDeck;
 using LoupixDeck.Utils;
 
 namespace LoupixDeck.Services.Screensaver;
@@ -179,9 +181,7 @@ public sealed class ScreensaverManager : IScreensaverManager, IDisposable
 
             // Build (and start) the configured source. Both branches start outside the lock,
             // because a start touches ffmpeg / plugin code that must not run under _gate.
-            var (source, fpsCap, pluginId) = _config.ScreensaverSource == ScreensaverSourceKind.Plugin
-                ? TryStartPlugin(device)
-                : TryStartVideo(device);
+            var (source, fpsCap, pluginId) = TryStart(device);
 
             if (source == null)
                 return;
@@ -209,13 +209,80 @@ public sealed class ScreensaverManager : IScreensaverManager, IDisposable
             _previousFpsLimit = _scheduler.GlobalFpsLimit;
             _scheduler.SetGlobalFpsLimit(fpsCap);
 
-            _scheduler.Register(source);
+            // It may have ended or been replaced (FitToDisplay) meanwhile.
+            lock (_gate)
+            {
+                if (ReferenceEquals(_source, source))
+                    _scheduler.Register(source);
+            }
+
             Console.WriteLine("[Screensaver] started.");
         }
         catch (Exception ex)
         {
             Console.WriteLine($"[Screensaver] start failed: {ex.Message}");
         }
+    }
+
+    private (IAnimationSource Source, int FpsCap, string PluginId) TryStart(LoupedeckDevice.Device.LoupedeckDevice device) =>
+        _config.ScreensaverSource == ScreensaverSourceKind.Plugin ? TryStartPlugin(device) : TryStartVideo(device);
+
+    private LatestOnly Refits => field ?? Interlocked.CompareExchange(ref field, new LatestOnly(Refit), null) ?? field;
+
+    /// <inheritdoc />
+    public void FitToDisplay()
+    {
+        if (IsRunning)
+            Refits.Request();
+    }
+
+    /// <summary>Puts a new source in the place of the running one. The screensaver stays on all the time, and
+    /// the last frame of the old source stays until the new one has its first.</summary>
+    private Task Refit()
+    {
+        IAnimationSource old;
+        lock (_gate) old = _source;
+        if (old == null || _deviceService.Device is not { } device) return Task.CompletedTask;
+
+        var (source, _, pluginId) = TryStart(device);
+        if (source == null)
+        {
+            StopRunning();
+            return Task.CompletedTask;
+        }
+
+        bool replaced;
+        lock (_gate)
+        {
+            // It may have ended meanwhile.
+            replaced = ReferenceEquals(_source, old);
+            if (replaced)
+                (_source, _runningPluginId) = (source, pluginId);
+        }
+
+        if (!replaced)
+        {
+            (source as IDisposable)?.Dispose();
+            return Task.CompletedTask;
+        }
+
+        _scheduler.Unregister(old);
+        (old as IDisposable)?.Dispose();
+
+        // Under the gate, so a screensaver that ends right now does not leave its source registered.
+        bool ended;
+        lock (_gate)
+        {
+            if (ReferenceEquals(_source, source))
+                _scheduler.Register(source);
+            ended = _source == null;
+        }
+
+        // Ending it only waited for the new source, so a last frame of the old one may have come after that.
+        if (ended && device is RemoteDeckDevice remote)
+            remote.Link.ClearFrame(FrameLayer.Cover);
+
+        return Task.CompletedTask;
     }
 
     /// <summary>Builds the video-clip source (the pre-#124 behavior). ffmpeg is only required —
@@ -279,7 +346,7 @@ public sealed class ScreensaverManager : IScreensaverManager, IDisposable
 
         // A one-shot plugin screensaver ends the screensaver, exactly like a non-looping clip.
         var source = new PluginFullDisplayAnimationSource(
-            device, renderer, onEnded: () => _ = Task.Run(StopScreensaver));
+            device, renderer, onEnded: () => _ = Task.Run(StopScreensaver), layer: FrameLayer.Cover);
 
         if (source.TargetCount == 0 || !source.Start())
         {
@@ -307,6 +374,9 @@ public sealed class ScreensaverManager : IScreensaverManager, IDisposable
 
         try { _scheduler.Unregister(source); } catch { /* best effort */ }
         try { (source as IDisposable)?.Dispose(); } catch { /* best effort */ }
+        // Only now, when no frame can follow any more.
+        if (_deviceService.Device is RemoteDeckDevice remote)
+            remote.Link.ClearFrame(FrameLayer.Cover);
         // Restore the scheduler's global FPS cap we raised on start.
         if (_previousFpsLimit > 0)
             try { _scheduler.SetGlobalFpsLimit(_previousFpsLimit); } catch { /* best effort */ }

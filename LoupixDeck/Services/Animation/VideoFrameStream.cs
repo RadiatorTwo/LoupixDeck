@@ -156,12 +156,12 @@ public sealed class VideoFrameStream : IDisposable
     /// size, so Fit pads and Fill crops back to the exact panel size — the reader depends on a
     /// fixed frame length.
     /// </summary>
-    private string BuildScaleFilter()
-    {
-        var w = _frameWidth;
-        var h = _frameHeight;
+    private string BuildScaleFilter() => ScaleFilter(_scaling, _frameWidth, _frameHeight);
 
-        return _scaling switch
+    /// <summary>The filter that fits a picture to <paramref name="w"/> x <paramref name="h"/>.</summary>
+    internal static string ScaleFilter(BitmapHelper.ScalingOption scaling, int w, int h)
+    {
+        return scaling switch
         {
             BitmapHelper.ScalingOption.Fit =>
                 $"scale={w}:{h}:force_original_aspect_ratio=decrease:flags=fast_bilinear," +

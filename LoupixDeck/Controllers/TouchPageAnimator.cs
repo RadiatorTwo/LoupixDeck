@@ -118,14 +118,17 @@ public partial class LoupedeckLiveSController
 
     /// <summary>True when a touch page change should slide: the setting is on, a device is
     /// attached, nothing else owns the display, and there is more than one touch page.</summary>
-    private bool TouchAnimationApplicable()
+    private bool TouchSlideWanted()
     {
         if (!config.TouchPageTransitionAnimationEnabled) return false;
         if (_isDeviceOff || folderNav.IsActive || _screensaverActive) return false;
         if (exclusiveMode.Owns(PluginSdk.ExclusiveControlScope.TouchButtons)) return false;
-        if (deviceService.Device is null or { RendersOwnEffects: true }) return false;
+        if (deviceService.Device is null) return false;
         return pageManager.TouchButtonPages.Count > 1;
     }
+
+    /// <summary>True when a touch page change should slide and the slide is drawn here, frame by frame.</summary>
+    private bool TouchAnimationApplicable() => TouchSlideWanted() && deviceService.Device is { RendersOwnEffects: false };
 
     /// <summary>Animated "next touch page" (slides the incoming page in from the right).</summary>
     public void AnimateNextTouchPage()
@@ -193,7 +196,7 @@ public partial class LoupedeckLiveSController
 
                 if (!TouchAnimationApplicable())
                 {
-                    await pageManager.ApplyTouchPage(targetIndex);
+                    await ApplyTouchPageAtOnce(targetIndex, direction);
                     return;
                 }
 
