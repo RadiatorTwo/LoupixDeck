@@ -133,8 +133,8 @@ public sealed class CustomFolderService(LoupedeckConfig config, IPageManager pag
         // is the old name; a label the user rewrote is theirs and stays.
         Workspace workspace = config.ActiveWorkspace;
         foreach (TouchButtonPage layout in workspace?.EnumerateTouchLayouts() ?? [])
-        foreach (TouchButton button in layout.TouchButtons)
-        foreach (ButtonState state in button?.States ?? [])
+        foreach (TouchButton button in layout.AllKeys())
+        foreach (ButtonState state in button.States ?? [])
         {
             if (state == null || !FolderCommand.ReferencedFolders(state.Command).Contains(folder.Id)) continue;
             foreach (Models.Layers.TextLayer text in state.Layers?.OfType<Models.Layers.TextLayer>() ?? [])
@@ -162,7 +162,7 @@ public sealed class CustomFolderService(LoupedeckConfig config, IPageManager pag
         foreach (TouchButtonPage layout in workspace?.EnumerateTouchLayouts() ?? [])
         {
             if (removedLayouts.Contains(layout)) continue;
-            links += layout.TouchButtons.Count(b => b?.States?.Any(s => FolderCommand.ReferencedFolders(s?.Command).Any(ids.Contains)) == true);
+            links += layout.AllKeys().Count(b => b.States?.Any(s => FolderCommand.ReferencedFolders(s?.Command).Any(ids.Contains)) == true);
         }
 
         links += config.SimpleButtons?.Count(b => b?.States?.Any(s => FolderCommand.ReferencedFolders(s?.Command).Any(ids.Contains)) == true) ?? 0;
