@@ -24,9 +24,10 @@ public sealed class RemoteWallpaperPreview : IDisposable
     /// <param name="slot">The slot, as <see cref="RemoteWallpaperRenderer.SlotFor(TouchButtonPage, bool)"/> gives it.</param>
     /// <param name="display">The display of the deck.</param>
     /// <param name="landscape">Its orientation.</param>
-    public SKBitmap Get(WallpaperSlot slot, RemoteDisplay display, bool landscape)
+    /// <param name="withClip">Whether to show the first frame of a clip. Reading it takes a while.</param>
+    public SKBitmap Get(WallpaperSlot slot, RemoteDisplay display, bool landscape, bool withClip = true)
     {
-        if (slot is not ({ HasStill: true } or { HasVideo: true }))
+        if (slot is not { HasStill: true } && !(withClip && slot is { HasVideo: true }))
         {
             Replace(null, null);
             return null;
@@ -40,16 +41,27 @@ public sealed class RemoteWallpaperPreview : IDisposable
         float scale = (float)LongSide / Math.Max(width, height);
         int previewWidth = (int)Math.Round(width * scale);
         int previewHeight = (int)Math.Round(height * scale);
-        SKBitmap picture = slot.HasVideo ? RenderClip(slot, previewWidth, previewHeight) : null;
+        SKBitmap picture = withClip && slot.HasVideo ? RenderClip(slot, previewWidth, previewHeight) : null;
 
-        // Positions are pixels of the display, so a still picture is made at its size first.
-        picture ??= RenderStill(slot, width, height, previewWidth, previewHeight);
+        picture ??= RenderStill(slot, width, height, previewWidth, previewHeight, scale);
         Replace(key, picture);
         return picture;
     }
 
-    private static SKBitmap RenderStill(WallpaperSlot slot, int width, int height, int previewWidth, int previewHeight)
+    private static SKBitmap RenderStill(WallpaperSlot slot, int width, int height, int previewWidth, int previewHeight,
+        float scale)
     {
+        // Small at once where that looks the same, as this runs for every step of a slider.
+        if (slot.HasFill || slot.ScalingOption is BitmapHelper.ScalingOption.Fit or BitmapHelper.ScalingOption.Fill
+                or BitmapHelper.ScalingOption.Stretch)
+        {
+            WallpaperSlot small = slot.Clone();
+            small.PositionX = (int)Math.Round(slot.PositionX * scale);
+            small.PositionY = (int)Math.Round(slot.PositionY * scale);
+            return RemoteWallpaperRenderer.Render(small, previewWidth, previewHeight);
+        }
+
+        // The others show the pixels of the picture, so it is made at the size of the display first.
         using SKBitmap full = RemoteWallpaperRenderer.Render(slot, width, height);
         return full == null ? null : Draw(full, previewWidth, previewHeight, 0);
     }

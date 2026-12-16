@@ -112,6 +112,7 @@ public sealed partial class TouchButtonPage : ButtonPageBase, IWheelModeHost
     /// Baked main wallpaper, used for thumbnails/previews (settings list). Read-only;
     /// computed on demand from <see cref="MainWallpaper"/>. Returns null when unset.
     /// A deck with orientations shows the one of portrait, or else of landscape, in the shape of a phone.
+    /// Clips are left out, because reading their first frame would hold up the settings.
     /// </summary>
     [JsonIgnore]
     public SKBitmap Wallpaper
@@ -121,9 +122,9 @@ public sealed partial class TouchButtonPage : ButtonPageBase, IWheelModeHost
             if (!Geometry.HasOrientations)
                 return BitmapHelper.GetOrBakeSlot(MainWallpaper, Geometry.PanelWidth, Geometry.PanelHeight);
 
-            bool landscape = MainWallpaper is not ({ HasStill: true } or { HasVideo: true });
+            bool landscape = MainWallpaper is not { HasStill: true };
             return (_displayPreview ??= new RemoteWallpaperPreview())
-                .Get(landscape ? LandscapeWallpaper : MainWallpaper, RemoteDisplay.Default, landscape);
+                .Get(landscape ? LandscapeWallpaper : MainWallpaper, RemoteDisplay.Default, landscape, withClip: false);
         }
     }
 
