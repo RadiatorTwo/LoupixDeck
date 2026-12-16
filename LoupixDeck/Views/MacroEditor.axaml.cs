@@ -73,6 +73,12 @@ public partial class MacroEditor : Window
             ViewModel?.AddStepCommand.Execute(stepType);
     }
 
+    private async void GlobalVariables_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel != null)
+            await new GlobalVariablesDialog(ViewModel).ShowDialog(this);
+    }
+
     private void RemoveStep_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { DataContext: MacroStep step })

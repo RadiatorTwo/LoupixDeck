@@ -153,17 +153,25 @@ public partial class MacroEditorViewModel : DialogViewModelBase<DialogResult>, I
     /// <summary>True while a test macro is actually executing (after the countdown).</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TestButtonText))]
+    [NotifyPropertyChangedFor(nameof(TestIcon))]
     public partial bool IsTestRunning { get; private set; }
 
     public string TestButtonText =>
-        IsTesting ? $"Cancel ({_testCountdown})" : IsTestRunning ? "Stop" : "Test";
+        IsTesting ? string.Format(Loc.Tr("MacroEditor_TestCancelFmt"), _testCountdown)
+        : Loc.Tr(IsTestRunning ? "MacroEditor_TestStop" : "MacroEditor_Test");
+
+    /// <summary>mdi-stop while a test counts down or runs, else mdi-play.</summary>
+    public string TestIcon => IsTesting || IsTestRunning ? "\U000F04DB" : "\U000F040A";
 
     /// <summary>False on platforms without a recording backend — the button is hidden then.</summary>
     public bool IsRecordingSupported => _inputRecorder.IsSupported;
 
     public bool IsRecording => _inputRecorder.IsRecording;
 
-    public string RecordButtonText => IsRecording ? "Stop Recording" : "Record";
+    public string RecordButtonText => Loc.Tr(IsRecording ? "MacroEditor_RecordStop" : "MacroEditor_Record");
+
+    /// <summary>mdi-stop while recording, else mdi-record.</summary>
+    public string RecordIcon => IsRecording ? "\U000F04DB" : "\U000F044A";
 
     /// <summary>
     /// App-global hotkey (e.g. "Ctrl+Alt+Esc") that cancels all running macros; empty = off.
@@ -552,6 +560,7 @@ public partial class MacroEditorViewModel : DialogViewModelBase<DialogResult>, I
         _testTimer.Start();
         OnPropertyChanged(nameof(IsTesting));
         OnPropertyChanged(nameof(TestButtonText));
+        OnPropertyChanged(nameof(TestIcon));
     }
 
     private void TestTimer_Tick(object sender, EventArgs e)
@@ -560,6 +569,7 @@ public partial class MacroEditorViewModel : DialogViewModelBase<DialogResult>, I
         if (_testCountdown > 0)
         {
             OnPropertyChanged(nameof(TestButtonText));
+        OnPropertyChanged(nameof(TestIcon));
             return;
         }
 
@@ -573,6 +583,7 @@ public partial class MacroEditorViewModel : DialogViewModelBase<DialogResult>, I
         _testCountdown = 0;
         OnPropertyChanged(nameof(IsTesting));
         OnPropertyChanged(nameof(TestButtonText));
+        OnPropertyChanged(nameof(TestIcon));
     }
 
     private async void RunTest()
@@ -625,6 +636,7 @@ public partial class MacroEditorViewModel : DialogViewModelBase<DialogResult>, I
         _inputRecorder.Start();
         OnPropertyChanged(nameof(IsRecording));
         OnPropertyChanged(nameof(RecordButtonText));
+        OnPropertyChanged(nameof(RecordIcon));
     }
 
     /// <summary>Stops an active recording (idempotent — safe to call on window close).</summary>
@@ -637,6 +649,7 @@ public partial class MacroEditorViewModel : DialogViewModelBase<DialogResult>, I
         _inputRecorder.KeyRecorded -= OnKeyRecorded;
         OnPropertyChanged(nameof(IsRecording));
         OnPropertyChanged(nameof(RecordButtonText));
+        OnPropertyChanged(nameof(RecordIcon));
     }
 
     private void OnKeyRecorded(object sender, RecordedKeyEventArgs e)

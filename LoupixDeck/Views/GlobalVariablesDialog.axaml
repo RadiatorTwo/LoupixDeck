@@ -1,0 +1,77 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="using:LoupixDeck.Localization"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="using:LoupixDeck.ViewModels"
+        xmlns:macros="using:LoupixDeck.Models.Macros"
+        mc:Ignorable="d"
+        Width="560" Height="460"
+        MinWidth="440" MinHeight="320"
+        x:Class="LoupixDeck.Views.GlobalVariablesDialog"
+        x:DataType="vm:MacroEditorViewModel"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        Title="{loc:Tr MacroEditor_GlobalVariables}">
+
+    <Window.Styles>
+        <StyleInclude Source="avares://LoupixDeck/Views/Styles/SettingsStyles.axaml" />
+    </Window.Styles>
+
+    <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="16">
+        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+            <TextBlock Classes="card-title" Text="{loc:Tr MacroEditor_GlobalVariables}" Margin="0,0,0,4" />
+            <TextBlock Classes="hint" Text="{loc:Tr MacroEditor_GlobalVariablesHint}" />
+        </StackPanel>
+
+        <Border Grid.Row="1" Classes="editor-panel">
+            <Panel>
+                <TextBlock Classes="hint" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Text="{loc:Tr MacroEditor_NoGlobalVariables}"
+                           IsVisible="{Binding !GlobalVariables.Count}" />
+
+                <Grid RowDefinitions="Auto,*" IsVisible="{Binding GlobalVariables.Count}">
+                    <Grid Grid.Row="0" ColumnDefinitions="*,8,*,36" Margin="0,0,0,6">
+                        <TextBlock Classes="label" Text="{loc:Tr MacroEditor_Name}" />
+                        <TextBlock Grid.Column="2" Classes="label" Text="{loc:Tr MacroEditor_StartValue}" />
+                    </Grid>
+                    <ScrollViewer Grid.Row="1">
+                        <ItemsControl ItemsSource="{Binding GlobalVariables}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type macros:MacroGlobalVariable}">
+                                    <Grid ColumnDefinitions="*,8,*,36" Margin="0,0,0,6">
+                                        <TextBox Text="{Binding Name, Mode=TwoWay}" />
+                                        <TextBox Grid.Column="2" Text="{Binding InitialValue, Mode=TwoWay}" />
+                                        <Button Grid.Column="3" Classes="row-action danger"
+                                                HorizontalAlignment="Right" Margin="0"
+                                                FontFamily="{StaticResource MdiFont}" Content="&#xF01B4;"
+                                                ToolTip.Tip="{loc:Tr MacroEditor_Remove}"
+                                                Command="{Binding $parent[ItemsControl].((vm:MacroEditorViewModel)DataContext).RemoveGlobalVariableCommand}"
+                                                CommandParameter="{Binding}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
+            </Panel>
+        </Border>
+
+        <TextBlock Grid.Row="2" Margin="0,8,0,0" FontSize="12" TextWrapping="Wrap"
+                   Foreground="{DynamicResource AppTextDestructive}"
+                   Text="{Binding GlobalVariableMessage}"
+                   IsVisible="{Binding HasGlobalVariableMessage}" />
+
+        <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto" Margin="0,12,0,0">
+            <Button Classes="toolbar accent" Height="32" Padding="12,0"
+                    Command="{Binding AddGlobalVariableCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Classes="menu-icon" VerticalAlignment="Center" Text="&#xF0415;" />
+                    <TextBlock VerticalAlignment="Center" Text="{loc:Tr MacroEditor_AddGlobalVariable}" />
+                </StackPanel>
+            </Button>
+            <Button Grid.Column="2" Classes="toolbar" Height="32" Padding="16,0" IsCancel="True"
+                    Content="{loc:Tr MacroEditor_Close}" Click="Close_Click" />
+        </Grid>
+    </Grid>
+</Window>
