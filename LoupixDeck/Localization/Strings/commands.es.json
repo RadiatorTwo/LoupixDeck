@@ -129,6 +129,8 @@
   "Show the start page of the current workspace on every companion": "Mostrar en cada acompañante la página de inicio del espacio de trabajo actual",
   "Simple Macro": "Macro simple",
   "Start an installed application": "Iniciar una aplicación instalada",
+  "Cancel one running macro": "Cancelar una macro en ejecución",
+  "Stop Macro": "Detener macro",
   "Stop Macros": "Detener macros",
   "Switch a dial label to one of its states, by dial page number, dial and state name or number": "Cambia una etiqueta de dial a uno de sus estados, por número de página de diales, dial y nombre o número de estado",
   "Switch a touch button to one of its states, by page number, button number and state name or number": "Cambiar un botón táctil a uno de sus estados, por número de página, número de botón y nombre o número de estado",

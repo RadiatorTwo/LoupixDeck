@@ -28,6 +28,7 @@ public sealed class MacroConditionEvaluator(IActiveWindowState activeWindow) : I
                 activeWindow.Current?.Title, context.Expand(condition.Target)),
             ConditionType.Variable => EvaluateVariable(condition, context),
             ConditionType.TriggerButtonReleased => !context.IsTriggerHeld,
+            ConditionType.TriggerButtonPressedAgain => context.Retrigger?.TryConsume() == true,
             ConditionType.OperatingSystem => IsCurrentPlatform(condition.Platform),
             _ => false
         };
@@ -78,7 +79,7 @@ public sealed class MacroConditionEvaluator(IActiveWindowState activeWindow) : I
     private static bool EvaluateVariable(MacroCondition condition, MacroContext context)
     {
         var name = (condition.Target ?? string.Empty).Trim();
-        context.Variables.TryGetValue(name, out var left);
+        context.TryGetVariable(name, out string left);
         left ??= string.Empty;
         var right = context.Expand(condition.Operand) ?? string.Empty;
 

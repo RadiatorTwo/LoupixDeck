@@ -17,8 +17,14 @@ public interface IMacroManager
     /// <summary>Case-insensitive lookup by macro name; null when not found.</summary>
     Macro Get(string name);
 
-    /// <summary>Replaces the whole macro set (editor save) and persists it.</summary>
+    /// <summary>The declared global variables with their start values (#794).</summary>
+    IReadOnlyList<MacroGlobalVariable> GlobalVariables { get; }
+
+    /// <summary>Replaces the whole macro set and persists it. The global variables stay.</summary>
     void ReplaceAll(IEnumerable<Macro> macros);
+
+    /// <summary>Replaces all macros and global variables (editor save) and persists them.</summary>
+    void ReplaceAll(IEnumerable<Macro> macros, IEnumerable<MacroGlobalVariable> globalVariables);
 
     /// <summary>Persists the current in-memory macros to macros.json.</summary>
     void Save();

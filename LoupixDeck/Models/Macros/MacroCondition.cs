@@ -31,7 +31,14 @@ public enum ConditionType
     /// True when LoupixDeck runs on <see cref="MacroCondition.Platform"/>, so one macro can
     /// branch per OS in a profile shared between machines. Uses no target or operand.
     /// </summary>
-    OperatingSystem
+    OperatingSystem,
+
+    /// <summary>
+    /// True once the macro was triggered again since it started (#794). Each further trigger
+    /// satisfies one test. While such a macro runs, a new trigger never starts a second run,
+    /// whatever its <see cref="MacroExecutionMode"/>. Uses no target or operand.
+    /// </summary>
+    TriggerButtonPressedAgain
 }
 
 /// <summary>Operating system tested by <see cref="ConditionType.OperatingSystem"/> conditions.</summary>
@@ -116,7 +123,8 @@ public partial class MacroCondition
 
     /// <summary>False for condition types that need no <see cref="Target"/> (editor visibility).</summary>
     [Newtonsoft.Json.JsonIgnore]
-    public bool HasTarget => Type is not (ConditionType.TriggerButtonReleased or ConditionType.OperatingSystem);
+    public bool HasTarget => Type is not (ConditionType.TriggerButtonReleased or ConditionType.OperatingSystem
+        or ConditionType.TriggerButtonPressedAgain);
 
     /// <summary>Editor label for the <see cref="Target"/> field, which differs per type.</summary>
     [Newtonsoft.Json.JsonIgnore]
@@ -128,6 +136,7 @@ public partial class MacroCondition
         ConditionType.Variable => "Variable",
         ConditionType.TriggerButtonReleased => string.Empty,
         ConditionType.OperatingSystem => string.Empty,
+        ConditionType.TriggerButtonPressedAgain => string.Empty,
         _ => "Value"
     };
 
@@ -145,6 +154,7 @@ public partial class MacroCondition
                 ConditionType.ActiveWindowTitleContains => $"title {not}contains '{Target}'",
                 ConditionType.Variable => $"{not}({Target} {OperatorText} {Operand})",
                 ConditionType.TriggerButtonReleased => $"trigger button {not}released",
+                ConditionType.TriggerButtonPressedAgain => $"trigger button {not}pressed again",
                 ConditionType.OperatingSystem => $"OS is {not}{PlatformName(Platform)}",
                 _ => string.Empty
             };

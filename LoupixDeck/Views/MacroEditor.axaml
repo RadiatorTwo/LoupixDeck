@@ -121,6 +121,12 @@
             <Setter Property="Foreground" Value="{DynamicResource AppTextPrimary}" />
         </Style>
 
+        <!-- Buttons above the step list: one height and one padding for all -->
+        <Style Selector="StackPanel.header-actions > Button.toolbar">
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Padding" Value="12,0" />
+        </Style>
+
         <!-- Invalid-input highlight (macro name) -->
         <Style Selector="TextBox.error /template/ Border#PART_BorderElement">
             <Setter Property="BorderBrush" Value="#E05A5A" />
@@ -218,7 +224,7 @@
 
                     <!-- Steps header + record / test / add button -->
                     <StackPanel Grid.Row="1" Spacing="6" Margin="0,0,0,8">
-                      <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+                      <Grid ColumnDefinitions="*,Auto">
                         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                             <TextBlock Classes="card-title" Text="{loc:Tr MacroEditor_Steps}" VerticalAlignment="Center" Margin="0" />
                             <Button Classes="row-action" FontFamily="{StaticResource MdiFont}"
@@ -232,41 +238,64 @@
                                     IsEnabled="{Binding CanRedo}"
                                     Command="{Binding RedoCommand}" />
                         </StackPanel>
-                        <Button Grid.Column="1" Margin="0,0,8,0"
-                                Content="{Binding RecordButtonText}"
-                                IsVisible="{Binding IsRecordingSupported}"
-                                ToolTip.Tip="{loc:Tr MacroEditor_RecordRealKeyPressesAs}"
-                                Command="{Binding ToggleRecordingCommand}" />
-                        <Button Grid.Column="2" Margin="0,0,8,0"
-                                Content="{Binding TestButtonText}"
-                                ToolTip.Tip="{loc:Tr MacroEditor_RunThisMacroAfterA}"
-                                IsEnabled="{Binding SelectedMacro.Steps.Count}"
-                                Command="{Binding TestMacroCommand}" />
-                        <Button Grid.Column="3" Content="{loc:Tr MacroEditor_AddStep}">
-                            <Button.Flyout>
-                                <MenuFlyout Placement="BottomEdgeAlignedRight">
-                                    <MenuItem Header="{loc:Tr MacroEditor_TypeText}" Tag="Text" Click="AddStepMenu_Click" />
-                                    <MenuItem Header="{loc:Tr MacroEditor_PasteText}" Tag="PasteText" Click="AddStepMenu_Click" />
-                                    <MenuItem Header="{loc:Tr MacroEditor_KeyCombination}" Tag="KeyCombination" Click="AddStepMenu_Click" />
-                                    <MenuItem Header="{loc:Tr MacroEditor_KeyDown}" Tag="KeyDown" Click="AddStepMenu_Click" />
-                                    <MenuItem Header="{loc:Tr MacroEditor_KeyUp}" Tag="KeyUp" Click="AddStepMenu_Click" />
-                                    <MenuItem Header="{loc:Tr MacroEditor_Delay}" Tag="Delay" Click="AddStepMenu_Click" />
-                                    <MenuItem Header="{loc:Tr MacroEditor_Mouse}" Tag="Mouse" Click="AddStepMenu_Click" />
-                                    <MenuItem Header="{loc:Tr MacroEditor_Command}" Tag="Command" Click="AddStepMenu_Click" />
-                                    <Separator />
-                                    <MenuItem Header="{loc:Tr MacroEditor_SetVariable}" Tag="SetVariable" Click="AddStepMenu_Click" />
-                                    <Separator />
-                                    <MenuItem Header="{loc:Tr MacroEditor_If}" Tag="If" Click="AddStepMenu_Click" />
-                                    <MenuItem Header="{loc:Tr MacroEditor_Else}" Tag="Else" Click="AddStepMenu_Click" />
-                                    <MenuItem Header="{loc:Tr MacroEditor_EndIf}" Tag="EndIf" Click="AddStepMenu_Click" />
-                                    <MenuItem Header="{loc:Tr MacroEditor_WaitFor}" Tag="WaitForCondition" Click="AddStepMenu_Click" />
-                                    <MenuItem Header="{loc:Tr MacroEditor_Prompt}" Tag="Prompt" Click="AddStepMenu_Click" />
-                                    <Separator />
-                                    <MenuItem Header="{loc:Tr MacroEditor_RepeatStart}" Tag="RepeatStart" Click="AddStepMenu_Click" />
-                                    <MenuItem Header="{loc:Tr MacroEditor_RepeatEnd}" Tag="RepeatEnd" Click="AddStepMenu_Click" />
-                                </MenuFlyout>
-                            </Button.Flyout>
-                        </Button>
+                        <StackPanel Grid.Column="1" Classes="header-actions" Orientation="Horizontal" Spacing="8">
+                            <Button Classes="toolbar"
+                                    ToolTip.Tip="{loc:Tr MacroEditor_GlobalVariablesTip}"
+                                    Click="GlobalVariables_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Classes="menu-icon" VerticalAlignment="Center" Text="&#xF0AE7;" />
+                                    <TextBlock VerticalAlignment="Center" Text="{loc:Tr MacroEditor_GlobalVariables}" />
+                                </StackPanel>
+                            </Button>
+                            <Rectangle Classes="picker-divider" Margin="2,6" />
+                            <Button Classes="toolbar" MinWidth="112"
+                                    IsVisible="{Binding IsRecordingSupported}"
+                                    ToolTip.Tip="{loc:Tr MacroEditor_RecordRealKeyPressesAs}"
+                                    Command="{Binding ToggleRecordingCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Classes="menu-icon" VerticalAlignment="Center" Foreground="#E07A7A" Text="{Binding RecordIcon}" />
+                                    <TextBlock VerticalAlignment="Center" Text="{Binding RecordButtonText}" />
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="toolbar" MinWidth="84"
+                                    ToolTip.Tip="{loc:Tr MacroEditor_RunThisMacroAfterA}"
+                                    IsEnabled="{Binding SelectedMacro.Steps.Count}"
+                                    Command="{Binding TestMacroCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Classes="menu-icon" VerticalAlignment="Center" Text="{Binding TestIcon}" />
+                                    <TextBlock VerticalAlignment="Center" Text="{Binding TestButtonText}" />
+                                </StackPanel>
+                            </Button>
+                            <Button Classes="toolbar accent">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Classes="menu-icon" VerticalAlignment="Center" Text="&#xF0415;" />
+                                    <TextBlock VerticalAlignment="Center" Text="{loc:Tr MacroEditor_AddStep}" />
+                                </StackPanel>
+                                <Button.Flyout>
+                                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                        <MenuItem Header="{loc:Tr MacroEditor_TypeText}" Tag="Text" Click="AddStepMenu_Click" />
+                                        <MenuItem Header="{loc:Tr MacroEditor_PasteText}" Tag="PasteText" Click="AddStepMenu_Click" />
+                                        <MenuItem Header="{loc:Tr MacroEditor_KeyCombination}" Tag="KeyCombination" Click="AddStepMenu_Click" />
+                                        <MenuItem Header="{loc:Tr MacroEditor_KeyDown}" Tag="KeyDown" Click="AddStepMenu_Click" />
+                                        <MenuItem Header="{loc:Tr MacroEditor_KeyUp}" Tag="KeyUp" Click="AddStepMenu_Click" />
+                                        <MenuItem Header="{loc:Tr MacroEditor_Delay}" Tag="Delay" Click="AddStepMenu_Click" />
+                                        <MenuItem Header="{loc:Tr MacroEditor_Mouse}" Tag="Mouse" Click="AddStepMenu_Click" />
+                                        <MenuItem Header="{loc:Tr MacroEditor_Command}" Tag="Command" Click="AddStepMenu_Click" />
+                                        <Separator />
+                                        <MenuItem Header="{loc:Tr MacroEditor_SetVariable}" Tag="SetVariable" Click="AddStepMenu_Click" />
+                                        <Separator />
+                                        <MenuItem Header="{loc:Tr MacroEditor_If}" Tag="If" Click="AddStepMenu_Click" />
+                                        <MenuItem Header="{loc:Tr MacroEditor_Else}" Tag="Else" Click="AddStepMenu_Click" />
+                                        <MenuItem Header="{loc:Tr MacroEditor_EndIf}" Tag="EndIf" Click="AddStepMenu_Click" />
+                                        <MenuItem Header="{loc:Tr MacroEditor_WaitFor}" Tag="WaitForCondition" Click="AddStepMenu_Click" />
+                                        <MenuItem Header="{loc:Tr MacroEditor_Prompt}" Tag="Prompt" Click="AddStepMenu_Click" />
+                                        <Separator />
+                                        <MenuItem Header="{loc:Tr MacroEditor_RepeatStart}" Tag="RepeatStart" Click="AddStepMenu_Click" />
+                                        <MenuItem Header="{loc:Tr MacroEditor_RepeatEnd}" Tag="RepeatEnd" Click="AddStepMenu_Click" />
+                                    </MenuFlyout>
+                                </Button.Flyout>
+                            </Button>
+                        </StackPanel>
                       </Grid>
 
                       <!-- Recording options + live status -->
@@ -662,7 +691,7 @@
 
                                                             <DataTemplate DataType="{x:Type macros:IfStep}">
                                                                 <StackPanel Spacing="4" DataContext="{Binding Condition}">
-                                                                    <Grid ColumnDefinitions="Auto,190,Auto,*">
+                                                                    <Grid ColumnDefinitions="Auto,290,Auto,*">
                                                                         <TextBlock Grid.Column="0" Classes="editor-label lead"
                                                                                    Text="{loc:Tr MacroEditor_If}" Margin="0,0,10,0" />
                                                                         <ComboBox Grid.Column="1"
@@ -818,7 +847,7 @@
 
                                                             <DataTemplate DataType="{x:Type macros:WaitForConditionStep}">
                                                                 <StackPanel Spacing="4">
-                                                                    <Grid ColumnDefinitions="Auto,190,Auto,*">
+                                                                    <Grid ColumnDefinitions="Auto,290,Auto,*">
                                                                         <TextBlock Grid.Column="0" Classes="editor-label lead"
                                                                                    Text="{loc:Tr MacroEditor_Until}" Margin="0,0,10,0" />
                                                                         <ComboBox Grid.Column="1"

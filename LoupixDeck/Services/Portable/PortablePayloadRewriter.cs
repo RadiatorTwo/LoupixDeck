@@ -20,7 +20,7 @@ public static class PortablePayloadRewriter
 
     /// <summary>
     /// Rewrites <c>System.Macro(&lt;old&gt;)</c> to <c>System.Macro(&lt;new&gt;)</c> throughout the
-    /// document. Only the macro command's own parameter is touched, so a macro name that also
+    /// document, and <c>System.StopMacro</c> likewise. Only the macro command's own parameter is touched, so a macro name that also
     /// happens to appear in a page title or a text layer is left alone.
     /// </summary>
     public static void RenameMacroReferences(JObject payload, IReadOnlyDictionary<string, string> renames)
@@ -70,7 +70,7 @@ public static class PortablePayloadRewriter
     /// <summary>The structured counterpart of <see cref="RenameInCommandChain"/>.</summary>
     private static CommandCall RenameInCall(CommandCall call, IReadOnlyDictionary<string, string> renames)
     {
-        if (!string.Equals(call.Name, PortableCommandScanner.MacroCommandName, StringComparison.Ordinal))
+        if (!PortableCommandScanner.IsMacroReference(call.Name))
             return call;
 
         string[] parameters = call.GetParameters();
@@ -223,7 +223,8 @@ public static class PortablePayloadRewriter
     private static string RenameInCommandChain(string command, IReadOnlyDictionary<string, string> renames)
     {
         if (string.IsNullOrWhiteSpace(command) ||
-            command.IndexOf(PortableCommandScanner.MacroCommandName, StringComparison.Ordinal) < 0)
+            (!command.Contains(PortableCommandScanner.MacroCommandName, StringComparison.Ordinal) &&
+             !command.Contains(PortableCommandScanner.StopMacroCommandName, StringComparison.Ordinal)))
         {
             return command;
         }
@@ -236,7 +237,7 @@ public static class PortablePayloadRewriter
             string name = CommandStringParser.GetName(segment);
             string[] parameters = CommandStringParser.GetParameters(segment);
 
-            if (string.Equals(name, PortableCommandScanner.MacroCommandName, StringComparison.Ordinal) &&
+            if (PortableCommandScanner.IsMacroReference(name) &&
                 parameters.Length > 0 &&
                 renames.TryGetValue(parameters[0], out string newName))
             {
