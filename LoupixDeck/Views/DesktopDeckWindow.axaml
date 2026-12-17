@@ -24,6 +24,9 @@
             <Setter Property="ClipToBounds" Value="True" />
             <!-- LoupixDeck draws a key opaque unless the page has a wallpaper behind it. -->
             <Setter Property="Background" Value="Transparent" />
+            <!-- Always visible, so the keys can be found on any wallpaper and on empty slots. -->
+            <Setter Property="BorderBrush" Value="#73FFFFFF" />
+            <Setter Property="BorderThickness" Value="3" />
         </Style>
         <Style Selector="Border.pagedot">
             <Setter Property="Width" Value="44" />
