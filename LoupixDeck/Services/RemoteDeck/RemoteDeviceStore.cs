@@ -9,7 +9,14 @@ namespace LoupixDeck.Services.RemoteDeck;
 /// <summary>A device that was paired at some point.</summary>
 /// <param name="IsRemoved">The user removed it. It stays known, so another phone can take it over.</param>
 /// <param name="Shape">Its grid and number of dials.</param>
-public sealed record RemoteDevice(string Id, string Name, string Kind, bool IsRemoved, DateTimeOffset? LastSeen, RemoteDeckShape Shape);
+public sealed record RemoteDevice(string Id, string Name, string Kind, bool IsRemoved, DateTimeOffset? LastSeen, RemoteDeckShape Shape)
+{
+    /// <summary>A deck in a window on this computer, not a client in the network.</summary>
+    public bool IsDesktop => Kind == RemoteDeviceStore.DesktopKind;
+
+    /// <summary>The window of a desktop deck; null for any other device.</summary>
+    public DesktopWindowState Window { get; init; }
+}
 
 /// <summary>
 /// The server settings and the paired devices in <c>remote-devices.json</c>. Fields this version does
@@ -17,6 +24,13 @@ public sealed record RemoteDevice(string Id, string Name, string Kind, bool IsRe
 /// </summary>
 public sealed class RemoteDeviceStore
 {
+    /// <summary>The kind of a desktop deck.</summary>
+    public const string DesktopKind = "desktop";
+
+    /// <summary>The token hash of a desktop deck. No token hashes to it, so it can never connect over the
+    /// network, and it is not null, so the deck does not count as removed, also for older versions.</summary>
+    private const string DesktopTokenHash = "-";
+
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,
@@ -72,7 +86,8 @@ public sealed class RemoteDeviceStore
         Update(() =>
         {
             device = takeOverId == null ? null : Find(takeOverId);
-            if (device == null)
+            // A phone never takes the place of a desktop deck.
+            if (device == null || device.Kind == DesktopKind)
             {
                 device = new StoredDevice { Id = NewId() };
                 _data.Devices.Add(device);
@@ -92,13 +107,46 @@ public sealed class RemoteDeviceStore
     {
         lock (_gate)
         {
-            if (Find(id) is not { TokenHash: { } expected } device || token == null ||
+            if (Find(id) is not { TokenHash: { } expected } device || device.Kind == DesktopKind || token == null ||
                 !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(Hash(token)), Encoding.UTF8.GetBytes(expected)))
             {
                 return null;
             }
 
             return ToDevice(device);
+        }
+    }
+
+    /// <summary>Adds a deck that is shown in a window on this computer.</summary>
+    public RemoteDevice AddDesktop(string name)
+    {
+        StoredDevice device = new()
+        {
+            Id = NewId(),
+            Name = name,
+            Kind = DesktopKind,
+            TokenHash = DesktopTokenHash,
+            Window = DesktopWindowState.Default
+        };
+        Update(() => _data.Devices.Add(device));
+        return ToDevice(device);
+    }
+
+    /// <summary>Stores the window of a desktop deck; other devices have none. The window only looks
+    /// different at the next start when this fails, so a write error is only logged.</summary>
+    public void SetWindow(string id, DesktopWindowState window)
+    {
+        try
+        {
+            Update(() =>
+            {
+                if (Find(id) is { Kind: DesktopKind } device)
+                    device.Window = window;
+            }, true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Console.WriteLine($"[RemoteDeck] Could not store the window of a desktop deck: {ex.Message}");
         }
     }
 
@@ -224,7 +272,10 @@ public sealed class RemoteDeviceStore
 
     private static RemoteDevice ToDevice(StoredDevice device) =>
         new(device.Id, device.Name ?? device.Id, device.Kind, device.TokenHash == null, device.LastSeen,
-            RemoteDeckShape.From(device.Columns, device.Rows, device.Dials));
+            RemoteDeckShape.From(device.Columns, device.Rows, device.Dials))
+        {
+            Window = device.Kind == DesktopKind ? device.Window ?? DesktopWindowState.Default : null
+        };
 
     private static string NewId() => RandomNumberGenerator.GetHexString(16, true);
 
@@ -252,6 +303,7 @@ public sealed class RemoteDeviceStore
         public int? Dials { get; set; }
         public int? DisplayShortSide { get; set; }
         public int? DisplayLongSide { get; set; }
+        public DesktopWindowState Window { get; set; }
         [JsonExtensionData] public Dictionary<string, JsonElement> Unknown { get; set; }
     }
 }
