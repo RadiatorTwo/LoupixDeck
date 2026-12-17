@@ -80,6 +80,22 @@ public sealed class RemoteDeckLinks(TimeSpan detachDelay, Func<string, RemoteDec
         }
     }
 
+    /// <summary>Ends <paramref name="session"/> and detaches the deck at once, without the delay of
+    /// <see cref="Disconnect"/>. Does nothing when a newer session has taken its place.</summary>
+    public void Close(string deviceId, IRemoteDeckSession session)
+    {
+        lock (_gate)
+        {
+            Entry entry = Find(deviceId);
+            if (!entry.Link.Disconnect(session))
+                return;
+            entry.Version++;
+            entry.Attached = false;
+        }
+
+        AttachedChanged?.Invoke();
+    }
+
     /// <summary>Detaches the deck at once.</summary>
     public void Detach(string deviceId)
     {
