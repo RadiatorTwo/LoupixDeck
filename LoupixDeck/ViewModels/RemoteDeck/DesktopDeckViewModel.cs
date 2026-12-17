@@ -53,7 +53,7 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
 {
     private readonly IRemoteDeckService _service;
     private DesktopDeckClient _client;
-    private int _refreshQueued;
+    private readonly LatestOnly _refreshes;
 
     // Owned by the refresh worker, of which only one runs at a time: the client and the encoded image
     // per key and per layer it decoded last.
@@ -70,6 +70,7 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
     public DesktopDeckViewModel(IRemoteDeckService service, string id, DesktopDeckClient client)
     {
         _service = service;
+        _refreshes = new LatestOnly(DecodeChanged);
         Id = id;
         Title = service.Desktop.NameOf(id) ?? string.Empty;
         DesktopWindowState window = service.Desktop.WindowOf(id);
@@ -225,15 +226,12 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
         Cover?.Dispose();
     }
 
-    /// <summary>One refresh at a time: it decodes the changed keys on a worker, then shows them on the UI
-    /// thread, and takes everything changed until then.</summary>
-    private void QueueRefresh()
-    {
-        if (Interlocked.Exchange(ref _refreshQueued, 1) == 0)
-            _ = Task.Run(DecodeChanged);
-    }
+    /// <summary>One refresh at a time: it decodes the changed keys and layers on a worker, then shows them
+    /// on the UI thread. A change during a refresh leads to one more, so the last change is never lost
+    /// (a lost one could leave a cover up that takes all input).</summary>
+    private void QueueRefresh() => _refreshes.Request();
 
-    private void DecodeChanged()
+    private Task DecodeChanged()
     {
         DesktopDeckClient client = _client;
         List<(int Index, Bitmap Image)> decoded = [];
@@ -285,12 +283,12 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
             Console.WriteLine($"[DesktopDeck] Preparing the keys failed: {ex.Message}");
         }
 
-        Dispatcher.UIThread.Post(() => Refresh(client, decoded, layers));
+        // The run ends only once the result is on the screen.
+        return Dispatcher.UIThread.InvokeAsync(() => Refresh(client, decoded, layers)).GetTask();
     }
 
     private void Refresh(DesktopDeckClient client, List<(int Index, Bitmap Image)> decoded, List<(int Layer, Bitmap Image)> layers)
     {
-        Volatile.Write(ref _refreshQueued, 0);
         if (_disposed || !ReferenceEquals(client, _client))
         {
             foreach ((int _, Bitmap image) in decoded.Concat(layers))
