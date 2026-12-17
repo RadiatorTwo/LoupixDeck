@@ -22,7 +22,21 @@
             <Setter Property="Margin" Value="6" />
             <Setter Property="CornerRadius" Value="14" />
             <Setter Property="ClipToBounds" Value="True" />
-            <Setter Property="Background" Value="#FF161616" />
+            <!-- LoupixDeck draws a key opaque unless the page has a wallpaper behind it. -->
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="Border.pagedot">
+            <Setter Property="Width" Value="44" />
+            <Setter Property="Height" Value="44" />
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="Border.pagedot Ellipse">
+            <Setter Property="Width" Value="22" />
+            <Setter Property="Height" Value="22" />
+            <Setter Property="Fill" Value="#80FFFFFF" />
+        </Style>
+        <Style Selector="Border.pagedot.current Ellipse">
+            <Setter Property="Fill" Value="White" />
         </Style>
         <Style Selector="Border.dial">
             <Setter Property="Width" Value="150" />
@@ -43,7 +57,7 @@
         </Style>
     </Window.Styles>
 
-    <Grid Name="Root" Background="Black">
+    <Grid Name="Root" Background="Black" ClipToBounds="True">
         <Grid.ContextMenu>
             <ContextMenu>
                 <MenuItem Header="{loc:Tr DesktopDeck_AlwaysOnTop}" ToggleType="CheckBox" IsChecked="{Binding Topmost}" />
@@ -53,18 +67,42 @@
             </ContextMenu>
         </Grid.ContextMenu>
 
+        <!-- LoupixDeck makes the wallpaper and the clip in the size of the window. Until a new one
+             arrives after a resize, the last one is cut to fit from the centre. -->
+        <Image Source="{Binding Wallpaper}" Stretch="UniformToFill" IsHitTestVisible="False" />
+        <Image Source="{Binding BackgroundFrame}" Stretch="UniformToFill" IsHitTestVisible="False" />
+
         <Viewbox Stretch="Uniform" Margin="8">
             <StackPanel>
-                <ItemsControl ItemsSource="{Binding Keys}">
+                <!-- A page change slides a picture of the old keys out and the new keys in. -->
+                <Grid ClipToBounds="True">
+                    <ItemsControl Name="KeyGrid" ItemsSource="{Binding Keys}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Columns="{Binding Columns}" Rows="{Binding Rows}" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:DesktopKeyViewModel">
+                                <Border Classes="key">
+                                    <Image Source="{Binding Image}" Stretch="Fill" />
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Image Name="SlideSnapshot" Stretch="Fill" IsHitTestVisible="False" IsVisible="False" />
+                </Grid>
+
+                <ItemsControl ItemsSource="{Binding Pages}" IsVisible="{Binding HasPages}" HorizontalAlignment="Center">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
-                            <UniformGrid Columns="{Binding Columns}" Rows="{Binding Rows}" />
+                            <StackPanel Orientation="Horizontal" />
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="vm:DesktopKeyViewModel">
-                            <Border Classes="key">
-                                <Image Source="{Binding Image}" Stretch="Fill" />
+                        <DataTemplate x:DataType="vm:DesktopPageDotViewModel">
+                            <Border Classes="pagedot" Classes.current="{Binding IsCurrent}">
+                                <Ellipse />
                             </Border>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
@@ -91,6 +129,11 @@
                 </ItemsControl>
             </StackPanel>
         </Viewbox>
+
+        <!-- Over everything, such as the screensaver. A touch on it only wakes the deck. -->
+        <Grid Background="Black" IsVisible="{Binding HasCover}">
+            <Image Source="{Binding Cover}" Stretch="UniformToFill" />
+        </Grid>
 
         <!-- The brightness of the deck. -->
         <Rectangle Fill="Black" Opacity="{Binding Dim}" IsHitTestVisible="False" />
