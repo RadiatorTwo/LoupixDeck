@@ -23,6 +23,9 @@ public partial class DesktopDeckWindow : Window
     private static readonly Dictionary<string, DesktopDeckWindow> OpenWindows = [];
 
     private readonly IRemoteDeckService _service;
+
+    // Read by handlers that run on any thread, which must not touch the DataContext.
+    private readonly string _id;
     private readonly DispatcherTimer _saveTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
 
     // What each pointer holds down, so its release reaches it even when the pointer has left it by then.
@@ -40,6 +43,7 @@ public partial class DesktopDeckWindow : Window
     private DesktopDeckWindow(IRemoteDeckService service, DesktopDeckViewModel viewModel) : this()
     {
         _service = service;
+        _id = viewModel.Id;
         DataContext = viewModel;
         viewModel.CloseRequested += Close;
         _service.Desktop.ClientReplaced += OnClientReplaced;
@@ -68,6 +72,9 @@ public partial class DesktopDeckWindow : Window
     {
         if (OpenWindows.TryGetValue(id, out DesktopDeckWindow existing))
         {
+            // Without a taskbar button, a minimized deck is only reachable from here.
+            if (existing.WindowState == WindowState.Minimized)
+                existing.WindowState = WindowState.Normal;
             existing.Activate();
             return;
         }
@@ -114,15 +121,17 @@ public partial class DesktopDeckWindow : Window
         vm.SaveWindow(Position.X, Position.Y, ClientSize.Width * scaling, ClientSize.Height * scaling);
     }
 
+    /// <summary>Raised on the thread that changed the grid, often a worker.</summary>
     private void OnClientReplaced(string id, DesktopDeckClient client)
     {
-        if (ViewModel is { } vm && vm.Id == id)
-            Dispatcher.UIThread.Post(() => vm.Attach(client));
+        if (id == _id)
+            Dispatcher.UIThread.Post(() => ViewModel?.Attach(client));
     }
 
+    /// <summary>Raised on the thread that removed the deck, often a worker.</summary>
     private void OnRemoved(string id)
     {
-        if (ViewModel is not { } vm || vm.Id != id)
+        if (id != _id)
             return;
 
         Dispatcher.UIThread.Post(() =>

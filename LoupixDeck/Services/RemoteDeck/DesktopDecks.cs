@@ -2,8 +2,8 @@ namespace LoupixDeck.Services.RemoteDeck;
 
 /// <summary>
 /// The open desktop decks: each has a <see cref="DesktopDeckClient"/> at its link while its window is
-/// open. Works whether or not the server for phones runs. Called on the UI thread; the events are raised
-/// on the calling thread.
+/// open. Works whether or not the server for phones runs. Called on any thread; the events are raised on
+/// the calling thread, so a handler that touches the UI has to post to it.
 /// </summary>
 /// <param name="links">The links of all decks.</param>
 /// <param name="devices">The known devices, desktop decks among them.</param>
