@@ -127,6 +127,8 @@ public sealed class RemoteDeviceStore
             Name = name,
             Kind = DesktopKind,
             TokenHash = DesktopTokenHash,
+            // Older versions show a device that was never seen as connected.
+            LastSeen = DateTimeOffset.UtcNow,
             Window = DesktopWindowState.Default
         };
         Update(() => _data.Devices.Add(device));

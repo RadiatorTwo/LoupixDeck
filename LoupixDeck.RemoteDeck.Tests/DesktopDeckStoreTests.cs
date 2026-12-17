@@ -23,6 +23,8 @@ public sealed class DesktopDeckStoreTests : IDisposable
         Assert.False(reloaded.IsRemoved);
         Assert.Equal(DesktopWindowState.Default, reloaded.Window);
         Assert.True(reloaded.Window.Topmost);
+        // Older versions show a device without one as connected.
+        Assert.NotNull(reloaded.LastSeen);
     }
 
     [Fact]
