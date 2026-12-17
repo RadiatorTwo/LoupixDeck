@@ -40,6 +40,45 @@ public sealed class RemoteDeviceRowTests
         Assert.False(row.HasNewShape);
     }
 
+    private static RemoteDeviceInfo Device(string id, bool desktop, bool removed = false) =>
+        new(id, id, removed, false, null, RemoteDeckShape.Default) { IsDesktop = desktop };
+
+    [Fact]
+    public void PhoneListExcludesDesktopDecks()
+    {
+        RemoteDeviceInfo[] devices = [Device("phone", false), Device("desk", true), Device("gone", false, removed: true)];
+
+        Assert.Equal(["phone"], RemoteDecksViewModel.Phones(devices).Select(d => d.Id));
+        Assert.Equal(["desk"], RemoteDecksViewModel.DesktopDecks(devices).Select(d => d.Id));
+    }
+
+    [Fact]
+    public void PairAsOptionsExcludeDesktopDecks()
+    {
+        RemoteDeviceInfo[] devices = [Device("phone", false), Device("desk", true), Device("gone", false, removed: true)];
+
+        Assert.Equal(["phone", "gone"], RemoteDecksViewModel.TakeOverCandidates(devices).Select(d => d.Id));
+    }
+
+    [Fact]
+    public void DesktopDeckNamesAreNumbered()
+    {
+        Assert.Equal("Desktop deck", RemoteDecksViewModel.NextDesktopName("Desktop deck", []));
+        Assert.Equal("Desktop deck 2", RemoteDecksViewModel.NextDesktopName("Desktop deck", ["Desktop deck"]));
+        Assert.Equal("Desktop deck 3", RemoteDecksViewModel.NextDesktopName("Desktop deck", ["Desktop deck", "Desktop deck 2", "Phone"]));
+        Assert.Equal("Desktop deck", RemoteDecksViewModel.NextDesktopName("Desktop deck", ["Desktop deck 2"]));
+    }
+
+    [Fact]
+    public void DesktopRowCarriesTopmostAndNoStatus()
+    {
+        RemoteDeviceRow row = new(new RemoteDeviceInfo("id", "Desk", false, false, null, RemoteDeckShape.Default) { IsDesktop = true, Topmost = true });
+
+        Assert.True(row.IsDesktop);
+        Assert.True(row.Topmost);
+        Assert.Equal(string.Empty, row.StatusText);
+    }
+
     [Fact]
     public void RefreshFollowsTheShapeWithoutAChoice()
     {

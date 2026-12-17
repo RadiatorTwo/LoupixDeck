@@ -90,9 +90,61 @@ public sealed partial class RemoteDecksViewModel : ViewModelBase, IDisposable
     private bool TryGetPort(out int port) =>
         int.TryParse(PortText, NumberStyles.None, CultureInfo.InvariantCulture, out port) && port is >= 1024 and <= 65535;
 
+    // ───────── Desktop decks ─────────
+
+    public ObservableCollection<RemoteDeviceRow> DesktopRows { get; } = [];
+
+    public bool HasNoDesktopDecks => DesktopRows.Count == 0;
+
+    /// <summary>Adds a desktop deck and opens its window.</summary>
+    [RelayCommand]
+    private async Task AddDesktopDeck()
+    {
+        string name = NextDesktopName(Loc.Tr("RemoteDecks_DesktopDefaultName"), _service.Devices.Where(static d => d.IsDesktop && !d.IsRemoved).Select(static d => d.Name));
+        RemoteDevice added = null;
+        await Change(() => added = _service.AddDesktopDeck(name), "RemoteDecks_DesktopNotSaved");
+        if (added != null)
+            Views.DesktopDeckWindow.ShowFor(_service, added.Id);
+    }
+
+    [RelayCommand]
+    private void OpenDesktopDeck(RemoteDeviceRow row) => Views.DesktopDeckWindow.ShowFor(_service, row.Id);
+
+    /// <summary>Stores the choice of the row; an open window follows it.</summary>
+    [RelayCommand]
+    private void ApplyTopmost(RemoteDeviceRow row) =>
+        _service.SetDesktopWindow(row.Id, _service.Desktop.WindowOf(row.Id) with { Topmost = row.Topmost });
+
+    /// <summary><paramref name="baseName"/>, or with the first number from 2 on that no deck has.</summary>
+    public static string NextDesktopName(string baseName, IEnumerable<string> names)
+    {
+        HashSet<string> taken = new(names, StringComparer.CurrentCultureIgnoreCase);
+        if (!taken.Contains(baseName))
+            return baseName;
+
+        for (int number = 2; ; number++)
+        {
+            string name = $"{baseName} {number.ToString(CultureInfo.CurrentCulture)}";
+            if (!taken.Contains(name))
+                return name;
+        }
+    }
+
+    /// <summary>The desktop decks the list shows.</summary>
+    public static IEnumerable<RemoteDeviceInfo> DesktopDecks(IEnumerable<RemoteDeviceInfo> devices) =>
+        devices.Where(static d => d.IsDesktop && !d.IsRemoved);
+
     // ───────── Devices ─────────
 
     public ObservableCollection<RemoteDeviceRow> Devices { get; } = [];
+
+    /// <summary>The phones the list shows.</summary>
+    public static IEnumerable<RemoteDeviceInfo> Phones(IEnumerable<RemoteDeviceInfo> devices) =>
+        devices.Where(static d => !d.IsDesktop && !d.IsRemoved);
+
+    /// <summary>The devices a new phone can take the place of, removed ones included.</summary>
+    public static IEnumerable<RemoteDeviceInfo> TakeOverCandidates(IEnumerable<RemoteDeviceInfo> devices) =>
+        devices.Where(static d => !d.IsDesktop);
 
     public bool HasNoDevices => Devices.Count == 0;
 
@@ -100,9 +152,9 @@ public sealed partial class RemoteDecksViewModel : ViewModelBase, IDisposable
     private async Task RemoveDevice(RemoteDeviceRow row)
     {
         bool confirmed = await ConfirmDialogHelper.AskYesNoAsync(WindowHelper.GetActiveWindow() ?? WindowHelper.GetMainWindow(),
-            Loc.Tr("RemoteDecks_RemoveTitle"), Loc.Tr("RemoteDecks_RemoveMessage", row.Name));
+            Loc.Tr("RemoteDecks_RemoveTitle"), Loc.Tr(row.IsDesktop ? "RemoteDecks_RemoveDesktopMessage" : "RemoteDecks_RemoveMessage", row.Name));
         if (confirmed)
-            await Change(() => _service.Remove(row.Id), "RemoteDecks_RemoveNotSaved");
+            await Change(() => _service.Remove(row.Id), row.IsDesktop ? "RemoteDecks_RemoveDesktopNotSaved" : "RemoteDecks_RemoveNotSaved");
     }
 
     /// <summary>Gives the device the chosen grid and dials.</summary>
@@ -242,23 +294,25 @@ public sealed partial class RemoteDecksViewModel : ViewModelBase, IDisposable
             CancelCode();
 
         IReadOnlyList<RemoteDeviceInfo> devices = _service.Devices;
-        RefreshRows([.. devices.Where(static d => !d.IsRemoved)]);
+        RefreshRows(Devices, [.. Phones(devices)]);
         OnPropertyChanged(nameof(HasNoDevices));
+        RefreshRows(DesktopRows, [.. DesktopDecks(devices)]);
+        OnPropertyChanged(nameof(HasNoDesktopDecks));
 
         string selected = SelectedPairAs?.Id;
-        Replace(PairAsOptions, devices.Select(static d => new PairAsOption(d.Id,
+        Replace(PairAsOptions, TakeOverCandidates(devices).Select(static d => new PairAsOption(d.Id,
                 Loc.Tr(d.IsRemoved ? "RemoteDecks_TakeOverRemoved" : "RemoteDecks_TakeOver", d.Name)))
             .Prepend(new PairAsOption(null, Loc.Tr("RemoteDecks_NewDevice"))));
         SelectedPairAs = PairAsOptions.FirstOrDefault(o => o.Id == selected) ?? PairAsOptions[0];
     }
 
     /// <summary>Keeps the rows of known devices, so a choice in them and an open menu stay.</summary>
-    private void RefreshRows(IReadOnlyList<RemoteDeviceInfo> devices)
+    private static void RefreshRows(ObservableCollection<RemoteDeviceRow> target, IReadOnlyList<RemoteDeviceInfo> devices)
     {
         List<RemoteDeviceRow> rows = [];
         foreach (RemoteDeviceInfo device in devices)
         {
-            RemoteDeviceRow row = Devices.FirstOrDefault(r => r.Id == device.Id);
+            RemoteDeviceRow row = target.FirstOrDefault(r => r.Id == device.Id);
             if (row == null)
                 row = new RemoteDeviceRow(device);
             else
@@ -266,7 +320,7 @@ public sealed partial class RemoteDecksViewModel : ViewModelBase, IDisposable
             rows.Add(row);
         }
 
-        Replace(Devices, rows);
+        Replace(target, rows);
     }
 
     /// <summary>Leaves an unchanged list alone, so a ping or a click never resets an open menu.</summary>

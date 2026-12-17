@@ -283,6 +283,27 @@ public partial class App : Application
             {
                 RunRemoteDecks(remoteDecks);
                 remoteDecks.StartIfEnabled();
+
+                // Desktop decks need no server: the ones open when the app last ended open again.
+                // An optional feature must not keep the app from starting.
+                try
+                {
+                    foreach (string id in remoteDecks.Desktop.RestoreOpen())
+                    {
+                        try
+                        {
+                            Views.DesktopDeckWindow.ShowFor(remoteDecks, id);
+                        }
+                        catch (Exception ex)
+                        {
+                            Console.WriteLine($"[DesktopDeck] Could not show '{id}': {ex}");
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[DesktopDeck] Could not restore the desktop decks: {ex}");
+                }
             }
 
             // Configs that use commands of plugins that are not installed (issue #234): point to the store.

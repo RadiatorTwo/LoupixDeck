@@ -507,6 +507,15 @@
                     <!-- mdi-monitor -->
                     <TextBlock Classes="HeaderGlyph" Text="&#xF0379;" />
                 </Button>
+                <!-- Only for a deck in a window on this computer. -->
+                <Button Classes="HeaderAction"
+                        VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                        IsVisible="{Binding SelectedDevice.IsDesktopDeck, FallbackValue=False}"
+                        Command="{Binding SelectedDevice.ShowDesktopDeckCommand}"
+                        ToolTip.Tip="{loc:Tr Device_ShowDesktopDeck}">
+                    <!-- mdi-monitor -->
+                    <TextBlock Classes="HeaderGlyph" Text="&#xF0379;" />
+                </Button>
                 <Button Classes="HeaderAction"
                         VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
                         Command="{Binding AboutMenuCommand}"

@@ -125,6 +125,11 @@ public partial class MainWindowViewModel : ViewModelBase
     /// <summary>True when this device runs without hardware, so the menu offers its simulator.</summary>
     public bool IsVirtualDevice => Utils.VirtualDevice.IsVirtualSerial(_serial);
 
+    public IRelayCommand ShowDesktopDeckCommand { get; }
+
+    /// <summary>True when this device is a deck in a window on this computer, so the menu can show it.</summary>
+    public bool IsDesktopDeck => _remoteDecks?.Devices.Any(d => d.Id == _serial && d.IsDesktop) ?? false;
+
     public IRelayCommand ToggleDeviceStateCommand { get; }
 
     public LoupedeckLiveSController LoupedeckController { get; }
@@ -189,6 +194,7 @@ public partial class MainWindowViewModel : ViewModelBase
 
     private readonly string _modelName;
     private readonly string _serial;
+    private readonly Services.RemoteDeck.IRemoteDeckService _remoteDecks;
     private readonly string _ownName;
     private readonly IDeviceHostRegistry _hostRegistry;
 
@@ -375,9 +381,11 @@ public partial class MainWindowViewModel : ViewModelBase
         Services.History.IWorkspaceHistoryService history,
         Services.Animation.IWallpaperAnimationManager wallpaperAnimation,
         IButtonStateService buttonStates = null,
-        Services.Plugins.ISideStripProviderRegistry sideStripRegistry = null)
+        Services.Plugins.ISideStripProviderRegistry sideStripRegistry = null,
+        Services.RemoteDeck.IRemoteDeckService remoteDecks = null)
     {
         _sideStripRegistry = sideStripRegistry;
+        _remoteDecks = remoteDecks;
         _wallpaperAnimation = wallpaperAnimation;
         _wallpaperAnimation.LayerWallpaperChanged += OnLayerWallpaperChanged;
         FolderPanel = folderPanel;
@@ -545,6 +553,8 @@ public partial class MainWindowViewModel : ViewModelBase
         MacroEditorMenuCommand = new AsyncRelayCommand(MacroEditorMenuButton_Click);
         ShowVirtualDeviceCommand = new RelayCommand(
             () => Views.VirtualDeviceWindow.ShowFor(ScopeKey, deviceService.Device, _modelName));
+        ShowDesktopDeckCommand = new RelayCommand(() => Views.DesktopDeckWindow.ShowFor(_remoteDecks, _serial),
+            () => _remoteDecks != null);
         ToggleDeviceStateCommand = new AsyncRelayCommand(LoupedeckController.ToggleDeviceState);
 
         NavigateFolderDepthCommand = new AsyncRelayCommand<int>(depth => LoupedeckController.PageManager.NavigateFolderDepth(depth));

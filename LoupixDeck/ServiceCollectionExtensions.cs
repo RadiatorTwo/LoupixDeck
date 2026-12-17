@@ -320,7 +320,10 @@ public static class ServiceCollectionExtensions
         Services.RemoteDeck.RemoteDeckLink remoteLink = null;
         if (resolved.Info.IsRemote)
         {
-            remoteLink = root.GetRequiredService<Services.RemoteDeck.IRemoteDeckService>().Links.Get(resolved.Serial);
+            Services.RemoteDeck.IRemoteDeckService remoteDecks = root.GetRequiredService<Services.RemoteDeck.IRemoteDeckService>();
+            remoteLink = remoteDecks.Links.Get(resolved.Serial);
+            // Lets the main window show the window of a desktop deck.
+            collection.Forward<Services.RemoteDeck.IRemoteDeckService>(root);
             resolved = resolved with { Info = resolved.Info with { Geometry = remoteLink.Geometry } };
             collection.AddSingleton(remoteLink);
         }

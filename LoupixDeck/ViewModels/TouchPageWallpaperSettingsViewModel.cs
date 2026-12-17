@@ -183,9 +183,10 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
 
     // The same for both orientations: a range that shrank with the target would cut the position of the
     // newly selected one before it is read.
-    public double MaxPositionX => _geometry.HasOrientations ? _display.LongSide : 480;
+    // A desktop deck can be larger than the 480 × 270 panel of the USB decks.
+    public double MaxPositionX => _geometry.HasOrientations ? _display.LongSide : Math.Max(480, _geometry.PanelWidth);
     public double MinPositionX => -MaxPositionX;
-    public double MaxPositionY => _geometry.HasOrientations ? _display.LongSide : 270;
+    public double MaxPositionY => _geometry.HasOrientations ? _display.LongSide : Math.Max(270, _geometry.PanelHeight);
     public double MinPositionY => -MaxPositionY;
 
     // ───────── Target selection ─────────

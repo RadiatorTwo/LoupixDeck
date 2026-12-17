@@ -14,7 +14,14 @@ public enum RemoteDeckState
 
 /// <summary>A paired device and whether it is connected right now.</summary>
 public sealed record RemoteDeviceInfo(string Id, string Name, bool IsRemoved, bool IsConnected, DateTimeOffset? LastSeen,
-    RemoteDeckShape Shape);
+    RemoteDeckShape Shape)
+{
+    /// <summary>A deck in a window on this computer, not a phone.</summary>
+    public bool IsDesktop { get; init; }
+
+    /// <summary>The window of a desktop deck stays above other windows.</summary>
+    public bool Topmost { get; init; }
+}
 
 /// <summary>What the pairing QR code shows.</summary>
 public sealed record PairingOffer(string Link, DateTimeOffset ExpiresAt);
@@ -71,6 +78,17 @@ public interface IRemoteDeckService
     /// <exception cref="IOException">The change could not be stored and does not apply.
     /// <see cref="UnauthorizedAccessException"/> means the same.</exception>
     void SetShape(string deviceId, RemoteDeckShape shape);
+
+    /// <summary>The decks in a window on this computer that are open right now.</summary>
+    DesktopDecks Desktop { get; }
+
+    /// <summary>Adds a deck in a window on this computer. It is not opened.</summary>
+    /// <exception cref="IOException">It could not be stored and was not added.
+    /// <see cref="UnauthorizedAccessException"/> means the same.</exception>
+    RemoteDevice AddDesktopDeck(string name);
+
+    /// <summary>Stores where the window of a desktop deck is and how it behaves. Never throws.</summary>
+    void SetDesktopWindow(string deviceId, DesktopWindowState window);
 }
 
 public sealed class RemoteDeckService : IRemoteDeckService, IAsyncDisposable
@@ -93,7 +111,8 @@ public sealed class RemoteDeckService : IRemoteDeckService, IAsyncDisposable
     {
         _certificatePath = certificatePath;
         _store = new RemoteDeviceStore(storePath);
-        Links = new RemoteDeckLinks(options.DetachDelay, _store.ShapeOf, _store.DisplayOf, _store.SetDisplay);
+        Links = new RemoteDeckLinks(options.DetachDelay, _store.ShapeOf, _store.DisplayOf, _store.SetDisplay, IsDesktop);
+        Desktop = new DesktopDecks(Links, () => _store.Devices, _store.SetWindow);
         _server = new RemoteDeckServer(_store,
             new RemoteDeckAuthenticator(_store, _codes, new AttemptLimiter(TimeProvider.System)), Links, options);
         _announcement = options.Announce ? new HostAnnouncement() : null;
@@ -111,13 +130,18 @@ public sealed class RemoteDeckService : IRemoteDeckService, IAsyncDisposable
     public int Port => _store.Port;
     public string HostId => _store.HostId;
     public RemoteDeckLinks Links { get; }
+    public DesktopDecks Desktop { get; }
 
     /// <summary>Fingerprint of the certificate; null before the first start.</summary>
     public string Fingerprint => _certificate == null ? null : RemoteDeckCertificate.Fingerprint(_certificate);
 
     public IReadOnlyList<RemoteDeviceInfo> Devices =>
     [
-        .. _store.Devices.Select(d => new RemoteDeviceInfo(d.Id, d.Name, d.IsRemoved, _server.IsConnected(d.Id), d.LastSeen, d.Shape))
+        .. _store.Devices.Select(d => new RemoteDeviceInfo(d.Id, d.Name, d.IsRemoved, _server.IsConnected(d.Id), d.LastSeen, d.Shape)
+        {
+            IsDesktop = d.IsDesktop,
+            Topmost = d.Window?.Topmost ?? false
+        })
     ];
 
     public event Action Changed;
@@ -141,6 +165,10 @@ public sealed class RemoteDeckService : IRemoteDeckService, IAsyncDisposable
         if (State != RemoteDeckState.Running || addresses.Count == 0)
             return null;
 
+        // A phone never takes the place of a desktop deck.
+        if (IsDesktop(takeOverId))
+            takeOverId = null;
+
         PairingCode code = IssueCode(takeOverId);
         string link = PairingLink.Build(new PairingLinkData(HostId, Environment.MachineName, addresses, Port, Fingerprint, code.Code));
         return new PairingOffer(link, code.ExpiresAt);
@@ -150,16 +178,27 @@ public sealed class RemoteDeckService : IRemoteDeckService, IAsyncDisposable
 
     public void Remove(string deviceId)
     {
+        bool desktop = IsDesktop(deviceId);
         try
         {
             _store.Remove(deviceId);
         }
         finally
         {
-            _server.Disconnect(deviceId, RejectReasons.Removed);
+            if (desktop)
+                Desktop.Forget(deviceId);
+            else
+                _server.Disconnect(deviceId, RejectReasons.Removed);
             Links.Detach(deviceId);
         }
     }
+
+    public RemoteDevice AddDesktopDeck(string name) => _store.AddDesktop(name);
+
+    public void SetDesktopWindow(string deviceId, DesktopWindowState window) => _store.SetWindow(deviceId, window);
+
+    private bool IsDesktop(string deviceId) =>
+        deviceId != null && _store.Devices.Any(d => d.Id == deviceId && d.IsDesktop);
 
     public void SetShape(string deviceId, RemoteDeckShape shape)
     {
@@ -170,7 +209,10 @@ public sealed class RemoteDeckService : IRemoteDeckService, IAsyncDisposable
         _store.SetShape(deviceId, shape);
         // First the link, so a client that returns at once finds the new one.
         Links.Replace(deviceId);
-        _server.Disconnect(deviceId, null);
+        if (IsDesktop(deviceId))
+            Desktop.Reconnect(deviceId);
+        else
+            _server.Disconnect(deviceId, null);
     }
 
     public async ValueTask DisposeAsync()

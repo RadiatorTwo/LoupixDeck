@@ -19,6 +19,54 @@
         <StackPanel Margin="24,16,24,16">
             <TextBlock Classes="page-title" Text="{loc:Tr RemoteDecks_Title}" />
 
+            <!-- Desktop decks: need no server, so they work while it is off. -->
+            <Border Classes="card">
+                <StackPanel Spacing="10">
+                    <TextBlock Classes="card-title" Text="{loc:Tr RemoteDecks_DesktopTitle}" />
+                    <TextBlock Classes="hint" TextWrapping="Wrap" Text="{loc:Tr RemoteDecks_DesktopIntro}" />
+                    <ItemsControl ItemsSource="{Binding DesktopRows}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:RemoteDeviceRow">
+                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="8" Margin="0,4">
+                                    <StackPanel VerticalAlignment="Center" Spacing="4">
+                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                        <CheckBox Content="{loc:Tr DesktopDeck_AlwaysOnTop}" IsChecked="{Binding Topmost, Mode=TwoWay}"
+                                                  Command="{Binding $parent[Window].((vm:RemoteDecksViewModel)DataContext).ApplyTopmostCommand}"
+                                                  CommandParameter="{Binding}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                        <Button Content="{loc:Tr RemoteDecks_DesktopOpen}"
+                                                Command="{Binding $parent[Window].((vm:RemoteDecksViewModel)DataContext).OpenDesktopDeckCommand}"
+                                                CommandParameter="{Binding}" />
+                                        <Button Content="{loc:Tr RemoteDecks_Remove}"
+                                                Command="{Binding $parent[Window].((vm:RemoteDecksViewModel)DataContext).RemoveDeviceCommand}"
+                                                CommandParameter="{Binding}" />
+                                    </StackPanel>
+                                    <WrapPanel Grid.Row="1" Grid.ColumnSpan="2" ItemSpacing="8" LineSpacing="8">
+                                        <TextBlock Classes="label" VerticalAlignment="Center" Text="{loc:Tr RemoteDecks_Columns}" />
+                                        <ComboBox ItemsSource="{x:Static vm:RemoteDeviceRow.ColumnChoices}"
+                                                  SelectedItem="{Binding Columns, Mode=TwoWay}"
+                                                  AutomationProperties.Name="{loc:Tr RemoteDecks_Columns}" />
+                                        <TextBlock Classes="label" VerticalAlignment="Center" Text="{loc:Tr RemoteDecks_Rows}" />
+                                        <ComboBox ItemsSource="{x:Static vm:RemoteDeviceRow.RowChoices}"
+                                                  SelectedItem="{Binding Rows, Mode=TwoWay}"
+                                                  AutomationProperties.Name="{loc:Tr RemoteDecks_Rows}" />
+                                        <TextBlock Classes="label" VerticalAlignment="Center" Text="{loc:Tr RemoteDecks_Dials}" />
+                                        <ComboBox ItemsSource="{x:Static vm:RemoteDeviceRow.DialChoices}"
+                                                  SelectedItem="{Binding Dials, Mode=TwoWay}"
+                                                  AutomationProperties.Name="{loc:Tr RemoteDecks_Dials}" />
+                                        <Button Content="{loc:Tr RemoteDecks_Apply}" IsEnabled="{Binding HasNewShape}"
+                                                Command="{Binding $parent[Window].((vm:RemoteDecksViewModel)DataContext).ApplyShapeCommand}"
+                                                CommandParameter="{Binding}" />
+                                    </WrapPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Button Classes="accent" Content="{loc:Tr RemoteDecks_DesktopAdd}" Command="{Binding AddDesktopDeckCommand}" />
+                </StackPanel>
+            </Border>
+
             <!-- Server -->
             <Border Classes="card">
                 <StackPanel Spacing="10">
