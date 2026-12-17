@@ -202,6 +202,54 @@ public sealed class LayerTests : IDisposable
     }
 
     [Fact]
+    public void DeckWithoutOrientationsKeepsItsSettingsInLandscape()
+    {
+        First.Geometry = RemoteDeckShape.Default.Geometry with { HasOrientations = false };
+        WallpaperSlot portrait = First.MainWallpaper;
+        portrait.AssetPath = Picture;
+        portrait.Scaling = 40;
+        portrait.PositionX = 100;
+
+        Assert.Same(portrait, RemoteWallpaperRenderer.SlotFor(First, true, deckHasOrientations: false));
+        Assert.Same(portrait, RemoteWallpaperRenderer.SlotFor(First, false, deckHasOrientations: false));
+
+        // A phone that follows the pages of such a deck still fills its landscape screen.
+        Assert.Equal(BitmapHelper.ScalingOption.Fill, RemoteWallpaperRenderer.SlotFor(First, true, deckHasOrientations: true).ScalingOption);
+    }
+
+    [Fact]
+    public async Task DeckWithoutOrientationsGetsOneWallpaperOfItsSize()
+    {
+        RemoteDeckLink link = new("id", RemoteDeckShape.Default, orientations: false);
+        foreach (TouchButtonPage page in _workspace.TouchButtonPages)
+            page.Geometry = link.Geometry;
+        RemoteDeckDevice device = new(link);
+        using RemoteBackground background = new(device, _config, _scheduler, static () => true);
+        // Fit leaves black bars, which the fallback of landscape would fill.
+        First.MainWallpaper.AssetPath = Picture;
+        First.MainWallpaper.ScalingOption = BitmapHelper.ScalingOption.Fit;
+        Client client = new();
+        link.Connect(client, null, true);
+        link.Receive(client, new RemoteDeckMessage { Type = "screen", Width = 1300, Height = 700 });
+        background.Refresh();
+
+        await Eventually(() => client.Of("wallpaper").Count == 1);
+        RemoteDeckMessage announced = client.Of("wallpaper")[0];
+        Assert.Null(announced.Portrait);
+        Assert.NotNull(announced.Landscape);
+
+        link.Receive(client, new RemoteDeckMessage { Type = "need", Images = [announced.Landscape] });
+        await Eventually(() => !client.WallpaperPieces.IsEmpty && client.WallpaperPieces.Sum(static piece => piece.Length - 17) ==
+            (int)System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(client.WallpaperPieces.First().AsSpan(9)));
+        byte[] webp = [.. client.WallpaperPieces.SelectMany(static piece => piece[17..])];
+        using SKBitmap decoded = SKBitmap.Decode(webp);
+        Assert.Equal((1300, 700), (decoded.Width, decoded.Height));
+        Assert.True(decoded.GetPixel(650, 5).Red < 20 && decoded.GetPixel(650, 5).Blue < 20);
+        Assert.True(decoded.GetPixel(10, 350).Red > 200);
+        link.Close();
+    }
+
+    [Fact]
     public async Task PageChangeIsSentAsOneSlide()
     {
         RemoteDeckDevice device = new(_link);
@@ -315,6 +363,9 @@ public sealed class LayerTests : IDisposable
 
         public ConcurrentQueue<byte[]> Frames { get; } = new();
 
+        /// <summary>The pieces of wallpapers, in the order they were sent.</summary>
+        public ConcurrentQueue<byte[]> WallpaperPieces { get; } = new();
+
         public List<RemoteDeckMessage> Of(string type) => [.. _messages.Where(m => m.Type == type)];
 
         public void Send(RemoteDeckMessage message, SendLane lane = SendLane.Keys) => _messages.Enqueue(message);
@@ -323,6 +374,11 @@ public sealed class LayerTests : IDisposable
         {
             if (message[0] == 3)
                 Frames.Enqueue(message);
+            else if (message[0] == 2)
+                WallpaperPieces.Enqueue(message);
+            // The link calls this inside its lock, and the callback takes it again.
+            if (sent != null)
+                _ = Task.Run(sent);
         }
     }
 }
