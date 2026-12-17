@@ -49,12 +49,14 @@ public sealed class RemoteDeckLink
     /// <param name="deviceId">Id of the deck.</param>
     /// <param name="shape">Its grid and dials.</param>
     /// <param name="display">The display it reported last, or null.</param>
-    public RemoteDeckLink(string deviceId, RemoteDeckShape shape, RemoteDisplay? display = null)
+    /// <param name="orientations">Whether the client turns between portrait and landscape, as a phone does.
+    /// A window on the computer does not, so its pages have one wallpaper.</param>
+    public RemoteDeckLink(string deviceId, RemoteDeckShape shape, RemoteDisplay? display = null, bool orientations = true)
     {
         Display = display ?? RemoteDisplay.Default;
         DeviceId = deviceId;
         Shape = shape;
-        Geometry = shape.Geometry;
+        Geometry = shape.Geometry with { HasOrientations = orientations };
         Screen = new RemoteDeckScreen(Geometry.GridSlots, Geometry.KeySize);
         _dials = new DialValue[shape.Dials];
         _ = Task.Run(SendLoopAsync);

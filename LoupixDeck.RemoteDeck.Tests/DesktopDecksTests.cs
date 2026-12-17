@@ -90,6 +90,19 @@ public sealed class DesktopDecksTests : IAsyncDisposable
     }
 
     [Fact]
+    public void DesktopDeckHasOneOrientation()
+    {
+        string id = _service.AddDesktopDeck("Desktop deck").Id;
+
+        Assert.False(_service.Links.Get(id).Geometry.HasOrientations);
+        Assert.True(_service.Links.Get("phone").Geometry.HasOrientations);
+
+        // Also with the link it gets for a new grid.
+        _service.SetShape(id, new RemoteDeckShape(5, 2, 0));
+        Assert.False(_service.Links.Get(id).Geometry.HasOrientations);
+    }
+
+    [Fact]
     public void ShapeChangeOfClosedDeckOpensNothing()
     {
         string id = _service.AddDesktopDeck("Desktop deck").Id;

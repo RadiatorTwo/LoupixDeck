@@ -111,7 +111,7 @@ public sealed class RemoteDeckService : IRemoteDeckService, IAsyncDisposable
     {
         _certificatePath = certificatePath;
         _store = new RemoteDeviceStore(storePath);
-        Links = new RemoteDeckLinks(options.DetachDelay, _store.ShapeOf, _store.DisplayOf, _store.SetDisplay);
+        Links = new RemoteDeckLinks(options.DetachDelay, _store.ShapeOf, _store.DisplayOf, _store.SetDisplay, IsDesktop);
         Desktop = new DesktopDecks(Links, () => _store.Devices, _store.SetWindow);
         _server = new RemoteDeckServer(_store,
             new RemoteDeckAuthenticator(_store, _codes, new AttemptLimiter(TimeProvider.System)), Links, options);

@@ -8,8 +8,10 @@ namespace LoupixDeck.Services.RemoteDeck;
 /// <param name="shapeOf">The current shape of a deck.</param>
 /// <param name="displayOf">The display a deck reported last, or null.</param>
 /// <param name="displayChanged">Called with the display a deck reports.</param>
+/// <param name="isDesktop">Whether a deck is a window on this computer, which has one orientation.</param>
 public sealed class RemoteDeckLinks(TimeSpan detachDelay, Func<string, RemoteDeckShape> shapeOf,
-    Func<string, RemoteDisplay?> displayOf = null, Action<string, RemoteDisplay> displayChanged = null)
+    Func<string, RemoteDisplay?> displayOf = null, Action<string, RemoteDisplay> displayChanged = null,
+    Func<string, bool> isDesktop = null)
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Entry> _entries = [];
@@ -131,7 +133,8 @@ public sealed class RemoteDeckLinks(TimeSpan detachDelay, Func<string, RemoteDec
 
     private RemoteDeckLink Create(string deviceId)
     {
-        RemoteDeckLink link = new(deviceId, shapeOf(deviceId), displayOf?.Invoke(deviceId));
+        RemoteDeckLink link = new(deviceId, shapeOf(deviceId), displayOf?.Invoke(deviceId),
+            orientations: !(isDesktop?.Invoke(deviceId) ?? false));
         link.DisplayChanged += () => displayChanged?.Invoke(deviceId, link.Display);
         return link;
     }
