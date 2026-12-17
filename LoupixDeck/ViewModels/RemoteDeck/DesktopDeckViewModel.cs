@@ -16,9 +16,6 @@ public sealed partial class DesktopKeyViewModel(int index) : ObservableObject
 
     [ObservableProperty]
     public partial Bitmap Image { get; set; }
-
-    /// <summary>The encoded image <see cref="Image"/> was made from.</summary>
-    internal byte[] Source { get; set; }
 }
 
 /// <summary>One dial of a desktop deck.</summary>
@@ -48,6 +45,11 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
     private readonly IRemoteDeckService _service;
     private DesktopDeckClient _client;
     private int _refreshQueued;
+
+    // Owned by the refresh worker, of which only one runs at a time: the client and the encoded image
+    // per key it decoded last.
+    private DesktopDeckClient _decodedFor;
+    private byte[][] _decodedSources = [];
     private bool _disposed;
     private bool _loaded;
 
@@ -159,20 +161,62 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
             key.Image?.Dispose();
     }
 
-    /// <summary>One refresh at a time waits on the UI thread; it takes everything changed until then.</summary>
+    /// <summary>One refresh at a time: it decodes the changed keys on a worker, then shows them on the UI
+    /// thread, and takes everything changed until then.</summary>
     private void QueueRefresh()
     {
         if (Interlocked.Exchange(ref _refreshQueued, 1) == 0)
-            Dispatcher.UIThread.Post(Refresh);
+            _ = Task.Run(DecodeChanged);
     }
 
-    private void Refresh()
+    private void DecodeChanged()
+    {
+        DesktopDeckClient client = _client;
+        List<(int Index, Bitmap Image)> decoded = [];
+        try
+        {
+            int count = client.Columns * client.Rows;
+            if (!ReferenceEquals(client, _decodedFor) || _decodedSources.Length != count)
+            {
+                _decodedFor = client;
+                _decodedSources = new byte[count][];
+                // Keys that were never drawn are empty too, so a new layout clears them all.
+                for (int i = 0; i < count; i++)
+                    decoded.Add((i, null));
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                byte[] source = client.ImageOf(i);
+                if (ReferenceEquals(source, _decodedSources[i]))
+                    continue;
+
+                _decodedSources[i] = source;
+                decoded.RemoveAll(entry => entry.Index == i);
+                decoded.Add((i, Decode(source)));
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[DesktopDeck] Preparing the keys failed: {ex.Message}");
+        }
+
+        Dispatcher.UIThread.Post(() => Refresh(client, decoded));
+    }
+
+    private void Refresh(DesktopDeckClient client, List<(int Index, Bitmap Image)> decoded)
     {
         Volatile.Write(ref _refreshQueued, 0);
-        if (_disposed)
+        if (_disposed || !ReferenceEquals(client, _client))
+        {
+            foreach ((int _, Bitmap image) in decoded)
+                image?.Dispose();
+            // Another client was attached meanwhile; it needs a refresh of its own.
+            if (!_disposed)
+                QueueRefresh();
             return;
+        }
 
-        DesktopDeckClient client = _client;
         if (client.Columns > 0 && client.Rows > 0 && (client.Columns != Columns || client.Rows != Rows || client.Columns * client.Rows != Keys.Count))
         {
             foreach (DesktopKeyViewModel key in Keys)
@@ -192,15 +236,16 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
             HasDials = Dials.Count > 0;
         }
 
-        foreach (DesktopKeyViewModel key in Keys)
+        foreach ((int index, Bitmap image) in decoded)
         {
-            byte[] source = client.ImageOf(key.Index);
-            if (ReferenceEquals(source, key.Source))
+            if (index >= Keys.Count)
+            {
+                image?.Dispose();
                 continue;
+            }
 
-            Bitmap old = key.Image;
-            key.Source = source;
-            key.Image = Decode(source);
+            Bitmap old = Keys[index].Image;
+            Keys[index].Image = image;
             old?.Dispose();
         }
 
