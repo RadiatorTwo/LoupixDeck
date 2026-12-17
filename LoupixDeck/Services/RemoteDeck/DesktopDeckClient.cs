@@ -108,12 +108,16 @@ public sealed class DesktopDeckClient : IRemoteDeckSession, IDisposable
                 };
                 if (changed)
                     Changed?.Invoke();
-                if (item is RemoteDeckMessage { Type: RemoteDeckMessageTypes.Keys, N: { } number })
-                    Answer(new RemoteDeckMessage { Type = RemoteDeckMessageTypes.Shown, N = number });
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"[DesktopDeck] Handling a message failed: {ex.Message}");
+            }
+            finally
+            {
+                // Also after a failure: without the answer the link stops sending.
+                if (item is RemoteDeckMessage { Type: RemoteDeckMessageTypes.Keys, N: { } number })
+                    Answer(new RemoteDeckMessage { Type = RemoteDeckMessageTypes.Shown, N = number });
             }
         }
     }
