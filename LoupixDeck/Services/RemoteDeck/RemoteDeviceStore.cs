@@ -94,7 +94,8 @@ public sealed class RemoteDeviceStore
             }
 
             device.Name = name;
-            device.Kind = kind;
+            // Only this computer makes desktop decks, never a client in the network.
+            device.Kind = kind == DesktopKind ? null : kind;
             device.TokenHash = Hash(issued);
             device.LastSeen = DateTimeOffset.UtcNow;
         });

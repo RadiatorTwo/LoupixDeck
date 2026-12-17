@@ -50,6 +50,19 @@ public sealed class DesktopDeckStoreTests : IDisposable
     }
 
     [Fact]
+    public void PairingNeverStoresDesktopKind()
+    {
+        RemoteDeviceStore store = new(StorePath);
+
+        RemoteDevice phone = store.Pair("Phone", RemoteDeviceStore.DesktopKind, null, out string token);
+
+        RemoteDevice reloaded = new RemoteDeviceStore(StorePath).Devices.Single();
+        Assert.False(reloaded.IsDesktop);
+        Assert.Null(reloaded.Window);
+        Assert.NotNull(store.Authenticate(phone.Id, token));
+    }
+
+    [Fact]
     public void SetWindowRoundTrips()
     {
         RemoteDeviceStore store = new(StorePath);
