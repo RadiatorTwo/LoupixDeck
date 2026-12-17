@@ -37,6 +37,13 @@ public partial class DesktopDeckWindow : Window
     private bool _removed;
     private bool _closingForShutdown;
 
+    // The last place in screen pixels, and whether it still has to be stored. Kept apart from the window
+    // so that the end of the process, which runs on another thread, can store it.
+    private readonly Lock _placeGate = new();
+    private (double X, double Y, double Width, double Height)? _place;
+    private bool _placeUnsaved;
+    private readonly DesktopDeckViewModel _viewModel;
+
     // For the XAML previewer and loader only.
     public DesktopDeckWindow() => InitializeComponent();
 
@@ -44,6 +51,7 @@ public partial class DesktopDeckWindow : Window
     {
         _service = service;
         _id = viewModel.Id;
+        _viewModel = viewModel;
         DataContext = viewModel;
         viewModel.CloseRequested += Close;
         _service.Desktop.ClientReplaced += OnClientReplaced;
@@ -59,9 +67,11 @@ public partial class DesktopDeckWindow : Window
             _saveTimer.Stop();
             SavePlace();
         };
-        PositionChanged += (_, _) => RestartSaveTimer();
-        Resized += (_, _) => RestartSaveTimer();
+        PositionChanged += (_, _) => RememberPlace();
+        Resized += (_, _) => RememberPlace();
         Closed += OnClosed;
+        // Quitting ends the process without closing the windows.
+        AppDomain.CurrentDomain.ProcessExit += OnProcessExit;
     }
 
     private DesktopDeckViewModel ViewModel => DataContext as DesktopDeckViewModel;
@@ -105,21 +115,39 @@ public partial class DesktopDeckWindow : Window
         Height = rect.Height / scaling;
     }
 
-    private void RestartSaveTimer()
+    /// <summary>Takes the place of the window and stores it a little later, so a drag writes once.</summary>
+    private void RememberPlace()
     {
+        if (WindowState != WindowState.Normal)
+            return;
+
+        double scaling = RenderScaling;
+        lock (_placeGate)
+        {
+            _place = (Position.X, Position.Y, ClientSize.Width * scaling, ClientSize.Height * scaling);
+            _placeUnsaved = true;
+        }
+
         _saveTimer.Stop();
         _saveTimer.Start();
     }
 
-    /// <summary>Stores position and size in screen pixels.</summary>
+    /// <summary>Stores position and size in screen pixels, if they changed. Any thread.</summary>
     private void SavePlace()
     {
-        if (_removed || ViewModel is not { } vm || WindowState != WindowState.Normal)
-            return;
+        (double X, double Y, double Width, double Height) place;
+        lock (_placeGate)
+        {
+            if (_removed || !_placeUnsaved || _place is not { } remembered)
+                return;
+            place = remembered;
+            _placeUnsaved = false;
+        }
 
-        double scaling = RenderScaling;
-        vm.SaveWindow(Position.X, Position.Y, ClientSize.Width * scaling, ClientSize.Height * scaling);
+        _viewModel?.SaveWindow(place.X, place.Y, place.Width, place.Height);
     }
+
+    private void OnProcessExit(object sender, EventArgs e) => SavePlace();
 
     /// <summary>Raised on the thread that changed the grid, often a worker.</summary>
     private void OnClientReplaced(string id, DesktopDeckClient client)
@@ -136,7 +164,8 @@ public partial class DesktopDeckWindow : Window
 
         Dispatcher.UIThread.Post(() =>
         {
-            _removed = true;
+            lock (_placeGate)
+                _removed = true;
             Close();
         });
     }
@@ -145,6 +174,7 @@ public partial class DesktopDeckWindow : Window
     {
         _service.Desktop.ClientReplaced -= OnClientReplaced;
         _service.Desktop.Removed -= OnRemoved;
+        AppDomain.CurrentDomain.ProcessExit -= OnProcessExit;
         if (ViewModel is not { } vm)
             return;
 
