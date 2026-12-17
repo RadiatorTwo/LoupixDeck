@@ -146,6 +146,20 @@ public partial class DesktopDeckWindow : Window
         vm.Dispose();
     }
 
+    protected override void OnOpened(EventArgs e)
+    {
+        base.OnOpened(e);
+        NoActivateWindow.Apply(this);
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        // Changing the frame or the layer may set the window styles anew.
+        if (IsVisible && (change.Property == WindowDecorationsProperty || change.Property == TopmostProperty))
+            Dispatcher.UIThread.Post(() => NoActivateWindow.Apply(this));
+    }
+
     protected override void OnClosing(WindowClosingEventArgs e)
     {
         _closingForShutdown = e.CloseReason is WindowCloseReason.ApplicationShutdown or WindowCloseReason.OSShutdown;
