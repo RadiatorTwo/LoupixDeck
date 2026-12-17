@@ -24,16 +24,19 @@ public sealed class DesktopDecks(RemoteDeckLinks links, Func<IReadOnlyList<Remot
     /// desktop deck or was removed.</summary>
     public DesktopDeckClient Open(string id)
     {
+        DesktopDeckClient client;
+        RemoteDevice device;
         lock (_gate)
         {
             if (_clients.TryGetValue(id, out DesktopDeckClient open))
                 return open;
+
+            if ((device = Find(id)) is not { IsRemoved: false })
+                return null;
+
+            client = Connect(id);
         }
 
-        if (Find(id) is not { IsRemoved: false } device)
-            return null;
-
-        DesktopDeckClient client = Connect(id);
         if (!device.Window.Open)
             saveWindow(id, device.Window with { Open = true });
         return client;
@@ -42,26 +45,39 @@ public sealed class DesktopDecks(RemoteDeckLinks links, Func<IReadOnlyList<Remot
     /// <summary>Closes a deck because its window closed. It stays closed at the next start.</summary>
     public void Close(string id)
     {
-        if (!Disconnect(id))
-            return;
+        lock (_gate)
+        {
+            if (!Disconnect(id))
+                return;
+        }
 
         if (Find(id) is { Window: { Open: true } window })
             saveWindow(id, window with { Open = false });
     }
 
-    /// <summary>Connects an open deck anew, after its link was replaced for a new grid.</summary>
+    /// <summary>Connects an open deck anew, after its link was replaced for a new grid. A deck that was
+    /// closed meanwhile stays closed.</summary>
     public void Reconnect(string id)
     {
-        if (!Disconnect(id))
-            return;
+        DesktopDeckClient client;
+        lock (_gate)
+        {
+            if (!Disconnect(id))
+                return;
+            client = Connect(id);
+        }
 
-        ClientReplaced?.Invoke(id, Connect(id));
+        ClientReplaced?.Invoke(id, client);
     }
 
     /// <summary>Closes a deck that was removed. What its window stored stays as it is.</summary>
     public void Forget(string id)
     {
-        if (Disconnect(id))
+        bool open;
+        lock (_gate)
+            open = Disconnect(id);
+
+        if (open)
             Removed?.Invoke(id);
     }
 
@@ -87,24 +103,29 @@ public sealed class DesktopDecks(RemoteDeckLinks links, Func<IReadOnlyList<Remot
 
     private RemoteDevice Find(string id) => devices().FirstOrDefault(d => d.Id == id && d.IsDesktop);
 
+    /// <summary>Inside the gate.</summary>
     private DesktopDeckClient Connect(string id)
     {
-        DesktopDeckClient client = new(links.Get(id));
-        lock (_gate)
-            _clients[id] = client;
-        links.Connect(id, client, DesktopDeckClient.ImageCache);
-        return client;
+        while (true)
+        {
+            DesktopDeckClient client = new(links.Get(id));
+            // The grid may have changed in between: then the client went to a link it does not talk to.
+            if (ReferenceEquals(links.Connect(id, client, DesktopDeckClient.ImageCache), client.Link))
+            {
+                _clients[id] = client;
+                return client;
+            }
+
+            links.Close(id, client);
+            client.Dispose();
+        }
     }
 
-    /// <summary>False when the deck was not open.</summary>
+    /// <summary>Inside the gate. False when the deck was not open.</summary>
     private bool Disconnect(string id)
     {
-        DesktopDeckClient client;
-        lock (_gate)
-        {
-            if (!_clients.Remove(id, out client))
-                return false;
-        }
+        if (!_clients.Remove(id, out DesktopDeckClient client))
+            return false;
 
         links.Close(id, client);
         client.Dispose();
