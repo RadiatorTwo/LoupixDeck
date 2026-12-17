@@ -1,0 +1,98 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="using:LoupixDeck.Localization"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="using:LoupixDeck.ViewModels.RemoteDeck"
+        mc:Ignorable="d"
+        x:Class="LoupixDeck.Views.DesktopDeckWindow"
+        x:DataType="vm:DesktopDeckViewModel"
+        Title="{Binding Title}"
+        Topmost="{Binding Topmost}"
+        WindowDecorations="{Binding Decorations}"
+        WindowStartupLocation="Manual"
+        ShowActivated="False"
+        Background="Black">
+    <Window.Styles>
+        <!-- Keys and dials are plain shapes, not Buttons: a press and its release are two separate
+             inputs (press-and-hold must work), which a Button's Click hides. -->
+        <Style Selector="Border.key">
+            <Setter Property="Width" Value="180" />
+            <Setter Property="Height" Value="180" />
+            <Setter Property="Margin" Value="6" />
+            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="ClipToBounds" Value="True" />
+            <Setter Property="Background" Value="#FF161616" />
+        </Style>
+        <Style Selector="Border.dial">
+            <Setter Property="Width" Value="150" />
+            <Setter Property="Height" Value="150" />
+            <Setter Property="Margin" Value="12,18,12,6" />
+            <Setter Property="CornerRadius" Value="75" />
+            <Setter Property="Background" Value="#FF1E1E1E" />
+            <Setter Property="BorderBrush" Value="#FF4A4A4A" />
+            <Setter Property="BorderThickness" Value="3" />
+        </Style>
+        <Style Selector="Border.key.pressed, Border.dial.pressed">
+            <Setter Property="Opacity" Value="0.7" />
+        </Style>
+        <Style Selector="Border.dial TextBlock">
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+    </Window.Styles>
+
+    <Grid Name="Root" Background="Black">
+        <Grid.ContextMenu>
+            <ContextMenu>
+                <MenuItem Header="{loc:Tr DesktopDeck_AlwaysOnTop}" ToggleType="CheckBox" IsChecked="{Binding Topmost}" />
+                <MenuItem Header="{loc:Tr DesktopDeck_Frameless}" ToggleType="CheckBox" IsChecked="{Binding Frameless}" />
+                <Separator />
+                <MenuItem Header="{loc:Tr DesktopDeck_Close}" Command="{Binding CloseCommand}" />
+            </ContextMenu>
+        </Grid.ContextMenu>
+
+        <Viewbox Stretch="Uniform" Margin="8">
+            <StackPanel>
+                <ItemsControl ItemsSource="{Binding Keys}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Columns="{Binding Columns}" Rows="{Binding Rows}" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:DesktopKeyViewModel">
+                            <Border Classes="key">
+                                <Image Source="{Binding Image}" Stretch="Fill" />
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <ItemsControl ItemsSource="{Binding Dials}" IsVisible="{Binding HasDials}" HorizontalAlignment="Center">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:DesktopDialViewModel">
+                            <Border Classes="dial">
+                                <StackPanel VerticalAlignment="Center" Spacing="6" Margin="14,0">
+                                    <TextBlock Text="{Binding Label}" FontSize="22" Opacity="0.75" />
+                                    <TextBlock Text="{Binding Text}" FontSize="30" FontWeight="SemiBold" />
+                                    <ProgressBar Minimum="0" Maximum="1" Value="{Binding Value, TargetNullValue=0}" IsVisible="{Binding HasValue}"
+                                                 MinWidth="0" Width="90" Height="6" HorizontalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Viewbox>
+
+        <!-- The brightness of the deck. -->
+        <Rectangle Fill="Black" Opacity="{Binding Dim}" IsHitTestVisible="False" />
+    </Grid>
+</Window>

@@ -65,6 +65,12 @@ public sealed class DesktopDecks(RemoteDeckLinks links, Func<IReadOnlyList<Remot
             Removed?.Invoke(id);
     }
 
+    /// <summary>What is stored for the window of a deck; the default for an unknown one.</summary>
+    public DesktopWindowState WindowOf(string id) => Find(id)?.Window ?? DesktopWindowState.Default;
+
+    /// <summary>The name of a deck, or null for an unknown one.</summary>
+    public string NameOf(string id) => Find(id)?.Name;
+
     /// <summary>Opens the decks that were open when the app last ended.</summary>
     /// <returns>Their ids.</returns>
     public IReadOnlyList<string> RestoreOpen()

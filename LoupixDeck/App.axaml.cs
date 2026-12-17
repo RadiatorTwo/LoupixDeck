@@ -283,6 +283,10 @@ public partial class App : Application
             {
                 RunRemoteDecks(remoteDecks);
                 remoteDecks.StartIfEnabled();
+
+                // Desktop decks need no server: the ones open when the app last ended open again.
+                foreach (string id in remoteDecks.Desktop.RestoreOpen())
+                    Views.DesktopDeckWindow.ShowFor(remoteDecks, id);
             }
 
             // Configs that use commands of plugins that are not installed (issue #234): point to the store.
