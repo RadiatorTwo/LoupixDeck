@@ -14,7 +14,14 @@ public enum RemoteDeckState
 
 /// <summary>A paired device and whether it is connected right now.</summary>
 public sealed record RemoteDeviceInfo(string Id, string Name, bool IsRemoved, bool IsConnected, DateTimeOffset? LastSeen,
-    RemoteDeckShape Shape);
+    RemoteDeckShape Shape)
+{
+    /// <summary>A deck in a window on this computer, not a phone.</summary>
+    public bool IsDesktop { get; init; }
+
+    /// <summary>The window of a desktop deck stays above other windows.</summary>
+    public bool Topmost { get; init; }
+}
 
 /// <summary>What the pairing QR code shows.</summary>
 public sealed record PairingOffer(string Link, DateTimeOffset ExpiresAt);
@@ -130,7 +137,11 @@ public sealed class RemoteDeckService : IRemoteDeckService, IAsyncDisposable
 
     public IReadOnlyList<RemoteDeviceInfo> Devices =>
     [
-        .. _store.Devices.Select(d => new RemoteDeviceInfo(d.Id, d.Name, d.IsRemoved, _server.IsConnected(d.Id), d.LastSeen, d.Shape))
+        .. _store.Devices.Select(d => new RemoteDeviceInfo(d.Id, d.Name, d.IsRemoved, _server.IsConnected(d.Id), d.LastSeen, d.Shape)
+        {
+            IsDesktop = d.IsDesktop,
+            Topmost = d.Window?.Topmost ?? false
+        })
     ];
 
     public event Action Changed;

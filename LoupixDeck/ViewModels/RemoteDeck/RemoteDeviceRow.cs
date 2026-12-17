@@ -13,6 +13,7 @@ public sealed partial class RemoteDeviceRow : ObservableObject
     public RemoteDeviceRow(RemoteDeviceInfo device)
     {
         Id = device.Id;
+        IsDesktop = device.IsDesktop;
         Choose(device.Shape);
         Update(device);
     }
@@ -22,6 +23,13 @@ public sealed partial class RemoteDeviceRow : ObservableObject
     public static IReadOnlyList<int> DialChoices { get; } = [.. Enumerable.Range(0, RemoteDeckShape.MaxDials + 1)];
 
     public string Id { get; }
+
+    /// <summary>A deck in a window on this computer.</summary>
+    public bool IsDesktop { get; }
+
+    /// <summary>The window of a desktop deck stays above other windows.</summary>
+    [ObservableProperty]
+    public partial bool Topmost { get; set; }
 
     [ObservableProperty]
     public partial string Name { get; private set; }
@@ -54,7 +62,9 @@ public sealed partial class RemoteDeviceRow : ObservableObject
     {
         Name = device.Name;
         IsConnected = device.IsConnected;
-        StatusText = device.IsConnected || device.LastSeen == null
+        Topmost = device.Topmost;
+        StatusText = device.IsDesktop ? string.Empty
+            : device.IsConnected || device.LastSeen == null
             ? Loc.Tr("RemoteDecks_Connected")
             : Loc.Tr("RemoteDecks_LastSeen", device.LastSeen.Value.ToLocalTime().ToString("g", CultureInfo.CurrentCulture));
 

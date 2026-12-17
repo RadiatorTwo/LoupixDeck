@@ -60,6 +60,7 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
         Topmost = window.Topmost;
         Frameless = window.Frameless;
         _loaded = true;
+        _service.Changed += OnServiceChanged;
         Attach(client);
     }
 
@@ -136,9 +137,23 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
             _service.SetDesktopWindow(Id, _service.Desktop.WindowOf(Id) with { Frameless = value });
     }
 
+    /// <summary>Follows a change made elsewhere, such as in the remote decks window.</summary>
+    private void OnServiceChanged() => Dispatcher.UIThread.Post(() =>
+    {
+        if (_disposed)
+            return;
+
+        DesktopWindowState window = _service.Desktop.WindowOf(Id);
+        _loaded = false;
+        Topmost = window.Topmost;
+        Frameless = window.Frameless;
+        _loaded = true;
+    });
+
     public void Dispose()
     {
         _disposed = true;
+        _service.Changed -= OnServiceChanged;
         _client.Changed -= QueueRefresh;
         foreach (DesktopKeyViewModel key in Keys)
             key.Image?.Dispose();
