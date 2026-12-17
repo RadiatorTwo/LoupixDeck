@@ -112,6 +112,9 @@ h1, h2, h3, p, figure { margin: 0; }
   font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #d0d0d0;
 }
 .dot { width: 8px; height: 8px; border-radius: 999px; background: #5fcf85; }
+a.pill-new { border-color: var(--brand-teal); color: #f5f5f5; text-decoration: none; }
+a.pill-new:hover { background: #20303a; color: #f5f5f5; }
+.pill-new .mdi { font-size: 14px; color: var(--brand-teal); }
 .h1 { font-size: 60px; line-height: 66px; font-weight: 700; letter-spacing: -0.025em; }
 .h1 span { display: block; color: var(--brand-teal); }
 .lead { font-size: 19px; line-height: 30px; color: #d0d0d0; max-width: 560px; }
@@ -154,6 +157,31 @@ h1, h2, h3, p, figure { margin: 0; }
 .checks { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 15px; line-height: 22px; color: var(--t2); }
 .checks li { display: flex; gap: 10px; }
 .checks .mdi { color: var(--acc); font-size: 18px; padding-top: 2px; }
+
+/* LoupixPad */
+.pad-sec { gap: 32px; }
+.pad {
+  background: var(--brand-bg); border: 1px solid var(--brand-bd); border-radius: 8px; padding: 48px; color: #f5f5f5;
+  display: flex; flex-wrap: wrap; gap: 40px 56px; align-items: flex-start;
+}
+.pad-text { flex: 1 1 400px; min-width: 0; display: flex; flex-direction: column; gap: 18px; }
+.pad-eyebrow { display: inline-flex; align-items: center; gap: 10px; color: var(--brand-teal); }
+.pad h2 span { display: block; color: var(--brand-teal); }
+.pad-text > p { font-size: 17px; line-height: 28px; color: #d0d0d0; }
+.pad .checks { color: #d0d0d0; }
+.pad .checks .mdi { color: var(--brand-teal); }
+.pad .ctas { margin-top: 4px; }
+.pad .ctas .btn-outline .mdi { color: #ababab; }
+.pad-text > p.pad-req { font-size: 14px; line-height: 21px; color: #ababab; }
+.badge-new { background: var(--brand-teal); border: 1.5px solid #008a91; color: #001f21; letter-spacing: 0.04em; }
+/* The portrait phone stands in front of the landscape one, over its empty right edge. */
+.pad-shots { flex: 1 1 100%; min-width: 0; position: relative; aspect-ratio: 100 / 56; max-width: 960px; margin: 8px auto 0; }
+.pad-shots img {
+  position: absolute; border-radius: 18px; border: 6px solid #05070a;
+  box-shadow: 0 0 0 1px var(--brand-bd), 0 12px 32px 0 #000000aa;
+}
+.pad-land { left: 0; top: 15.8%; width: 82%; }
+.pad-port { right: 0; top: 0; width: 25%; z-index: 1; }
 
 /* Tables */
 .table-box { overflow-x: auto; }
@@ -334,6 +362,7 @@ pre .c { color: var(--t3); }
   .sec { padding-top: 64px; padding-bottom: 64px; }
   .hero-inner { padding-top: 64px; padding-bottom: 64px; }
   .contrib { padding: 28px; }
+  .pad { padding: 28px; }
   .panel { padding: 20px; }
   .release { padding: 20px; }
   .release-page { padding-top: 32px; padding-bottom: 64px; }

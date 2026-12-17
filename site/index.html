@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LoupixDeck – open-source control deck software</title>
-<meta name="description" content="Open-source control deck software for Loupedeck and Razer Stream Controller devices on Windows, Linux and macOS.">
+<meta name="description" content="Open-source control deck software for Loupedeck and Razer Stream Controller devices on Windows, Linux and macOS. With LoupixPad, an Android phone or tablet becomes a deck too.">
 <meta property="og:title" content="LoupixDeck">
 <meta property="og:description" content="Open-source control deck software for Loupedeck and Razer Stream Controller devices.">
 <meta property="og:type" content="website">
@@ -50,6 +50,7 @@
     </a>
     <div class="navlinks">
       <a href="#features">Features</a>
+      <a href="#loupixpad">LoupixPad</a>
       <a href="#devices">Devices</a>
       <a href="#plugins">Plugins</a>
       <a href="#install">Install</a>
@@ -70,6 +71,7 @@
       <div class="pills">
         <span class="pill"><span class="dot"></span>Open source · MIT</span>
         <span class="pill">.NET 10 · Avalonia</span>
+        <a class="pill pill-new" href="#loupixpad"><span class="mdi" aria-hidden="true">&#xF0032;</span>New: LoupixPad for Android</a>
       </div>
       <h1 id="hero-title" class="h1">Your control deck.<span>No vendor software.</span></h1>
       <p class="lead">An open-source control deck application for Loupedeck and Razer Stream Controller devices. Build touch pages, rotary controls, folders, macros and app-aware layouts on Windows and Linux – with experimental builds for macOS.</p>
@@ -98,6 +100,7 @@
     <span>Loupedeck CT</span>
     <span>Razer Stream Controller</span>
     <span>Razer Stream Controller X</span>
+    <span>Android phones &amp; tablets</span>
   </div>
 </section>
 
@@ -117,6 +120,40 @@
       <div class="card feature"><span class="feature-icon"><span class="mdi" aria-hidden="true">&#xF03D6;</span></span><h3>Portable</h3><p>Share profiles, workspaces or single pages as .loupixprofile packages.</p></div>
       <div class="card feature"><span class="feature-icon"><span class="mdi" aria-hidden="true">&#xF0570;</span></span><h3>Ready-made profiles</h3><p>Device-sized templates for everyday controls, media, OBS, Resolve or Home Assistant.</p></div>
       <div class="card feature"><span class="feature-icon"><span class="mdi" aria-hidden="true">&#xF05CA;</span></span><h3>Multilingual</h3><p>English, German and Spanish interfaces; plugins follow the app language.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="loupixpad" aria-labelledby="pad-title">
+  <div class="sec wrap pad-sec">
+    <div class="pad">
+      <div class="pad-text">
+        <span class="eyebrow pad-eyebrow"><span class="badge badge-new">New</span>LoupixPad for Android</span>
+        <h2 id="pad-title" class="h2">No deck at hand? <span>Use your phone.</span></h2>
+        <p>LoupixPad turns an Android phone or tablet into a control deck for LoupixDeck. Keys and dials work like on a hardware deck, and you set them up in the same editor – with the same commands, macros and plugins.</p>
+      </div>
+      <div class="pad-text">
+        <ul class="checks">
+          <li><span class="mdi" aria-hidden="true">&#xF012C;</span>Up to 8 columns, 8 rows and 6 dials – you choose the layout in LoupixDeck</li>
+          <li><span class="mdi" aria-hidden="true">&#xF012C;</span>Pair with a QR code; connections are encrypted and stay in your local network</li>
+          <li><span class="mdi" aria-hidden="true">&#xF012C;</span>Full-screen wallpapers, also as video, separately for portrait and landscape</li>
+          <li><span class="mdi" aria-hidden="true">&#xF012C;</span>Reconnects by itself, and one phone can pair with several computers</li>
+        </ul>
+        <div class="ctas">
+          <a class="btn btn-primary btn-lg" href="https://github.com/RadiatorTwo/LoupixPad/releases/latest/download/LoupixPad.apk"><span class="mdi" aria-hidden="true">&#xF01DA;</span>Download LoupixPad.apk</a>
+          <a class="btn btn-outline btn-lg" href="https://github.com/RadiatorTwo/LoupixPad"><span class="mdi" aria-hidden="true">&#xF02A4;</span>GitHub</a>
+        </div>
+        <p class="pad-req">Free and open source (MIT). Needs Android 8.0 or newer and LoupixDeck 1.77.0 or newer on a computer in the same network.</p>
+      </div>
+      <figure class="pad-shots">
+        <img class="pad-land" src="assets/img/loupixpad-landscape.png" width="1544" height="720" loading="lazy" alt="LoupixPad in landscape: twelve media and editing keys between a volume dial and a scroll dial">
+        <img class="pad-port" src="assets/img/loupixpad-portrait.png" width="720" height="1544" loading="lazy" alt="The same LoupixPad page in portrait, with the keys above and the two dials below">
+      </figure>
+    </div>
+    <div class="steps">
+      <div class="card step"><span class="eyebrow">Step 1</span><h3>Install the app</h3><p>Download <code>LoupixPad.apk</code> and open it on the phone. Android asks you to allow installs from your browser or file manager.</p></div>
+      <div class="card step"><span class="eyebrow">Step 2</span><h3>Allow remote decks</h3><p>In LoupixDeck, open Remote decks from the header of the main window and turn on Allow remote decks.</p></div>
+      <div class="card step"><span class="eyebrow">Step 3</span><h3>Scan and go</h3><p>Select Show QR code and scan it with LoupixPad. If the phone cannot connect, allow LoupixDeck in the computer's firewall.</p></div>
     </div>
   </div>
 </section>
@@ -199,8 +236,8 @@
   <div class="sec wrap" style="gap: 40px">
     <div class="sec-head">
       <span class="eyebrow acc">Supported devices</span>
-      <h2 id="devices-title" class="h2">Five controllers. Several at once.</h2>
-      <p>Devices are told apart by USB serial number, so even two identical decks keep their own configuration. Companion devices can mirror a master's profiles while keeping their own pages.</p>
+      <h2 id="devices-title" class="h2">Five controllers and your phone. Several at once.</h2>
+      <p>Devices are told apart by USB serial number, so even two identical decks keep their own configuration. Companion devices can mirror a master's profiles while keeping their own pages. Paired phones and tablets show up as decks of their own.</p>
     </div>
     <div class="card table-box devices">
       <table>
@@ -213,6 +250,7 @@
           <tr><th scope="row">Loupedeck CT</th><td><span class="badge badge-ok">Supported</span></td><td>4×3 touch grid, wheel display, 6 dials and additional buttons</td><td class="vid">2ec2:0003 / 0007</td></tr>
           <tr><th scope="row">Razer Stream Controller</th><td><span class="badge badge-ok">Supported</span></td><td>4×3 touch grid, 2 side panels, 6 dials, 8 LED buttons</td><td class="vid">1532:0d06</td></tr>
           <tr><th scope="row">Razer Stream Controller X</th><td><span class="badge badge-ok">Supported</span></td><td>5×3 physical key grid with press-and-hold</td><td class="vid">1532:0d09</td></tr>
+          <tr><th scope="row"><a href="#loupixpad">LoupixPad</a> (Android)</th><td><span class="badge badge-ok">Supported</span></td><td>Up to 8×8 touch keys and 6 dials, freely arranged</td><td class="vid">Local network</td></tr>
         </tbody>
       </table>
     </div>
@@ -391,6 +429,7 @@ loupixdeck</pre>
         <a href="https://github.com/RadiatorTwo/LoupixDeck">Source code</a>
         <a href="https://github.com/RadiatorTwo/LoupixDeck/issues">Issues</a>
         <a href="https://github.com/RadiatorTwo/LoupixDeck/blob/master/CONTRIBUTING.md">Contributing</a>
+        <a href="https://github.com/RadiatorTwo/LoupixPad">LoupixPad for Android</a>
       </nav>
       <nav aria-label="Documentation">
         <span class="eyebrow">Docs</span>
