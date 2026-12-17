@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LoupixDeck – open-source control deck software</title>
-<meta name="description" content="Open-source control deck software for Loupedeck and Razer Stream Controller devices on Windows, Linux and macOS. With LoupixPad, an Android phone or tablet becomes a deck too.">
+<meta name="description" content="Open-source control deck software for Loupedeck and Razer Stream Controller devices on Windows, Linux and macOS. With LoupixPad, an Android phone or tablet becomes a deck too, and a desktop deck puts one in a window on your screen.">
 <meta property="og:title" content="LoupixDeck">
 <meta property="og:description" content="Open-source control deck software for Loupedeck and Razer Stream Controller devices.">
 <meta property="og:type" content="website">
@@ -51,6 +51,7 @@
     <div class="navlinks">
       <a href="#features">Features</a>
       <a href="#loupixpad">LoupixPad</a>
+      <a href="#desktop-deck">Desktop deck</a>
       <a href="#devices">Devices</a>
       <a href="#plugins">Plugins</a>
       <a href="#install">Install</a>
@@ -101,6 +102,7 @@
     <span>Razer Stream Controller</span>
     <span>Razer Stream Controller X</span>
     <span>Android phones &amp; tablets</span>
+    <span>A window on your screen</span>
   </div>
 </section>
 
@@ -154,6 +156,33 @@
       <div class="card step"><span class="eyebrow">Step 1</span><h3>Install the app</h3><p>Download <code>LoupixPad.apk</code> and open it on the phone. Android asks you to allow installs from your browser or file manager.</p></div>
       <div class="card step"><span class="eyebrow">Step 2</span><h3>Allow remote decks</h3><p>In LoupixDeck, open Remote decks from the header of the main window and turn on Allow remote decks.</p></div>
       <div class="card step"><span class="eyebrow">Step 3</span><h3>Scan and go</h3><p>Select Show QR code and scan it with LoupixPad. If the phone cannot connect, allow LoupixDeck in the computer's firewall.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="desktop-deck" aria-labelledby="desk-title">
+  <div class="sec wrap pad-sec">
+    <div class="pad">
+      <div class="pad-text">
+        <span class="eyebrow pad-eyebrow"><span class="badge badge-new">New</span>Desktop decks</span>
+        <h2 id="desk-title" class="h2">A deck in a window. <span>Right on your screen.</span></h2>
+        <p>A desktop deck puts keys and dials into a window on your computer – on a small touch screen next to the keyboard, or in a corner of your monitor. You set it up in the same editor as a hardware deck, with the same pages, commands, macros and plugins.</p>
+      </div>
+      <div class="pad-text">
+        <ul class="checks">
+          <li><span class="mdi" aria-hidden="true">&#xF012C;</span>Up to 8 columns, 8 rows and 6 dials; click or tap a key, turn a dial with the mouse wheel</li>
+          <li><span class="mdi" aria-hidden="true">&#xF012C;</span>On Windows and Linux (X11), clicks do not take the focus, so macros and shortcuts reach the app in front</li>
+          <li><span class="mdi" aria-hidden="true">&#xF012C;</span>Stays on top if you like, with or without a window frame, and remembers its place</li>
+          <li><span class="mdi" aria-hidden="true">&#xF012C;</span>The wallpaper, also as video, fills the whole window in its exact size</li>
+          <li><span class="mdi" aria-hidden="true">&#xF012C;</span>Page dots and page slides; scroll over the keys to change the page</li>
+        </ul>
+        <p class="pad-req">Included in LoupixDeck 1.78.0 and newer. Needs no network and no extra app, and works while remote decks are off.</p>
+      </div>
+    </div>
+    <div class="steps">
+      <div class="card step"><span class="eyebrow">Step 1</span><h3>Add a desktop deck</h3><p>Open Remote decks from the header of the main window and select Add desktop deck. Its window opens right away.</p></div>
+      <div class="card step"><span class="eyebrow">Step 2</span><h3>Choose the grid</h3><p>Under Desktop decks, set columns, rows and dials and select Apply. The deck appears in the device list and is edited like any other deck.</p></div>
+      <div class="card step"><span class="eyebrow">Step 3</span><h3>Place the window</h3><p>Right-click the space between the keys for Always on top, Hide window frame and Close. Without a frame, drag that space to move the window.</p></div>
     </div>
   </div>
 </section>
@@ -236,8 +265,8 @@
   <div class="sec wrap" style="gap: 40px">
     <div class="sec-head">
       <span class="eyebrow acc">Supported devices</span>
-      <h2 id="devices-title" class="h2">Five controllers and your phone. Several at once.</h2>
-      <p>Devices are told apart by USB serial number, so even two identical decks keep their own configuration. Companion devices can mirror a master's profiles while keeping their own pages. Paired phones and tablets show up as decks of their own.</p>
+      <h2 id="devices-title" class="h2">Five controllers, your phone and your screen. Several at once.</h2>
+      <p>Devices are told apart by USB serial number, so even two identical decks keep their own configuration. Companion devices can mirror a master's profiles while keeping their own pages. Paired phones and tablets, and desktop deck windows, show up as decks of their own.</p>
     </div>
     <div class="card table-box devices">
       <table>
@@ -251,6 +280,7 @@
           <tr><th scope="row">Razer Stream Controller</th><td><span class="badge badge-ok">Supported</span></td><td>4×3 touch grid, 2 side panels, 6 dials, 8 LED buttons</td><td class="vid">1532:0d06</td></tr>
           <tr><th scope="row">Razer Stream Controller X</th><td><span class="badge badge-ok">Supported</span></td><td>5×3 physical key grid with press-and-hold</td><td class="vid">1532:0d09</td></tr>
           <tr><th scope="row"><a href="#loupixpad">LoupixPad</a> (Android)</th><td><span class="badge badge-ok">Supported</span></td><td>Up to 8×8 touch keys and 6 dials, freely arranged</td><td class="vid">Local network</td></tr>
+          <tr><th scope="row"><a href="#desktop-deck">Desktop deck</a></th><td><span class="badge badge-ok">Supported</span></td><td>Up to 8×8 keys and 6 dials in a window on this computer</td><td class="vid">No connection needed</td></tr>
         </tbody>
       </table>
     </div>
