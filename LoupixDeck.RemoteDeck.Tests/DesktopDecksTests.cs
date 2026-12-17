@@ -142,11 +142,15 @@ public sealed class DesktopDecksTests : IAsyncDisposable
     }
 
     [Fact]
-    public void PhonesCannotBeOpened()
+    public async Task PhonesCannotBeOpened()
     {
-        RemoteDevice phone = new RemoteDeviceStore(_dir.File("other.json")).Pair("Phone", "android", null, out _);
+        using TempDir dir = new();
+        RemoteDevice phone = new RemoteDeviceStore(dir.File("remote-devices.json")).Pair("Phone", "android", null, out _);
+        await using RemoteDeckService service = new(dir.File("remote-devices.json"), dir.File("cert.pfx"),
+            new RemoteDeckServerOptions { Announce = false });
+        Assert.Contains(service.Devices, d => d.Id == phone.Id);
 
-        Assert.Null(_service.Desktop.Open(phone.Id));
-        Assert.Empty(_service.Links.AttachedIds);
+        Assert.Null(service.Desktop.Open(phone.Id));
+        Assert.Empty(service.Links.AttachedIds);
     }
 }
