@@ -93,7 +93,10 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
         _geometry = geometry ?? DeviceGeometry.Default;
         _hasSideStripDisplays = deviceService?.Device?.HasSideStrips ?? false;
         HasSideStrips = _hasSideStripDisplays;
-        _display = (deviceService?.Device as RemoteDeckDevice)?.Link.Display ?? RemoteDisplay.Default;
+        RemoteDeckLink link = (deviceService?.Device as RemoteDeckDevice)?.Link;
+        _display = link?.Display ?? RemoteDisplay.Default;
+        IsWindow = link is { Geometry.HasOrientations: false };
+        _windowLandscape = link?.IsLandscape ?? false;
         _mainWidth = _geometry.PanelWidth;
         _mainHeight = _geometry.PanelHeight;
 
@@ -168,11 +171,18 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
     /// <summary>Whether the targets are the two orientations of a remote deck.</summary>
     public bool HasOrientations => _landscape != null;
 
+    /// <summary>Whether the deck is a window on the computer, whose one wallpaper LoupixDeck makes in the
+    /// size the window reported last.</summary>
+    public bool IsWindow { get; }
+
     /// <summary>Whether the main target is the panel of a USB device.</summary>
-    public bool IsPanel => !IsWheel && !HasOrientations;
+    public bool IsPanel => !IsWheel && !HasOrientations && !IsWindow;
 
     // The display of a remote deck. Its wallpapers are made in this size.
     private readonly RemoteDisplay _display;
+
+    // Whether the window of a desktop deck is wider than high.
+    private readonly bool _windowLandscape;
 
     private const double OrientationPreviewLength = 220;
 
@@ -181,12 +191,16 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
 
     public double OrientationPreviewHeight => OrientationPreviewLength;
 
+    /// <summary>The preview of a desktop deck, in the shape of its window.</summary>
+    public double WindowPreviewWidth => _windowLandscape ? OrientationPreviewHeight : OrientationPreviewWidth;
+
+    public double WindowPreviewHeight => _windowLandscape ? OrientationPreviewWidth : OrientationPreviewHeight;
+
     // The same for both orientations: a range that shrank with the target would cut the position of the
-    // newly selected one before it is read.
-    // A desktop deck can be larger than the 480 × 270 panel of the USB decks.
-    public double MaxPositionX => _geometry.HasOrientations ? _display.LongSide : Math.Max(480, _geometry.PanelWidth);
+    // newly selected one before it is read. A window can take either shape, so it gets the same range.
+    public double MaxPositionX => _geometry.HasOrientations || IsWindow ? _display.LongSide : Math.Max(480, _geometry.PanelWidth);
     public double MinPositionX => -MaxPositionX;
-    public double MaxPositionY => _geometry.HasOrientations ? _display.LongSide : Math.Max(270, _geometry.PanelHeight);
+    public double MaxPositionY => _geometry.HasOrientations || IsWindow ? _display.LongSide : Math.Max(270, _geometry.PanelHeight);
     public double MinPositionY => -MaxPositionY;
 
     // ───────── Target selection ─────────
@@ -236,6 +250,7 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
         WallpaperTarget.Right => $"Right Side Display: {_geometry.StripWidth} × {_geometry.PanelHeight}",
         WallpaperTarget.Landscape => $"{_display.LongSide} × {_display.ShortSide}",
         _ when HasOrientations => $"{_display.ShortSide} × {_display.LongSide}",
+        _ when IsWindow => _windowLandscape ? $"{_display.LongSide} × {_display.ShortSide}" : $"{_display.ShortSide} × {_display.LongSide}",
         _ => "Main Wallpaper",
     };
 
@@ -456,8 +471,8 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
     {
         get
         {
-            if (HasOrientations)
-                return _mainPreviewBuffer.Show(_portraitPicture.Get(_main, _display, landscape: false));
+            if (HasOrientations || IsWindow)
+                return _mainPreviewBuffer.Show(_portraitPicture.Get(_main, _display, landscape: IsWindow && _windowLandscape));
 
             var slot = _main;
             if (slot is { HasVideo: true } && !IsWheel)

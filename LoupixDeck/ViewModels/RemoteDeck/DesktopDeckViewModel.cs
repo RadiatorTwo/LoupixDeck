@@ -36,6 +36,15 @@ public sealed partial class DesktopDialViewModel(int index) : ObservableObject
     public bool HasValue => Value.HasValue;
 }
 
+/// <summary>One dot of the page indicator of a desktop deck.</summary>
+public sealed partial class DesktopPageDotViewModel(int index) : ObservableObject
+{
+    public int Index { get; } = index;
+
+    [ObservableProperty]
+    public partial bool IsCurrent { get; set; }
+}
+
 /// <summary>
 /// The window of a desktop deck: shows what its <see cref="DesktopDeckClient"/> holds and passes presses
 /// and turns to it. Changes of the client arrive on its worker and are applied on the UI thread.
@@ -44,18 +53,24 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
 {
     private readonly IRemoteDeckService _service;
     private DesktopDeckClient _client;
-    private int _refreshQueued;
+    private readonly LatestOnly _refreshes;
 
     // Owned by the refresh worker, of which only one runs at a time: the client and the encoded image
-    // per key it decoded last.
+    // per key and per layer it decoded last.
     private DesktopDeckClient _decodedFor;
     private byte[][] _decodedSources = [];
+    private readonly byte[][] _decodedLayers = new byte[3][];
     private bool _disposed;
     private bool _loaded;
+
+    // UI thread: the size the window reported last, and the last page change it slid.
+    private (int Width, int Height)? _screen;
+    private long _seenSlide;
 
     public DesktopDeckViewModel(IRemoteDeckService service, string id, DesktopDeckClient client)
     {
         _service = service;
+        _refreshes = new LatestOnly(DecodeChanged);
         Id = id;
         Title = service.Desktop.NameOf(id) ?? string.Empty;
         DesktopWindowState window = service.Desktop.WindowOf(id);
@@ -100,15 +115,62 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
     /// <summary>Without a frame the window keeps a border, so it can still be resized.</summary>
     public WindowDecorations Decorations => Frameless ? WindowDecorations.BorderOnly : WindowDecorations.Full;
 
+    /// <summary>The picture behind everything, made by LoupixDeck in the size of the window.</summary>
+    [ObservableProperty]
+    public partial Bitmap Wallpaper { get; set; }
+
+    /// <summary>Moving content over the wallpaper and behind the keys.</summary>
+    [ObservableProperty]
+    public partial Bitmap BackgroundFrame { get; set; }
+
+    /// <summary>Moving content over everything, such as the screensaver.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCover))]
+    public partial Bitmap Cover { get; set; }
+
+    public bool HasCover => Cover != null;
+
+    public ObservableCollection<DesktopPageDotViewModel> Pages { get; } = [];
+
+    [ObservableProperty]
+    public partial bool HasPages { get; set; }
+
+    /// <summary>The keys about to be shown belong to another page: 1 for the next one, -1 for the
+    /// previous one. Raised on the UI thread before the new keys are set.</summary>
+    public event Action<int> SlideStarting;
+
     /// <summary>Shows another client, after the grid of the deck changed.</summary>
     public void Attach(DesktopDeckClient client)
     {
         if (_client != null)
             _client.Changed -= QueueRefresh;
         _client = client;
+        _seenSlide = client.Slide.Number;
         _client.Changed += QueueRefresh;
+        // A new client has told the host nothing yet, and gets no wallpaper before it does.
+        if (_screen is { } screen)
+            client.ReportScreen(screen.Width, screen.Height);
         QueueRefresh();
     }
+
+    /// <summary>The window has this many pixels now.</summary>
+    public void ReportScreen(int width, int height)
+    {
+        _screen = (width, height);
+        _client.ReportScreen(width, height);
+    }
+
+    public void TurnPage(int turn) => _client.TurnPage(turn);
+
+    /// <summary>Goes one page towards a dot of the page indicator.</summary>
+    public void ShowPage(int index)
+    {
+        int current = Pages.FirstOrDefault(static dot => dot.IsCurrent)?.Index ?? index;
+        if (index != current)
+            _client.TurnPage(index > current ? 1 : -1);
+    }
+
+    public void Wake() => _client.Wake();
 
     public void Press(int key, bool down) => _client.Press(key, down);
 
@@ -159,22 +221,42 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
         _client.Changed -= QueueRefresh;
         foreach (DesktopKeyViewModel key in Keys)
             key.Image?.Dispose();
+        Wallpaper?.Dispose();
+        BackgroundFrame?.Dispose();
+        Cover?.Dispose();
     }
 
-    /// <summary>One refresh at a time: it decodes the changed keys on a worker, then shows them on the UI
-    /// thread, and takes everything changed until then.</summary>
-    private void QueueRefresh()
-    {
-        if (Interlocked.Exchange(ref _refreshQueued, 1) == 0)
-            _ = Task.Run(DecodeChanged);
-    }
+    /// <summary>One refresh at a time: it decodes the changed keys and layers on a worker, then shows them
+    /// on the UI thread. A change during a refresh leads to one more, so the last change is never lost
+    /// (a lost one could leave a cover up that takes all input).</summary>
+    private void QueueRefresh() => _refreshes.Request();
 
-    private void DecodeChanged()
+    private Task DecodeChanged()
     {
         DesktopDeckClient client = _client;
         List<(int Index, Bitmap Image)> decoded = [];
+        List<(int Layer, Bitmap Image)> layers = [];
         try
         {
+            if (!ReferenceEquals(client, _decodedFor))
+            {
+                // Layers the new client has not got yet are empty, so they are cleared too.
+                Array.Clear(_decodedLayers);
+                for (int layer = 0; layer < _decodedLayers.Length; layer++)
+                    layers.Add((layer, null));
+            }
+
+            byte[][] layerSources = [client.Wallpaper, client.FrameOf(FrameLayer.Background), client.FrameOf(FrameLayer.Cover)];
+            for (int layer = 0; layer < layerSources.Length; layer++)
+            {
+                if (ReferenceEquals(layerSources[layer], _decodedLayers[layer]))
+                    continue;
+
+                _decodedLayers[layer] = layerSources[layer];
+                layers.RemoveAll(entry => entry.Layer == layer);
+                layers.Add((layer, Decode(layerSources[layer])));
+            }
+
             int count = client.Columns * client.Rows;
             if (!ReferenceEquals(client, _decodedFor) || _decodedSources.Length != count)
             {
@@ -201,15 +283,15 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
             Console.WriteLine($"[DesktopDeck] Preparing the keys failed: {ex.Message}");
         }
 
-        Dispatcher.UIThread.Post(() => Refresh(client, decoded));
+        // The run ends only once the result is on the screen.
+        return Dispatcher.UIThread.InvokeAsync(() => Refresh(client, decoded, layers)).GetTask();
     }
 
-    private void Refresh(DesktopDeckClient client, List<(int Index, Bitmap Image)> decoded)
+    private void Refresh(DesktopDeckClient client, List<(int Index, Bitmap Image)> decoded, List<(int Layer, Bitmap Image)> layers)
     {
-        Volatile.Write(ref _refreshQueued, 0);
         if (_disposed || !ReferenceEquals(client, _client))
         {
-            foreach ((int _, Bitmap image) in decoded)
+            foreach ((int _, Bitmap image) in decoded.Concat(layers))
                 image?.Dispose();
             // Another client was attached meanwhile; it needs a refresh of its own.
             if (!_disposed)
@@ -236,6 +318,13 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
             HasDials = Dials.Count > 0;
         }
 
+        (long slide, int direction) = client.Slide;
+        if (slide != _seenSlide)
+        {
+            _seenSlide = slide;
+            SlideStarting?.Invoke(direction);
+        }
+
         foreach ((int index, Bitmap image) in decoded)
         {
             if (index >= Keys.Count)
@@ -257,7 +346,41 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
             dial.Value = value?.Value;
         }
 
+        foreach ((int layer, Bitmap image) in layers)
+        {
+            Bitmap old = layer switch { 0 => Wallpaper, 1 => BackgroundFrame, _ => Cover };
+            switch (layer)
+            {
+                case 0:
+                    Wallpaper = image;
+                    break;
+                case 1:
+                    BackgroundFrame = image;
+                    break;
+                default:
+                    Cover = image;
+                    break;
+            }
+
+            old?.Dispose();
+        }
+
+        RefreshPages(client.PageCount, client.CurrentPage);
         Dim = 1 - client.Brightness;
+    }
+
+    /// <summary>The indicator is hidden with less than two pages.</summary>
+    private void RefreshPages(int count, int current)
+    {
+        if (count < 2)
+            count = 0;
+        while (Pages.Count > count)
+            Pages.RemoveAt(Pages.Count - 1);
+        while (Pages.Count < count)
+            Pages.Add(new DesktopPageDotViewModel(Pages.Count));
+        foreach (DesktopPageDotViewModel dot in Pages)
+            dot.IsCurrent = dot.Index == current;
+        HasPages = count > 0;
     }
 
     private static Bitmap Decode(byte[] webp)

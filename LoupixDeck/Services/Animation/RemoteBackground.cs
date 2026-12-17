@@ -63,15 +63,20 @@ public sealed class RemoteBackground(
         // inherit it, unlike a still picture.
         TouchButtonPage current = (config.WallpaperMaster ?? config).ActiveWorkspace?.CurrentPageLayout;
         bool landscape = link.IsLandscape;
-        WallpaperSlot shown = RemoteWallpaperRenderer.SlotFor(current, landscape);
+        bool orientations = link.Geometry.HasOrientations;
+        WallpaperSlot shown = RemoteWallpaperRenderer.SlotFor(current, landscape, orientations);
         bool plays = PlayVideo(shown, display.FrameSize(landscape));
 
         TouchButtonPage source = BitmapHelper.ResolveWallpaperSourcePage(config);
         EncodedWallpaper[] wallpapers = new EncodedWallpaper[2];
         Parallel.For(0, 2, i =>
         {
+            // A deck that does not turn only ever shows the shape it reported.
+            if (!orientations && i != (landscape ? 1 : 0))
+                return;
+
             (int width, int height) = display.Size(i == 1);
-            wallpapers[i] = _renderer.Get(RemoteWallpaperRenderer.SlotFor(source, i == 1), width, height);
+            wallpapers[i] = _renderer.Get(RemoteWallpaperRenderer.SlotFor(source, i == 1, orientations), width, height);
         });
         link.SetWallpapers(new RemoteWallpapers(display, wallpapers[0], wallpapers[1]));
         SetPreview(plays ? ClipPreview(shown, display, landscape) : wallpapers[landscape ? 1 : 0]?.Webp);

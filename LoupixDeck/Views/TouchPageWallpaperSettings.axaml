@@ -103,6 +103,16 @@
                             </StackPanel>
                         </StackPanel>
 
+                        <!-- The one wallpaper of a desktop deck, in the shape of its window. -->
+                        <StackPanel Spacing="4" IsVisible="{Binding IsWindow}">
+                            <Button Classes="region selected"
+                                    Command="{Binding SelectMainCommand}"
+                                    Width="{Binding WindowPreviewWidth}" Height="{Binding WindowPreviewHeight}">
+                                <Image Source="{Binding MainPreview}" Stretch="Uniform" />
+                            </Button>
+                            <TextBlock Classes="label" Text="{loc:Tr Wallpaper_Main}" FontSize="11" HorizontalAlignment="Center" />
+                        </StackPanel>
+
                         <!-- Main wallpaper -->
                         <StackPanel Spacing="4" IsVisible="{Binding IsPanel}">
                             <Button Classes="region" Classes.selected="{Binding IsMainSelected}"

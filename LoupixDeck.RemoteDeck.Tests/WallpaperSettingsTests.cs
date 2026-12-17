@@ -1,5 +1,8 @@
+using System.Reflection;
+using LoupixDeck.LoupedeckDevice.Device;
 using LoupixDeck.Models;
 using LoupixDeck.Registry;
+using LoupixDeck.Services;
 using LoupixDeck.Services.RemoteDeck;
 using LoupixDeck.Utils;
 using LoupixDeck.ViewModels;
@@ -80,6 +83,54 @@ public sealed class WallpaperSettingsTests
         slot.Opacity = 1;
         Assert.Equal(SKColors.Black, preview.Get(slot, RemoteDisplay.Default, false).GetPixel(5, 5));
         Assert.Equal(600, preview.Get(slot, RemoteDisplay.Default, true).Width);
+    }
+
+    [Fact]
+    public void DesktopDeckIsEditedInTheSizeOfItsWindow()
+    {
+        RemoteDeckLink link = new("id", RemoteDeckShape.Default, orientations: false);
+        Session session = new();
+        link.Connect(session, null, layered: true);
+        link.Receive(session, new RemoteDeckMessage { Type = "screen", Width = 1300, Height = 700 });
+        TouchButtonPage page = new(1) { Geometry = link.Geometry };
+
+        TouchPageWallpaperSettingsViewModel dialog = new(null, DeviceServiceWith(new RemoteDeckDevice(link)), link.Geometry);
+        dialog.Initialize(page);
+
+        Assert.Equal((true, false, false), (dialog.IsWindow, dialog.IsPanel, dialog.HasOrientations));
+        Assert.Equal("1300 × 700", dialog.ActiveTargetSizeInfo);
+        Assert.Equal((1300, 1300), (dialog.MaxPositionX, dialog.MaxPositionY));
+        Assert.Equal((220, 118), (dialog.WindowPreviewWidth, dialog.WindowPreviewHeight));
+        link.Close();
+    }
+
+    /// <summary>A device service that has nothing but <paramref name="device"/>.</summary>
+    private static IDeviceService DeviceServiceWith(LoupedeckDevice.Device.LoupedeckDevice device)
+    {
+        IDeviceService service = DispatchProxy.Create<IDeviceService, DeviceOnly>();
+        ((DeviceOnly)(object)service).Device = device;
+        return service;
+    }
+
+    public class DeviceOnly : DispatchProxy
+    {
+        public LoupedeckDevice.Device.LoupedeckDevice Device { get; set; }
+
+        protected override object Invoke(MethodInfo targetMethod, object[] args) =>
+            targetMethod?.Name == "get_Device" ? Device
+            : targetMethod?.ReturnType is { IsValueType: true } type && type != typeof(void) ? Activator.CreateInstance(type)
+            : null;
+    }
+
+    private sealed class Session : IRemoteDeckSession
+    {
+        public void Send(RemoteDeckMessage message, SendLane lane = SendLane.Keys)
+        {
+        }
+
+        public void SendBinary(byte[] message, SendLane lane = SendLane.Keys, Action sent = null)
+        {
+        }
     }
 
     [Fact]

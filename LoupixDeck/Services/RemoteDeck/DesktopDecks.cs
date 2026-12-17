@@ -110,7 +110,7 @@ public sealed class DesktopDecks(RemoteDeckLinks links, Func<IReadOnlyList<Remot
         {
             DesktopDeckClient client = new(links.Get(id));
             // The grid may have changed in between: then the client went to a link it does not talk to.
-            if (ReferenceEquals(links.Connect(id, client, DesktopDeckClient.ImageCache), client.Link))
+            if (ReferenceEquals(links.Connect(id, client, DesktopDeckClient.ImageCache, layered: true), client.Link))
             {
                 _clients[id] = client;
                 return client;

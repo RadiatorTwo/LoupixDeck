@@ -1,7 +1,10 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -19,6 +22,11 @@ public partial class DesktopDeckWindow : Window
     /// <summary>The size of a key on the screen when the window gets its first size.</summary>
     private const double DefaultKeySize = 120;
 
+    private static readonly TimeSpan SlideDuration = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>One page change per this time, however fast the wheel turns.</summary>
+    private static readonly TimeSpan PageTurnPause = TimeSpan.FromMilliseconds(250);
+
     // One window per deck; opening it again brings the existing one forward.
     private static readonly Dictionary<string, DesktopDeckWindow> OpenWindows = [];
 
@@ -33,6 +41,19 @@ public partial class DesktopDeckWindow : Window
 
     // Unspent scroll per dial: a trackpad reports fractions of a notch, which add up to detents.
     private readonly Dictionary<int, double> _scrollRemainders = [];
+
+    // The size is told once the user stops resizing, because every new size makes a new wallpaper.
+    private readonly DispatcherTimer _screenTimer = new() { Interval = TimeSpan.FromMilliseconds(300) };
+
+    // The pointers that touch the cover: it wakes the deck once until all of them are up.
+    private readonly HashSet<int> _coverPointers = [];
+
+    private double _pageScroll;
+    private long _pageTurnedAt;
+
+    // The page change that slides now, if any.
+    private DispatcherTimer _slideTimer;
+    private RenderTargetBitmap _slidePicture;
 
     private bool _removed;
     private bool _closingForShutdown;
@@ -54,6 +75,7 @@ public partial class DesktopDeckWindow : Window
         _viewModel = viewModel;
         DataContext = viewModel;
         viewModel.CloseRequested += Close;
+        viewModel.SlideStarting += OnSlideStarting;
         _service.Desktop.ClientReplaced += OnClientReplaced;
         _service.Desktop.Removed += OnRemoved;
 
@@ -67,8 +89,20 @@ public partial class DesktopDeckWindow : Window
             _saveTimer.Stop();
             SavePlace();
         };
+        _screenTimer.Tick += (_, _) =>
+        {
+            _screenTimer.Stop();
+            ReportScreen();
+        };
         PositionChanged += (_, _) => RememberPlace();
-        Resized += (_, _) => RememberPlace();
+        Resized += (_, _) =>
+        {
+            RememberPlace();
+            _screenTimer.Stop();
+            _screenTimer.Start();
+        };
+        // Moved to a screen with another scaling: the same size has other pixels there.
+        ScalingChanged += (_, _) => ReportScreen();
         Closed += OnClosed;
         // Quitting ends the process without closing the windows.
         AppDomain.CurrentDomain.ProcessExit += OnProcessExit;
@@ -182,6 +216,9 @@ public partial class DesktopDeckWindow : Window
         // When the app ends, the deck stays open for the next start.
         if (!_removed && !_closingForShutdown)
             _service.Desktop.Close(vm.Id);
+        vm.SlideStarting -= OnSlideStarting;
+        _screenTimer.Stop();
+        EndSlide();
         vm.Dispose();
     }
 
@@ -189,6 +226,65 @@ public partial class DesktopDeckWindow : Window
     {
         base.OnOpened(e);
         NoActivateWindow.Apply(this);
+        ReportScreen();
+    }
+
+    /// <summary>Tells the deck how many pixels the window has, so LoupixDeck makes the wallpaper in
+    /// exactly this size.</summary>
+    private void ReportScreen()
+    {
+        if (ViewModel is not { } vm || ClientSize.Width <= 0 || ClientSize.Height <= 0)
+            return;
+
+        double scaling = RenderScaling;
+        vm.ReportScreen((int)Math.Round(ClientSize.Width * scaling), (int)Math.Round(ClientSize.Height * scaling));
+    }
+
+    /// <summary>Slides a picture of the old keys out and the new keys in. Raised before the new keys are
+    /// set, so the grid still shows the old ones.</summary>
+    /// <param name="direction">1 for the next page, which comes in from the right; -1 for the previous one.</param>
+    private void OnSlideStarting(int direction)
+    {
+        EndSlide();
+        double width = KeyGrid.Bounds.Width;
+        if (width <= 0 || KeyGrid.Bounds.Height <= 0)
+            return;
+
+        _slidePicture = new RenderTargetBitmap(PixelSize.FromSize(KeyGrid.Bounds.Size, 1));
+        _slidePicture.Render(KeyGrid);
+        SlideSnapshot.Source = _slidePicture;
+        SlideSnapshot.IsVisible = true;
+
+        TranslateTransform oldKeys = new(0, 0);
+        TranslateTransform newKeys = new(direction * width, 0);
+        SlideSnapshot.RenderTransform = oldKeys;
+        KeyGrid.RenderTransform = newKeys;
+
+        long started = Stopwatch.GetTimestamp();
+        _slideTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(15) };
+        _slideTimer.Tick += (_, _) =>
+        {
+            double t = Math.Min(Stopwatch.GetElapsedTime(started) / SlideDuration, 1);
+            double eased = 1 - Math.Pow(1 - t, 3);
+            oldKeys.X = -direction * width * eased;
+            newKeys.X = direction * width * (1 - eased);
+            if (t >= 1)
+                EndSlide();
+        };
+        _slideTimer.Start();
+    }
+
+    /// <summary>Ends a slide at once, with the new keys in place.</summary>
+    private void EndSlide()
+    {
+        _slideTimer?.Stop();
+        _slideTimer = null;
+        KeyGrid.RenderTransform = null;
+        SlideSnapshot.RenderTransform = null;
+        SlideSnapshot.IsVisible = false;
+        SlideSnapshot.Source = null;
+        _slidePicture?.Dispose();
+        _slidePicture = null;
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
@@ -213,6 +309,24 @@ public partial class DesktopDeckWindow : Window
         if (ViewModel is not { } vm || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
             return;
 
+        // While there is a cover, a touch only wakes the deck, once until all fingers are up again.
+        if (vm.HasCover)
+        {
+            if (_coverPointers.Count == 0)
+                vm.Wake();
+            _coverPointers.Add(e.Pointer.Id);
+            e.Pointer.Capture(this);
+            e.Handled = true;
+            return;
+        }
+
+        if (Target(e.Source) is { DataContext: DesktopPageDotViewModel dot })
+        {
+            vm.ShowPage(dot.Index);
+            e.Handled = true;
+            return;
+        }
+
         if (Target(e.Source) is not { } border)
         {
             // Without a frame, the deck is moved by dragging the space between the keys.
@@ -233,6 +347,8 @@ public partial class DesktopDeckWindow : Window
 
     private void OnPointerReleased(object sender, PointerReleasedEventArgs e)
     {
+        if (_coverPointers.Remove(e.Pointer.Id))
+            e.Pointer.Capture(null);
         if (!_pressed.Remove(e.Pointer.Id, out Border border))
             return;
 
@@ -243,6 +359,7 @@ public partial class DesktopDeckWindow : Window
     /// <summary>Focus moved away while something was held: release it rather than leave it held.</summary>
     private void OnPointerCaptureLost(object sender, PointerCaptureLostEventArgs e)
     {
+        _coverPointers.Remove(e.Pointer.Id);
         if (_pressed.Remove(e.Pointer.Id, out Border border))
             Release(border);
     }
@@ -274,11 +391,19 @@ public partial class DesktopDeckWindow : Window
         }
     }
 
-    /// <summary>Scrolling up over a dial turns it clockwise.</summary>
+    /// <summary>Scrolling up over a dial turns it clockwise. Elsewhere, scrolling towards the user goes to
+    /// the next page and away from the user to the previous one.</summary>
     private void OnPointerWheel(object sender, PointerWheelEventArgs e)
     {
-        if (ViewModel is not { } vm || Target(e.Source) is not { DataContext: DesktopDialViewModel dial })
+        if (ViewModel is not { } vm || vm.HasCover)
             return;
+
+        if (Target(e.Source) is not { DataContext: DesktopDialViewModel dial })
+        {
+            TurnPage(vm, e.Delta.Y);
+            e.Handled = true;
+            return;
+        }
 
         double total = _scrollRemainders.GetValueOrDefault(dial.Index) + e.Delta.Y;
         int notches = (int)Math.Truncate(total);
@@ -287,9 +412,28 @@ public partial class DesktopDeckWindow : Window
         e.Handled = true;
     }
 
-    /// <summary>The key or dial an event started on, if any.</summary>
+    /// <summary>A notch turns one page; a trackpad adds its fractions up to one. A fast wheel turns no
+    /// more than one page per <see cref="PageTurnPause"/>.</summary>
+    private void TurnPage(DesktopDeckViewModel vm, double delta)
+    {
+        if (Stopwatch.GetElapsedTime(_pageTurnedAt) < PageTurnPause)
+        {
+            _pageScroll = 0;
+            return;
+        }
+
+        _pageScroll += delta;
+        if (Math.Abs(_pageScroll) < 1)
+            return;
+
+        vm.TurnPage(_pageScroll < 0 ? 1 : -1);
+        _pageScroll = 0;
+        _pageTurnedAt = Stopwatch.GetTimestamp();
+    }
+
+    /// <summary>The key, dial or page dot an event started on, if any.</summary>
     private static Border Target(object source) =>
         (source as Visual)?.GetSelfAndVisualAncestors()
         .OfType<Border>()
-        .FirstOrDefault(static b => b.Classes.Contains("key") || b.Classes.Contains("dial"));
+        .FirstOrDefault(static b => b.Classes.Contains("key") || b.Classes.Contains("dial") || b.Classes.Contains("pagedot"));
 }

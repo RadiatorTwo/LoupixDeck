@@ -29,6 +29,13 @@ public sealed class RemoteWallpaperRenderer
     public static WallpaperSlot SlotFor(TouchButtonPage page, bool landscape) =>
         SlotFor(page?.MainWallpaper, page is { Geometry.HasOrientations: true } ? page.LandscapeWallpaper : null, landscape);
 
+    /// <summary>
+    /// The slot a deck shows. A deck without orientations, such as a desktop deck, has one wallpaper whose
+    /// settings apply in any shape; the page decides nothing here, because it may belong to another deck.
+    /// </summary>
+    public static WallpaperSlot SlotFor(TouchButtonPage page, bool landscape, bool deckHasOrientations) =>
+        deckHasOrientations ? SlotFor(page, landscape) : page?.MainWallpaper;
+
     /// <inheritdoc cref="SlotFor(TouchButtonPage, bool)"/>
     public static WallpaperSlot SlotFor(WallpaperSlot portrait, WallpaperSlot landscapeSlot, bool landscape)
     {

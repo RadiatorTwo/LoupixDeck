@@ -137,9 +137,14 @@
                                 HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
                                 Loaded="OnButtonLoaded"
                                 Tapped="OnButtonTapped" DoubleTapped="OnButtonDoubleTapped">
-                            <Border CornerRadius="14" ClipToBounds="True">
-                                <controls:DevicePreviewImage DeviceImage="{Binding RenderedImage}" />
-                            </Border>
+                            <Grid>
+                                <Border CornerRadius="14" ClipToBounds="True">
+                                    <controls:DevicePreviewImage DeviceImage="{Binding RenderedImage}" />
+                                </Border>
+                                <!-- A desktop deck outlines its keys, as its window does. -->
+                                <Border CornerRadius="14" BorderThickness="3" BorderBrush="#73FFFFFF" IsHitTestVisible="False"
+                                        IsVisible="{Binding $parent[ItemsControl].((vm:MainWindowViewModel)DataContext).IsDesktopDeck, FallbackValue=False}" />
+                            </Grid>
                         </Button>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>

@@ -46,6 +46,14 @@ public sealed class DesktopDecksTests : IAsyncDisposable
     }
 
     [Fact]
+    public void OpenedDeckHasLayers()
+    {
+        string id = _service.AddDesktopDeck("Desktop deck").Id;
+
+        Assert.True(_service.Desktop.Open(id).Link.Layered);
+    }
+
+    [Fact]
     public void ClosingDetachesAtOnce()
     {
         string id = _service.AddDesktopDeck("Desktop deck").Id;
