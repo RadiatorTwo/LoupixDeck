@@ -1813,7 +1813,7 @@
   "RemoteDecks_RemoveTitle": "Quitar dispositivo",
   "RemoteDecks_RemoveMessage": "¿Quitar «{0}»? Ya no podrá conectarse. Su configuración se conserva y un dispositivo recién vinculado puede adoptarla.",
   "RemoteDecks_DesktopTitle": "Decks de escritorio",
-  "RemoteDecks_DesktopIntro": "Un deck en una ventana de este ordenador, por ejemplo en una pequeña pantalla táctil. No necesita red y funciona aunque los decks remotos estén desactivados.",
+  "RemoteDecks_DesktopIntro": "Un deck en una ventana de este ordenador, por ejemplo en una pequeña pantalla táctil. No necesita red y funciona aunque los decks remotos estén desactivados. Arrastra el espacio entre las teclas para moverlo; haz clic derecho para ver sus opciones, como el marco de la ventana.",
   "RemoteDecks_DesktopShapeHint": "Hasta {0} columnas o {1} filas y {2} teclas en total. El editor muestra un deck largo en grupos de 8 columnas o filas.",
   "RemoteDecks_DesktopAdd": "Añadir deck de escritorio",
   "RemoteDecks_DesktopOpen": "Mostrar",

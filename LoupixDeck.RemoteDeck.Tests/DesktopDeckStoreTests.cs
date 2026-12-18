@@ -12,6 +12,22 @@ public sealed class DesktopDeckStoreTests : IDisposable
     public void Dispose() => _dir.Dispose();
 
     [Fact]
+    public void NewDeckHasNoFrameAndAnOldOneKeepsIts()
+    {
+        using TempDir dir = new();
+        string path = dir.File("remote-devices.json");
+        string id = new RemoteDeviceStore(path).AddDesktop("Desk").Id;
+        Assert.True(new RemoteDeviceStore(path).Devices.Single().Window.Frameless);
+
+        // As 1.78 wrote it for a deck that nobody had changed.
+        string json = File.ReadAllText(path);
+        Assert.Contains("\"frameless\": true", json);
+        File.WriteAllText(path, json.Replace("\"frameless\": true", "\"frameless\": false"));
+        RemoteDevice old = new RemoteDeviceStore(path).Devices.Single();
+        Assert.Equal((id, false), (old.Id, old.Window.Frameless));
+    }
+
+    [Fact]
     public void AddDesktopPersistsKindAndDefaultWindow()
     {
         RemoteDevice added = new RemoteDeviceStore(StorePath).AddDesktop("Desktop deck");
