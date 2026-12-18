@@ -1813,7 +1813,7 @@
   "RemoteDecks_RemoveTitle": "Remove device",
   "RemoteDecks_RemoveMessage": "Remove “{0}”? It can no longer connect. Its settings are kept, and a newly paired device can take them over.",
   "RemoteDecks_DesktopTitle": "Desktop decks",
-  "RemoteDecks_DesktopIntro": "A deck in a window on this computer, for example on a small touch screen. It needs no network and works while remote decks are off.",
+  "RemoteDecks_DesktopIntro": "A deck in a window on this computer, for example on a small touch screen. It needs no network and works while remote decks are off. Drag the space between the keys to move it; right-click it for its options, such as the window frame.",
   "RemoteDecks_DesktopShapeHint": "Up to {0} columns or {1} rows, and {2} keys in total. The editor shows a long deck in groups of 8 columns or rows.",
   "RemoteDecks_DesktopAdd": "Add desktop deck",
   "RemoteDecks_DesktopOpen": "Show",

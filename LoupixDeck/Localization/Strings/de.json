@@ -1813,7 +1813,7 @@
   "RemoteDecks_RemoveTitle": "Gerät entfernen",
   "RemoteDecks_RemoveMessage": "„{0}“ entfernen? Es kann sich dann nicht mehr verbinden. Seine Einstellungen bleiben erhalten und können von einem neu gekoppelten Gerät übernommen werden.",
   "RemoteDecks_DesktopTitle": "Desktop-Decks",
-  "RemoteDecks_DesktopIntro": "Ein Deck in einem Fenster auf diesem Computer, zum Beispiel auf einem kleinen Touchscreen. Es braucht kein Netzwerk und funktioniert auch, wenn Remote-Decks aus sind.",
+  "RemoteDecks_DesktopIntro": "Ein Deck in einem Fenster auf diesem Computer, zum Beispiel auf einem kleinen Touchscreen. Es braucht kein Netzwerk und funktioniert auch, wenn Remote-Decks aus sind. Zum Verschieben am Zwischenraum der Tasten ziehen; ein Rechtsklick zeigt die Optionen, etwa den Fensterrahmen.",
   "RemoteDecks_DesktopShapeHint": "Bis zu {0} Spalten oder {1} Zeilen und insgesamt {2} Tasten. Der Editor zeigt ein langes Deck in Gruppen von 8 Spalten oder Zeilen.",
   "RemoteDecks_DesktopAdd": "Desktop-Deck hinzufügen",
   "RemoteDecks_DesktopOpen": "Anzeigen",
