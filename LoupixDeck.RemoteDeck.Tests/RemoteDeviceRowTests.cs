@@ -54,7 +54,7 @@ public sealed class RemoteDeviceRowTests
         Assert.Equal((2, 8), (row.Rows, row.RowChoices.Count));
 
         row.Columns = 1;
-        Assert.Equal((2, 40), (row.Rows, row.RowChoices.Count));
+        Assert.Equal((2, 24), (row.Rows, row.RowChoices.Count));
 
         RemoteDeviceRow phone = new(Info(1, 3, 2));
         Assert.Equal((8, 8), (phone.ColumnChoices.Count, phone.RowChoices.Count));

@@ -10,7 +10,7 @@ namespace LoupixDeck.ViewModels.RemoteDeck;
 public sealed partial class RemoteDeviceRow : ObservableObject
 {
     private static readonly IReadOnlyList<int> PhoneColumns = [.. Enumerable.Range(1, RemoteDeckShape.MaxColumns)];
-    private static readonly IReadOnlyList<int> DesktopColumns = [.. Enumerable.Range(1, RemoteDeckShape.MaxDesktopLength)];
+    private static readonly IReadOnlyList<int> DesktopColumns = [.. Enumerable.Range(1, RemoteDeckShape.MaxDesktopColumns)];
 
     private RemoteDeckShape _shape;
 

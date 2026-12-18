@@ -98,8 +98,9 @@ public sealed class ShapeFitterTests
     [InlineData(32, 8, 32, 2)]
     [InlineData(9, 8, 9, 7)]
     [InlineData(8, 8, 8, 8)]
-    [InlineData(1, 99, 1, 40)]
-    [InlineData(2, 40, 2, 32)]
+    [InlineData(1, 99, 1, 24)]
+    [InlineData(2, 40, 2, 24)]
+    [InlineData(3, 40, 3, 21)]
     [InlineData(4, 40, 4, 16)]
     public void DesktopDeckCanBeLong(int columns, int rows, int wantColumns, int wantRows)
     {
