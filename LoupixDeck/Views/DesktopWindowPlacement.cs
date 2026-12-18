@@ -1,11 +1,18 @@
 using Avalonia;
+using Avalonia.Controls;
 using LoupixDeck.Services.RemoteDeck;
 
 namespace LoupixDeck.Views;
 
-/// <summary>Where the window of a desktop deck opens, in screen pixels.</summary>
+/// <summary>Where the window of a desktop deck opens, in screen pixels, and where it is resized.</summary>
 public static class DesktopWindowPlacement
 {
+    /// <summary>The width of an edge to resize at: the space around the keys, so it covers none of them.</summary>
+    private const double EdgeWidth = 8;
+
+    /// <summary>How far a corner reaches along the edges.</summary>
+    private const double CornerLength = 16;
+
     /// <summary>The saved place while at least half of the window is on a screen; otherwise the saved size,
     /// or <paramref name="defaultSize"/>, centred on the first screen and no larger than it.</summary>
     /// <param name="saved">What was stored for the window.</param>
@@ -35,6 +42,33 @@ public static class DesktopWindowPlacement
             first.Y + ((first.Height - fitted.Height) / 2),
             fitted.Width,
             fitted.Height);
+    }
+
+    /// <summary>The edge or corner at a point of a window without a frame, or null inside of it.</summary>
+    public static WindowEdge? EdgeAt(Point point, Size size)
+    {
+        bool onEdge = point.X < EdgeWidth || point.Y < EdgeWidth || point.X >= size.Width - EdgeWidth || point.Y >= size.Height - EdgeWidth;
+        if (!onEdge)
+            return null;
+
+        // In a window too small for two corners, each gets half of the side.
+        double cornerX = Math.Min(CornerLength, size.Width / 2);
+        double cornerY = Math.Min(CornerLength, size.Height / 2);
+        bool west = point.X < cornerX;
+        bool east = point.X >= size.Width - cornerX;
+        bool north = point.Y < cornerY;
+        bool south = point.Y >= size.Height - cornerY;
+        return (north, south, west, east) switch
+        {
+            (true, _, true, _) => WindowEdge.NorthWest,
+            (true, _, _, true) => WindowEdge.NorthEast,
+            (_, true, true, _) => WindowEdge.SouthWest,
+            (_, true, _, true) => WindowEdge.SouthEast,
+            (true, _, _, _) => WindowEdge.North,
+            (_, true, _, _) => WindowEdge.South,
+            (_, _, true, _) => WindowEdge.West,
+            _ => WindowEdge.East
+        };
     }
 
     private static long VisibleArea(PixelRect rect, PixelRect screen)

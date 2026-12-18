@@ -10,6 +10,8 @@
         Title="{Binding Title}"
         Topmost="{Binding Topmost}"
         WindowStartupLocation="Manual"
+        MinWidth="32"
+        MinHeight="32"
         ShowActivated="False"
         Background="Black">
     <Window.Styles>

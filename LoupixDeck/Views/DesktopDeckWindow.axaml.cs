@@ -49,6 +49,9 @@ public partial class DesktopDeckWindow : Window
     // The pointers that touch the cover: it wakes the deck once until all of them are up.
     private readonly HashSet<int> _coverPointers = [];
 
+    // The cursor of the edge the pointer is at, if any.
+    private StandardCursorType? _edgeCursor;
+
     private double _pageScroll;
     private long _pageTurnedAt;
 
@@ -85,6 +88,7 @@ public partial class DesktopDeckWindow : Window
         _service.Desktop.Removed += OnRemoved;
 
         AddHandler(PointerPressedEvent, OnPointerPressed, RoutingStrategies.Bubble);
+        AddHandler(PointerMovedEvent, OnPointerMoved, RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(PointerReleasedEvent, OnPointerReleased, RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(PointerCaptureLostEvent, OnPointerCaptureLost, RoutingStrategies.Bubble);
         AddHandler(PointerWheelChangedEvent, OnPointerWheel, RoutingStrategies.Bubble);
@@ -339,6 +343,13 @@ public partial class DesktopDeckWindow : Window
         if (ViewModel is not { } vm || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
             return;
 
+        if (EdgeAt(e) is { } edge)
+        {
+            BeginResizeDrag(edge, e);
+            e.Handled = true;
+            return;
+        }
+
         // While there is a cover, a touch only wakes the deck, once until all fingers are up again.
         if (vm.HasCover)
         {
@@ -374,6 +385,30 @@ public partial class DesktopDeckWindow : Window
         Press(vm, border, true);
         e.Handled = true;
     }
+
+    /// <summary>Shows where a window without a frame can be resized.</summary>
+    private void OnPointerMoved(object sender, PointerEventArgs e)
+    {
+        StandardCursorType? cursor = _pressed.Count > 0 ? null : EdgeAt(e) switch
+        {
+            WindowEdge.North or WindowEdge.South => StandardCursorType.SizeNorthSouth,
+            WindowEdge.West or WindowEdge.East => StandardCursorType.SizeWestEast,
+            WindowEdge.NorthWest => StandardCursorType.TopLeftCorner,
+            WindowEdge.NorthEast => StandardCursorType.TopRightCorner,
+            WindowEdge.SouthWest => StandardCursorType.BottomLeftCorner,
+            WindowEdge.SouthEast => StandardCursorType.BottomRightCorner,
+            _ => null
+        };
+        if (cursor == _edgeCursor)
+            return;
+
+        _edgeCursor = cursor;
+        Cursor = cursor is { } type ? new Cursor(type) : null;
+    }
+
+    /// <summary>The edge to resize at, if the window has no frame that does it.</summary>
+    private WindowEdge? EdgeAt(PointerEventArgs e) =>
+        WindowDecorations == WindowDecorations.None ? DesktopWindowPlacement.EdgeAt(e.GetPosition(this), ClientSize) : null;
 
     private void OnPointerReleased(object sender, PointerReleasedEventArgs e)
     {
