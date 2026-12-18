@@ -63,7 +63,7 @@ public sealed partial class RemoteDeviceRow : ObservableObject
     /// choice, because a list box loses its selection when its entry or the whole list goes away.</summary>
     partial void OnColumnsChanged(int value)
     {
-        int rows = RemoteDeckShape.MaxRowsFor(value);
+        int rows = RemoteDeckShape.MaxRowsFor(value, IsDesktop);
         if (Rows > rows)
             Rows = rows;
         while (RowChoices.Count > rows)
