@@ -98,10 +98,13 @@ public sealed class ShapeFitterTests
     [InlineData(32, 8, 32, 2)]
     [InlineData(9, 8, 9, 7)]
     [InlineData(8, 8, 8, 8)]
-    public void DesktopDeckCanBeWide(int columns, int rows, int wantColumns, int wantRows)
+    [InlineData(1, 99, 1, 40)]
+    [InlineData(2, 40, 2, 32)]
+    [InlineData(4, 40, 4, 16)]
+    public void DesktopDeckCanBeLong(int columns, int rows, int wantColumns, int wantRows)
     {
         Assert.Equal(Grid(wantColumns, wantRows), RemoteDeckShape.From(columns, rows, 2, desktop: true));
-        Assert.Equal(Math.Min(columns, 8), RemoteDeckShape.From(columns, rows, 2).Columns);
+        Assert.Equal(Grid(Math.Min(columns, 8), Math.Min(rows, 8)), RemoteDeckShape.From(columns, rows, 2));
     }
 
     [Fact]

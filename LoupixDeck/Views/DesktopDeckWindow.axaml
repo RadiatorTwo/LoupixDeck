@@ -96,10 +96,11 @@
                     <Image Name="SlideSnapshot" Stretch="Fill" IsHitTestVisible="False" IsVisible="False" />
                 </Grid>
 
-                <ItemsControl ItemsSource="{Binding Pages}" IsVisible="{Binding HasPages}" HorizontalAlignment="Center">
+                <ItemsControl ItemsSource="{Binding Pages}" IsVisible="{Binding HasPages}"
+                              HorizontalAlignment="Center" MaxWidth="{Binding FooterWidth}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
-                            <StackPanel Orientation="Horizontal" />
+                            <WrapPanel ItemsAlignment="Center" />
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
@@ -111,10 +112,11 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <ItemsControl ItemsSource="{Binding Dials}" IsVisible="{Binding HasDials}" HorizontalAlignment="Center">
+                <ItemsControl ItemsSource="{Binding Dials}" IsVisible="{Binding HasDials}"
+                              HorizontalAlignment="Center" MaxWidth="{Binding FooterWidth}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
-                            <StackPanel Orientation="Horizontal" />
+                            <WrapPanel ItemsAlignment="Center" />
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>

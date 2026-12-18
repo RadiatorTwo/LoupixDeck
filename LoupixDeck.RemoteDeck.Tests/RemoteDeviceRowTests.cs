@@ -41,10 +41,10 @@ public sealed class RemoteDeviceRowTests
     }
 
     [Fact]
-    public void WideDesktopDeckLimitsTheRows()
+    public void ColumnsOfADesktopDeckLimitTheRows()
     {
         RemoteDeviceRow row = new(Info(4, 8, 2) with { IsDesktop = true });
-        Assert.Equal((40, 8), (row.ColumnChoices.Count, row.RowChoices.Count));
+        Assert.Equal((40, 16), (row.ColumnChoices.Count, row.RowChoices.Count));
 
         row.Columns = 32;
         Assert.Equal(2, row.Rows);
@@ -52,7 +52,12 @@ public sealed class RemoteDeviceRowTests
 
         row.Columns = 8;
         Assert.Equal((2, 8), (row.Rows, row.RowChoices.Count));
-        Assert.Equal(8, new RemoteDeviceRow(Info(4, 3, 2)).ColumnChoices.Count);
+
+        row.Columns = 1;
+        Assert.Equal((2, 40), (row.Rows, row.RowChoices.Count));
+
+        RemoteDeviceRow phone = new(Info(1, 3, 2));
+        Assert.Equal((8, 8), (phone.ColumnChoices.Count, phone.RowChoices.Count));
     }
 
     private static RemoteDeviceInfo Device(string id, bool desktop, bool removed = false) =>

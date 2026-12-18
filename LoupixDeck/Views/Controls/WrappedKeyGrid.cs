@@ -4,16 +4,17 @@ using Avalonia.Controls;
 namespace LoupixDeck.Views.Controls;
 
 /// <summary>
-/// Shows the key grid of a deck with square keys, as large as fits. A deck with many columns is cut into
-/// groups of <see cref="GroupColumns"/> columns that are stacked, so its keys stay large enough to edit.
+/// Shows the key grid of a deck with square keys, as large as fits. A long deck is cut into groups of
+/// <see cref="GroupLength"/> columns that are stacked, or of as many rows that stand side by side, so its
+/// keys stay large enough to edit.
 /// </summary>
 public sealed class WrappedKeyGrid : Panel
 {
-    /// <summary>The columns of a group.</summary>
-    public const int GroupColumns = 8;
+    /// <summary>The columns of a stacked group, or the rows of one beside others.</summary>
+    public const int GroupLength = 8;
 
-    /// <summary>The space between groups of several rows, so each can be told from the next. Groups of one
-    /// row read like the lines of a text and need none.</summary>
+    /// <summary>The space between groups, so each can be told from the next. Stacked groups of one row read
+    /// like the lines of a text and need none.</summary>
     private const double GroupSpacing = 16;
 
     public static readonly StyledProperty<int> ColumnsProperty =
@@ -40,44 +41,54 @@ public sealed class WrappedKeyGrid : Panel
         columns = Math.Max(columns, 1);
         int rows = ((count - 1) / columns) + 1;
 
-        // Wrapping only pays when it makes the keys larger, which it does not for many rows.
-        int groupColumns = columns;
-        double keySize = KeySize(columns, columns, rows, size);
-        if (columns > GroupColumns && KeySize(GroupColumns, columns, rows, size) is double wrapped && wrapped > keySize)
-        {
-            groupColumns = GroupColumns;
-            keySize = wrapped;
-        }
+        // Cutting only pays when it makes the keys larger, which it does not for a nearly square grid.
+        Layout layout = Layout.For(columns, rows, columns, rows, size);
+        if (columns > GroupLength && Layout.For(columns, rows, GroupLength, rows, size) is var stacked && stacked.KeySize > layout.KeySize)
+            layout = stacked;
+        if (rows > GroupLength && Layout.For(columns, rows, columns, GroupLength, size) is var beside && beside.KeySize > layout.KeySize)
+            layout = beside;
 
-        int groups = Groups(columns, groupColumns);
-        double groupHeight = (keySize * rows) + Spacing(rows);
-        double left = (size.Width - (keySize * groupColumns)) / 2;
-        double top = (size.Height - (groupHeight * groups) + Spacing(rows)) / 2;
+        double left = (size.Width - layout.Width) / 2;
+        double top = (size.Height - layout.Height) / 2;
 
         Rect[] cells = new Rect[count];
         for (int i = 0; i < count; i++)
         {
             int column = i % columns;
+            int row = i / columns;
             cells[i] = new Rect(
-                left + (column % groupColumns * keySize),
-                top + (column / groupColumns * groupHeight) + (i / columns * keySize),
-                keySize,
-                keySize);
+                left + (column % layout.GroupColumns * layout.KeySize) + (row / layout.GroupRows * layout.StepX),
+                top + (row % layout.GroupRows * layout.KeySize) + (column / layout.GroupColumns * layout.StepY),
+                layout.KeySize,
+                layout.KeySize);
         }
 
         return cells;
     }
 
-    private static double KeySize(int groupColumns, int columns, int rows, Size size)
+    /// <summary>The grid cut into groups: those of further columns are below, those of further rows beside.</summary>
+    private readonly record struct Layout(int GroupColumns, int GroupRows, int Across, int Down, double SpacingY, double KeySize)
     {
-        int groups = Groups(columns, groupColumns);
-        double height = size.Height - ((groups - 1) * Spacing(rows));
-        return Math.Max(Math.Min(size.Width / groupColumns, height / (groups * rows)), 0);
+        /// <summary>From the left of a group to the left of the next one.</summary>
+        public double StepX => (GroupColumns * KeySize) + GroupSpacing;
+
+        /// <summary>From the top of a group to the top of the next one.</summary>
+        public double StepY => (GroupRows * KeySize) + SpacingY;
+
+        public double Width => (Across * StepX) - GroupSpacing;
+
+        public double Height => (Down * StepY) - SpacingY;
+
+        public static Layout For(int columns, int rows, int groupColumns, int groupRows, Size size)
+        {
+            int across = ((rows - 1) / groupRows) + 1;
+            int down = ((columns - 1) / groupColumns) + 1;
+            double spacingY = groupRows > 1 ? GroupSpacing : 0;
+            double width = (size.Width - ((across - 1) * GroupSpacing)) / (across * groupColumns);
+            double height = (size.Height - ((down - 1) * spacingY)) / (down * groupRows);
+            return new Layout(groupColumns, groupRows, across, down, spacingY, Math.Max(Math.Min(width, height), 0));
+        }
     }
-
-    private static int Groups(int columns, int groupColumns) => ((columns - 1) / groupColumns) + 1;
-
-    private static double Spacing(int rows) => rows > 1 ? GroupSpacing : 0;
 
     protected override Size MeasureOverride(Size availableSize)
     {

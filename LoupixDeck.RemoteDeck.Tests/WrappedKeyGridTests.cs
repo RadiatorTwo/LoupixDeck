@@ -35,8 +35,25 @@ public sealed class WrappedKeyGridTests
         Assert.Equal((cells[0].X, cells[16].Bottom + 16), (cells[8].X, cells[8].Y));
     }
 
+    [Fact]
+    public void LongColumnContinuesBesideAfterEightKeys()
+    {
+        Rect[] cells = WrappedKeyGrid.Cells(40, 1, Space);
+        Assert.Equal(new Rect(138, 0, 60, 60), cells[0]);
+        Assert.Equal(new Rect(138, 420, 60, 60), cells[7]);
+        Assert.Equal(new Rect(214, 0, 60, 60), cells[8]);
+        Assert.Equal(new Rect(442, 420, 60, 60), cells[39]);
+    }
+
     [Theory]
     [InlineData(1, 1)]
+    [InlineData(1, 40)]
+    [InlineData(2, 32)]
+    [InlineData(3, 21)]
+    [InlineData(4, 16)]
+    [InlineData(5, 12)]
+    [InlineData(6, 10)]
+    [InlineData(7, 9)]
     [InlineData(8, 8)]
     [InlineData(9, 7)]
     [InlineData(16, 4)]

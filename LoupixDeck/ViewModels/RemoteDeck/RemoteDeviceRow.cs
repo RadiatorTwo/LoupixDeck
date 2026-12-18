@@ -10,7 +10,7 @@ namespace LoupixDeck.ViewModels.RemoteDeck;
 public sealed partial class RemoteDeviceRow : ObservableObject
 {
     private static readonly IReadOnlyList<int> PhoneColumns = [.. Enumerable.Range(1, RemoteDeckShape.MaxColumns)];
-    private static readonly IReadOnlyList<int> DesktopColumns = [.. Enumerable.Range(1, RemoteDeckShape.MaxDesktopColumns)];
+    private static readonly IReadOnlyList<int> DesktopColumns = [.. Enumerable.Range(1, RemoteDeckShape.MaxDesktopLength)];
 
     private RemoteDeckShape _shape;
 
@@ -63,7 +63,7 @@ public sealed partial class RemoteDeviceRow : ObservableObject
     /// choice, because a list box loses its selection when its entry or the whole list goes away.</summary>
     partial void OnColumnsChanged(int value)
     {
-        int rows = RemoteDeckShape.MaxRowsFor(value);
+        int rows = RemoteDeckShape.MaxRowsFor(value, IsDesktop);
         if (Rows > rows)
             Rows = rows;
         while (RowChoices.Count > rows)

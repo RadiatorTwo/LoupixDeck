@@ -96,7 +96,7 @@ public sealed partial class RemoteDecksViewModel : ViewModelBase, IDisposable
 
     public bool HasNoDesktopDecks => DesktopRows.Count == 0;
 
-    public string DesktopShapeHint => Loc.Tr("RemoteDecks_DesktopShapeHint", RemoteDeckShape.MaxDesktopColumns, RemoteDeckShape.MaxKeys);
+    public string DesktopShapeHint => Loc.Tr("RemoteDecks_DesktopShapeHint", RemoteDeckShape.MaxDesktopLength, RemoteDeckShape.MaxKeys);
 
     /// <summary>Adds a desktop deck and opens its window.</summary>
     [RelayCommand]

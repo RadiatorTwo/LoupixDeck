@@ -63,6 +63,9 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
     private bool _disposed;
     private bool _loaded;
 
+    /// <summary>A key with its margin in the window, before it is scaled.</summary>
+    private const double KeyCellSize = 192;
+
     // UI thread: the size the window reported last, and the last page change it slid.
     private (int Width, int Height)? _screen;
     private long _seenSlide;
@@ -93,10 +96,16 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
     public ObservableCollection<DesktopDialViewModel> Dials { get; } = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FooterWidth))]
     public partial int Columns { get; set; } = 1;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FooterWidth))]
     public partial int Rows { get; set; } = 1;
+
+    /// <summary>The space for the page dots and the dials below the keys. Below a tall deck they wrap at the
+    /// width of its keys, because a single line would make the keys smaller.</summary>
+    public double FooterWidth => Rows >= Columns * 2 ? Columns * KeyCellSize : double.PositiveInfinity;
 
     [ObservableProperty]
     public partial bool HasDials { get; set; }
