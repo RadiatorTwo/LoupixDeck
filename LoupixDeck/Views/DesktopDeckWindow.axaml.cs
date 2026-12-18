@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
@@ -57,6 +58,7 @@ public partial class DesktopDeckWindow : Window
 
     private bool _removed;
     private bool _closingForShutdown;
+    private bool _reopening;
 
     // The last place in screen pixels, and whether it still has to be stored. Kept apart from the window
     // so that the end of the process, which runs on another thread, can store it.
@@ -74,6 +76,9 @@ public partial class DesktopDeckWindow : Window
         _id = viewModel.Id;
         _viewModel = viewModel;
         DataContext = viewModel;
+        // Before the window is shown, so a window manager never gives a frameless deck a title bar.
+        WindowDecorations = viewModel.Decorations;
+        viewModel.PropertyChanged += OnViewModelPropertyChanged;
         viewModel.CloseRequested += Close;
         viewModel.SlideStarting += OnSlideStarting;
         _service.Desktop.ClientReplaced += OnClientReplaced;
@@ -183,6 +188,30 @@ public partial class DesktopDeckWindow : Window
 
     private void OnProcessExit(object sender, EventArgs e) => SavePlace();
 
+    private void OnViewModelPropertyChanged(object sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(DesktopDeckViewModel.Decorations) || ViewModel is not { } vm)
+            return;
+
+        // On GNOME the title bar stays when an open window gives it up (issue #804).
+        if (OperatingSystem.IsLinux())
+            Dispatcher.UIThread.Post(Reopen);
+        else
+            WindowDecorations = vm.Decorations;
+    }
+
+    /// <summary>Replaces the window by a new one at the same place, with the frame chosen now.</summary>
+    private void Reopen()
+    {
+        // Closed in the meantime, or switched back before it came to this.
+        if (!IsVisible || _viewModel.Decorations == WindowDecorations)
+            return;
+
+        _reopening = true;
+        Close();
+        ShowFor(_service, _id);
+    }
+
     /// <summary>Raised on the thread that changed the grid, often a worker.</summary>
     private void OnClientReplaced(string id, DesktopDeckClient client)
     {
@@ -214,9 +243,10 @@ public partial class DesktopDeckWindow : Window
 
         OpenWindows.Remove(vm.Id);
         // When the app ends, the deck stays open for the next start.
-        if (!_removed && !_closingForShutdown)
+        if (!_removed && !_closingForShutdown && !_reopening)
             _service.Desktop.Close(vm.Id);
         vm.SlideStarting -= OnSlideStarting;
+        vm.PropertyChanged -= OnViewModelPropertyChanged;
         _screenTimer.Stop();
         EndSlide();
         vm.Dispose();

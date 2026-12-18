@@ -9,7 +9,6 @@
         x:DataType="vm:DesktopDeckViewModel"
         Title="{Binding Title}"
         Topmost="{Binding Topmost}"
-        WindowDecorations="{Binding Decorations}"
         WindowStartupLocation="Manual"
         ShowActivated="False"
         Background="Black">
