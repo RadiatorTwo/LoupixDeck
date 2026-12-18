@@ -92,6 +92,18 @@ public sealed class ShapeFitterTests
             shape.Geometry.HasLedButtons, shape.Geometry.StripWidth));
     }
 
+    [Theory]
+    [InlineData(99, 1, 40, 1)]
+    [InlineData(40, 2, 40, 1)]
+    [InlineData(32, 8, 32, 2)]
+    [InlineData(9, 8, 9, 7)]
+    [InlineData(8, 8, 8, 8)]
+    public void DesktopDeckCanBeWide(int columns, int rows, int wantColumns, int wantRows)
+    {
+        Assert.Equal(Grid(wantColumns, wantRows), RemoteDeckShape.From(columns, rows, 2, desktop: true));
+        Assert.Equal(Math.Min(columns, 8), RemoteDeckShape.From(columns, rows, 2).Columns);
+    }
+
     [Fact]
     public void ShrinkAndGrowBringsEveryKeyBack()
     {

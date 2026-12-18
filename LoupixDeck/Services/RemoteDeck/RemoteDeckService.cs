@@ -202,14 +202,15 @@ public sealed class RemoteDeckService : IRemoteDeckService, IAsyncDisposable
 
     public void SetShape(string deviceId, RemoteDeckShape shape)
     {
-        shape = RemoteDeckShape.From(shape.Columns, shape.Rows, shape.Dials);
+        bool desktop = IsDesktop(deviceId);
+        shape = RemoteDeckShape.From(shape.Columns, shape.Rows, shape.Dials, desktop);
         if (_store.ShapeOf(deviceId) == shape)
             return;
 
         _store.SetShape(deviceId, shape);
         // First the link, so a client that returns at once finds the new one.
         Links.Replace(deviceId);
-        if (IsDesktop(deviceId))
+        if (desktop)
             Desktop.Reconnect(deviceId);
         else
             _server.Disconnect(deviceId, null);

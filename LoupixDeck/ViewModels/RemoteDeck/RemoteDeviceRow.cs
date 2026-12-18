@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using LoupixDeck.Localization;
@@ -8,6 +9,9 @@ namespace LoupixDeck.ViewModels.RemoteDeck;
 /// <summary>A row of the paired devices list, with the grid and the dials chosen for the device.</summary>
 public sealed partial class RemoteDeviceRow : ObservableObject
 {
+    private static readonly IReadOnlyList<int> PhoneColumns = [.. Enumerable.Range(1, RemoteDeckShape.MaxColumns)];
+    private static readonly IReadOnlyList<int> DesktopColumns = [.. Enumerable.Range(1, RemoteDeckShape.MaxDesktopColumns)];
+
     private RemoteDeckShape _shape;
 
     public RemoteDeviceRow(RemoteDeviceInfo device)
@@ -18,8 +22,11 @@ public sealed partial class RemoteDeviceRow : ObservableObject
         Update(device);
     }
 
-    public static IReadOnlyList<int> ColumnChoices { get; } = [.. Enumerable.Range(1, RemoteDeckShape.MaxColumns)];
-    public static IReadOnlyList<int> RowChoices { get; } = [.. Enumerable.Range(1, RemoteDeckShape.MaxRows)];
+    public IReadOnlyList<int> ColumnChoices => IsDesktop ? DesktopColumns : PhoneColumns;
+
+    /// <summary>The rows that are possible with the chosen columns.</summary>
+    public ObservableCollection<int> RowChoices { get; } = [];
+
     public static IReadOnlyList<int> DialChoices { get; } = [.. Enumerable.Range(0, RemoteDeckShape.MaxDials + 1)];
 
     public string Id { get; }
@@ -51,6 +58,19 @@ public sealed partial class RemoteDeviceRow : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasNewShape))]
     public partial int Dials { get; set; }
+
+    /// <summary>Keeps the choice of rows within the limit. The list is changed in place and only after the
+    /// choice, because a list box loses its selection when its entry or the whole list goes away.</summary>
+    partial void OnColumnsChanged(int value)
+    {
+        int rows = RemoteDeckShape.MaxRowsFor(value);
+        if (Rows > rows)
+            Rows = rows;
+        while (RowChoices.Count > rows)
+            RowChoices.RemoveAt(RowChoices.Count - 1);
+        while (RowChoices.Count < rows)
+            RowChoices.Add(RowChoices.Count + 1);
+    }
 
     public RemoteDeckShape ChosenShape => new(Columns, Rows, Dials);
 

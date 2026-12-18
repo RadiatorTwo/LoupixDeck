@@ -44,11 +44,11 @@
                                     </StackPanel>
                                     <WrapPanel Grid.Row="1" Grid.ColumnSpan="2" ItemSpacing="8" LineSpacing="8">
                                         <TextBlock Classes="label" VerticalAlignment="Center" Text="{loc:Tr RemoteDecks_Columns}" />
-                                        <ComboBox ItemsSource="{x:Static vm:RemoteDeviceRow.ColumnChoices}"
+                                        <ComboBox ItemsSource="{Binding ColumnChoices}"
                                                   SelectedItem="{Binding Columns, Mode=TwoWay}"
                                                   AutomationProperties.Name="{loc:Tr RemoteDecks_Columns}" />
                                         <TextBlock Classes="label" VerticalAlignment="Center" Text="{loc:Tr RemoteDecks_Rows}" />
-                                        <ComboBox ItemsSource="{x:Static vm:RemoteDeviceRow.RowChoices}"
+                                        <ComboBox ItemsSource="{Binding RowChoices}"
                                                   SelectedItem="{Binding Rows, Mode=TwoWay}"
                                                   AutomationProperties.Name="{loc:Tr RemoteDecks_Rows}" />
                                         <TextBlock Classes="label" VerticalAlignment="Center" Text="{loc:Tr RemoteDecks_Dials}" />
@@ -63,6 +63,8 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    <TextBlock Classes="hint" TextWrapping="Wrap" IsVisible="{Binding !HasNoDesktopDecks}"
+                               Text="{Binding DesktopShapeHint}" />
                     <Button Classes="accent" Content="{loc:Tr RemoteDecks_DesktopAdd}" Command="{Binding AddDesktopDeckCommand}" />
                 </StackPanel>
             </Border>
@@ -146,11 +148,11 @@
                                             CommandParameter="{Binding}" />
                                     <WrapPanel Grid.Row="1" Grid.ColumnSpan="2" ItemSpacing="8" LineSpacing="8">
                                         <TextBlock Classes="label" VerticalAlignment="Center" Text="{loc:Tr RemoteDecks_Columns}" />
-                                        <ComboBox ItemsSource="{x:Static vm:RemoteDeviceRow.ColumnChoices}"
+                                        <ComboBox ItemsSource="{Binding ColumnChoices}"
                                                   SelectedItem="{Binding Columns, Mode=TwoWay}"
                                                   AutomationProperties.Name="{loc:Tr RemoteDecks_Columns}" />
                                         <TextBlock Classes="label" VerticalAlignment="Center" Text="{loc:Tr RemoteDecks_Rows}" />
-                                        <ComboBox ItemsSource="{x:Static vm:RemoteDeviceRow.RowChoices}"
+                                        <ComboBox ItemsSource="{Binding RowChoices}"
                                                   SelectedItem="{Binding Rows, Mode=TwoWay}"
                                                   AutomationProperties.Name="{loc:Tr RemoteDecks_Rows}" />
                                         <TextBlock Classes="label" VerticalAlignment="Center" Text="{loc:Tr RemoteDecks_Dials}" />
