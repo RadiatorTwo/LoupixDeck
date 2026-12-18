@@ -1814,6 +1814,7 @@
   "RemoteDecks_RemoveMessage": "Remove “{0}”? It can no longer connect. Its settings are kept, and a newly paired device can take them over.",
   "RemoteDecks_DesktopTitle": "Desktop decks",
   "RemoteDecks_DesktopIntro": "A deck in a window on this computer, for example on a small touch screen. It needs no network and works while remote decks are off.",
+  "RemoteDecks_DesktopShapeHint": "Up to {0} columns and {1} keys in total. The editor shows a wide deck in groups of 8 columns below each other.",
   "RemoteDecks_DesktopAdd": "Add desktop deck",
   "RemoteDecks_DesktopOpen": "Show",
   "RemoteDecks_DesktopDefaultName": "Desktop deck",

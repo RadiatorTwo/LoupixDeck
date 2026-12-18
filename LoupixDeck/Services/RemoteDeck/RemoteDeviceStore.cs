@@ -275,7 +275,7 @@ public sealed class RemoteDeviceStore
 
     private static RemoteDevice ToDevice(StoredDevice device) =>
         new(device.Id, device.Name ?? device.Id, device.Kind, device.TokenHash == null, device.LastSeen,
-            RemoteDeckShape.From(device.Columns, device.Rows, device.Dials))
+            RemoteDeckShape.From(device.Columns, device.Rows, device.Dials, device.Kind == DesktopKind))
         {
             Window = device.Kind == DesktopKind ? device.Window ?? DesktopWindowState.Default : null
         };

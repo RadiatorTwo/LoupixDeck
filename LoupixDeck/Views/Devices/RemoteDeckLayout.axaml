@@ -122,12 +122,12 @@
             </Border>
 
             <Panel Height="480" Margin="0,40,0,0" VerticalAlignment="Top">
-            <ItemsControl Width="{Binding GridWidth}" Height="{Binding GridHeight}"
+            <ItemsControl Width="640" Height="480"
                           HorizontalAlignment="Center" VerticalAlignment="Center"
                           ItemsSource="{Binding LoupedeckController.Config.CurrentTouchButtonPage.TouchButtons}">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
-                        <UniformGrid Columns="{Binding GridColumns}" />
+                        <controls:WrappedKeyGrid Columns="{Binding GridColumns}" />
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
