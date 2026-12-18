@@ -5,7 +5,8 @@ namespace LoupixDeck.Services.RemoteDeck;
 
 /// <summary>
 /// Fits a config to the shape of its remote deck. A key keeps its row and column; one without a cell in
-/// the new grid is parked in its page and returns when the grid has that cell again.
+/// the new grid is parked in its page and returns when the grid has that cell again. Surplus keys, which an
+/// import from a larger device leaves behind those of the grid, fill the cells that stay free.
 /// </summary>
 public static class ShapeFitter
 {
@@ -26,7 +27,7 @@ public static class ShapeFitter
                 PadDials(page, shape.Dials);
 
             if (gridChanged)
-                FitKeys(workspace, oldColumns, grid);
+                FitKeys(workspace, oldColumns, oldRows, grid);
         }
 
         config.GridColumns = shape.Columns;
@@ -40,57 +41,83 @@ public static class ShapeFitter
         .. config.ParkedCompanionProfiles?.Profiles ?? []
     ];
 
-    private static void FitKeys(Workspace workspace, int oldColumns, FolderGrid grid)
+    private static void FitKeys(Workspace workspace, int oldColumns, int oldRows, FolderGrid grid)
     {
         foreach (TouchButtonPage page in workspace.TouchButtonPages ?? [])
-            FitKeys(page, oldColumns, grid, []);
+            FitKeys(page, oldColumns, oldRows, grid, []);
 
         // The folders of a mirror are copies of the master's and are made anew from those.
         foreach (CustomFolder folder in workspace.EnumerateFolders().Where(static f => !f.IsMirror))
         {
             TouchButtonPage[] pages = [.. folder.Pages()];
             for (int i = 0; i < pages.Length; i++)
-                FitKeys(pages[i], oldColumns, grid, i < pages.Length - 1 ? [grid.BackSlotIndex, grid.NextSlotIndex] : [grid.BackSlotIndex]);
+                FitKeys(pages[i], oldColumns, oldRows, grid, i < pages.Length - 1 ? [grid.BackSlotIndex, grid.NextSlotIndex] : [grid.BackSlotIndex]);
         }
     }
 
     /// <param name="page">The page to rearrange.</param>
     /// <param name="oldColumns">The columns its keys are counted by.</param>
+    /// <param name="oldRows">The rows that had cells. Keys in further rows are surplus.</param>
     /// <param name="grid">The new grid.</param>
     /// <param name="covered">The cells with a navigation tile. A key there would move when its folder opens.</param>
-    private static void FitKeys(TouchButtonPage page, int oldColumns, FolderGrid grid, int[] covered)
+    private static void FitKeys(TouchButtonPage page, int oldColumns, int oldRows, FolderGrid grid, int[] covered)
     {
         if (page == null)
             return;
 
+        ParkedKey[] onPage = [.. page.TouchButtons.Select((key, i) => new ParkedKey { Row = i / oldColumns, Column = i % oldColumns, Button = key })];
+
         // The keys of the page come first, so a parked one never takes the place of a key in use.
-        IEnumerable<ParkedKey> keys = page.TouchButtons
-            .Select((key, i) => new ParkedKey { Row = i / oldColumns, Column = i % oldColumns, Button = key })
-            .Concat(page.ParkedKeys)
-            .Where(static key => key?.Button != null && !ButtonSnapshot.IsEmpty(key.Button));
+        IEnumerable<ParkedKey> keys = onPage.Where(key => key.Row < oldRows).Concat(page.ParkedKeys).Where(IsUsed);
 
         TouchButton[] cells = new TouchButton[grid.GridSlots];
         List<ParkedKey> parked = [];
         foreach (ParkedKey key in keys)
         {
-            int index = (key.Row * grid.Columns) + key.Column;
-            bool fits = key.Row >= 0 && key.Row < grid.Rows && key.Column >= 0 && key.Column < grid.Columns;
-            if (fits && cells[index] == null && !covered.Contains(index))
-            {
-                key.Button.Index = index;
+            int index = CellOf(key, grid);
+            if (IsFree(index))
                 cells[index] = key.Button;
-            }
             else
-            {
                 parked.Add(key);
-            }
+        }
+
+        // A surplus key had no cell to return to, so any will do: the place where the editor showed it, the
+        // one with its number, or the first free one. Without any, it stays surplus.
+        List<TouchButton> surplus = [];
+        foreach (ParkedKey key in onPage.Where(key => key.Row >= oldRows).Where(IsUsed))
+        {
+            int index = CellOf(key, grid);
+            if (!IsFree(index))
+                index = (key.Row * oldColumns) + key.Column;
+            if (!IsFree(index))
+                index = Enumerable.Range(0, cells.Length).FirstOrDefault(IsFree, -1);
+            if (index >= 0)
+                cells[index] = key.Button;
+            else
+                surplus.Add(key.Button);
         }
 
         page.TouchButtons.Clear();
-        for (int i = 0; i < cells.Length; i++)
-            page.TouchButtons.Add(cells[i] ?? new TouchButton(i));
+        foreach (TouchButton key in cells.Concat(surplus))
+        {
+            int index = page.TouchButtons.Count;
+            if (key != null)
+                key.Index = index;
+            page.TouchButtons.Add(key ?? new TouchButton(index));
+        }
+
         page.ParkedKeys = parked;
+
+        bool IsFree(int index) => index >= 0 && index < cells.Length && cells[index] == null && !covered.Contains(index);
     }
+
+    private static bool IsUsed(ParkedKey key) => key?.Button != null && !ButtonSnapshot.IsEmpty(key.Button);
+
+    /// <summary>The cell at the row and column of a key, or -1 when the grid has none there.</summary>
+    private static int CellOf(ParkedKey key, FolderGrid grid) =>
+        key.Row >= 0 && key.Row < grid.Rows && key.Column >= 0 && key.Column < grid.Columns
+            ? (key.Row * grid.Columns) + key.Column
+            : -1;
 
     /// <summary>Dials beyond those of the deck stay in the page, they are only not shown.</summary>
     private static void PadDials(RotaryButtonPage page, int dials)

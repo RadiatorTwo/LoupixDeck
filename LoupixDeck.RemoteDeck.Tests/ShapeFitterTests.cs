@@ -219,6 +219,53 @@ public sealed class ShapeFitterTests
     }
 
     [Fact]
+    public void SurplusKeysOfAnImportFillTheNewCells()
+    {
+        // 14 keys on a deck of 8 x 1: the editor shows the surplus ones, the deck does not.
+        TouchButtonPage page = FullPage("key", 14, 2);
+        LoupedeckConfig config = ConfigWith(page);
+        (config.GridColumns, config.GridRows) = (8, 1);
+        TouchButton[] before = [.. page.TouchButtons];
+
+        // Too few cells: the others stay surplus, also over a restart, and come along with the next change.
+        ShapeFitter.Fit(config, Grid(10, 1));
+        AssertGrid(page, 13);
+        Assert.Empty(page.ParkedKeys);
+        Assert.Equal("key10", CommandAt(page, 2));
+        config = Reload(config, out _);
+        ShapeFitter.Fit(config, Grid(14, 1));
+        AssertGrid(FirstPage(config), 14);
+        Assert.Equal(13, FirstPage(config).TouchButtons.Count(key => !ButtonSnapshot.IsEmpty(key)));
+
+        // Enough cells at once: every key keeps its number.
+        TouchButtonPage wide = FullPage("key", 14, 2);
+        LoupedeckConfig other = ConfigWith(wide);
+        (other.GridColumns, other.GridRows) = (8, 1);
+        ShapeFitter.Fit(other, Grid(14, 1));
+        AssertGrid(wide, 14);
+        Assert.Equal(before.Select((_, i) => i == 2 ? null : $"key{i}"),
+            wide.TouchButtons.Select(key => ButtonSnapshot.IsEmpty(key) ? null : key.Command.LegacySource));
+    }
+
+    [Fact]
+    public void SurplusKeysNeverTakeTheCellOfAnotherKey()
+    {
+        // 15 keys of a 5 x 3 device on 4 x 3, then one more column.
+        TouchButtonPage page = FullPage("key", 15);
+        LoupedeckConfig config = ConfigWith(page);
+        ShapeFitter.Fit(config, Grid(5, 3));
+        AssertGrid(page, 15);
+        Assert.Empty(page.ParkedKeys);
+        Assert.Equal("key11", CommandAt(page, 13));
+        Assert.Equal(["key12", "key13", "key14"], ((int[])[4, 9, 14]).Select(i => CommandAt(page, i)));
+
+        // One more row shows them where the editor did.
+        TouchButtonPage taller = FullPage("key", 15);
+        ShapeFitter.Fit(ConfigWith(taller), Grid(4, 4));
+        Assert.Equal("key14", CommandAt(taller, 14));
+    }
+
+    [Fact]
     public void EveryProfileIsFitted()
     {
         TouchButtonPage[] pages = [.. Enumerable.Range(0, 6).Select(i => FullPage($"p{i}-"))];
@@ -255,22 +302,6 @@ public sealed class ShapeFitterTests
         LoupedeckConfig wider = ConfigWith(FullPage("key"));
         ShapeFitter.Fit(wider, Grid(5, 3));
         Assert.Equal("key8", CommandAt(FirstPage(wider), 10));
-    }
-
-    [Fact]
-    public void SurplusKeysOfImportedPagesAreParkedBelowTheGrid()
-    {
-        TouchButtonPage page = FullPage("key", 15);
-        LoupedeckConfig config = ConfigWith(page);
-        ShapeFitter.Fit(config, Grid(4, 3));
-        Assert.Equal(15, page.TouchButtons.Count);
-
-        ShapeFitter.Fit(config, Grid(5, 3));
-        AssertGrid(page, 15);
-        Assert.Equal([(3, 0, "key12"), (3, 1, "key13"), (3, 2, "key14")],
-            page.ParkedKeys.Select(key => (key.Row, key.Column, key.Button.Command.LegacySource)));
-        ShapeFitter.Fit(config, Grid(4, 4));
-        Assert.Equal("key12", CommandAt(page, 12));
     }
 
     [Fact]
