@@ -64,8 +64,9 @@
     <Grid Name="Root" Background="Black" ClipToBounds="True">
         <Grid.ContextMenu>
             <ContextMenu>
-                <MenuItem Header="{loc:Tr DesktopDeck_AlwaysOnTop}" ToggleType="CheckBox" IsChecked="{Binding Topmost}" />
-                <MenuItem Header="{loc:Tr DesktopDeck_Frameless}" ToggleType="CheckBox" IsChecked="{Binding Frameless}" />
+                <!-- TwoWay: a MenuItem only reads IsChecked by default, so a click would change nothing but the mark. -->
+                <MenuItem Header="{loc:Tr DesktopDeck_AlwaysOnTop}" ToggleType="CheckBox" IsChecked="{Binding Topmost, Mode=TwoWay}" />
+                <MenuItem Header="{loc:Tr DesktopDeck_Frameless}" ToggleType="CheckBox" IsChecked="{Binding Frameless, Mode=TwoWay}" />
                 <Separator />
                 <MenuItem Header="{loc:Tr DesktopDeck_Close}" Command="{Binding CloseCommand}" />
             </ContextMenu>
