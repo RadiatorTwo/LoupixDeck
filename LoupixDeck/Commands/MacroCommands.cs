@@ -99,6 +99,7 @@ public class KeyCombinationCommand(IUInputKeyboard uInputKeyboard) : IExecutable
     ["Steps"],
     [typeof(string)],
     ParameterPickers = [ParameterPicker.KeySequence],
+    LastParameterTakesRest = true,
     Platform = CommandPlatform.All,
     Icon = "\U000F030C", // mdi-keyboard
     Description = "Play several key presses one after another")]
@@ -113,18 +114,23 @@ public class KeySequenceCommand(IUInputKeyboard uInputKeyboard) : IExecutableCom
     public Task Execute(string[] parameters)
     {
         // A sequence is a comma-separated list of ordinary combos, e.g. "X, Alt, Alt, Ctrl+C".
-        // The command parser already splits on ',', so each step arrives as its own parameter.
+        // It arrives as one value, so it is split here. A caller that passes the steps as separate
+        // values gets the same result.
         // The steps run one after another (unlike System.KeyCombination, which holds every key at
         // once), so the same key may appear several times — that is the point of a sequence.
-        if (parameters.Length == 0)
+        string[] steps = parameters
+            .SelectMany(p => p.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .ToArray();
+
+        if (steps.Length == 0)
         {
             Console.WriteLine("Usage: System.KeySequence(step[,step…]), e.g. System.KeySequence(X,Alt,Ctrl+C)");
             return Task.CompletedTask;
         }
 
-        for (int i = 0; i < parameters.Length; i++)
+        for (int i = 0; i < steps.Length; i++)
         {
-            string[] keys = parameters[i]
+            string[] keys = steps[i]
                 .Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
             if (keys.Length == 0)
@@ -132,7 +138,7 @@ public class KeySequenceCommand(IUInputKeyboard uInputKeyboard) : IExecutableCom
 
             uInputKeyboard.SendKeyCombination(keys);
 
-            if (i < parameters.Length - 1)
+            if (i < steps.Length - 1)
                 Thread.Sleep(StepGapMs);
         }
 
