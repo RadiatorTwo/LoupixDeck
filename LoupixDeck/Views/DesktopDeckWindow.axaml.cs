@@ -121,14 +121,28 @@ public partial class DesktopDeckWindow : Window
 
     /// <summary>Opens the window of a desktop deck, or brings it forward. Does nothing for a device that is
     /// no desktop deck or was removed. UI thread.</summary>
-    public static void ShowFor(IRemoteDeckService service, string id)
+    /// <param name="activate">Whether the window takes the focus.</param>
+    public static void ShowFor(IRemoteDeckService service, string id, bool activate = true)
     {
+        // On Linux a hidden window cannot change its frame, so it is replaced (see OnViewModelPropertyChanged).
+        if (OpenWindows.TryGetValue(id, out DesktopDeckWindow hidden) && !hidden.IsVisible && OperatingSystem.IsLinux() &&
+            hidden._viewModel.Decorations != hidden.WindowDecorations)
+        {
+            hidden._reopening = true;
+            hidden.Close();
+        }
+
         if (OpenWindows.TryGetValue(id, out DesktopDeckWindow existing))
         {
+            if (!existing.IsVisible)
+                existing.Reappear(activate);
             // Without a taskbar button, a minimized deck is only reachable from here.
             if (existing.WindowState == WindowState.Minimized)
                 existing.WindowState = WindowState.Normal;
-            existing.Activate();
+            if (activate)
+                existing.Activate();
+            else
+                existing.Raise();
             return;
         }
 
@@ -139,7 +153,56 @@ public partial class DesktopDeckWindow : Window
         DesktopDeckWindow window = new(service, viewModel);
         window.Place(service.Desktop.WindowOf(id), client.Link.Shape);
         OpenWindows[id] = window;
+        window.ShowActivated = activate;
         window.Show();
+        if (!activate)
+            window.Raise();
+    }
+
+    /// <summary>Hides the window of a deck, or shows it without taking the focus when it is hidden,
+    /// minimized or closed. UI thread.</summary>
+    public static void Toggle(IRemoteDeckService service, string id)
+    {
+        if (OpenWindows.TryGetValue(id, out DesktopDeckWindow window) && window.IsVisible &&
+            window.WindowState != WindowState.Minimized)
+        {
+            window.Disappear();
+        }
+        else
+        {
+            ShowFor(service, id, false);
+        }
+    }
+
+    /// <summary>Hides the window. The deck stays open, so it is back at once and at the next start.</summary>
+    private void Disappear()
+    {
+        ReleaseAll();
+        _coverPointers.Clear();
+        EndSlide();
+        _saveTimer.Stop();
+        SavePlace();
+        Hide();
+    }
+
+    /// <summary>Shows the hidden window at its place, or on another screen when that is gone.</summary>
+    private void Reappear(bool activate)
+    {
+        ShowActivated = activate;
+        Show();
+        // After showing it, because a window manager may place a window anew that was hidden.
+        if (WindowState == WindowState.Normal && _service.Desktop.Open(_id) is { } client)
+            Place(_service.Desktop.WindowOf(_id), client.Link.Shape);
+    }
+
+    /// <summary>Puts the window above the others without giving it the focus.</summary>
+    private void Raise()
+    {
+        if (Topmost)
+            return;
+
+        SetCurrentValue(TopmostProperty, true);
+        SetCurrentValue(TopmostProperty, false);
     }
 
     /// <summary>Puts the window where it was, or centred on the primary screen when that is gone.</summary>

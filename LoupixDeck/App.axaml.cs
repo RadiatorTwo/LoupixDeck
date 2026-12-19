@@ -304,6 +304,15 @@ public partial class App : Application
                 {
                     Console.WriteLine($"[DesktopDeck] Could not restore the desktop decks: {ex}");
                 }
+
+                try
+                {
+                    root.GetRequiredService<Services.RemoteDeck.DesktopDeckHotkeys>().Start();
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[DesktopDeck] Could not listen for the hotkeys: {ex}");
+                }
             }
 
             // Configs that use commands of plugins that are not installed (issue #234): point to the store.

@@ -5,6 +5,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LoupixDeck.Localization;
+using LoupixDeck.Services.Hotkeys;
 using LoupixDeck.Services.RemoteDeck;
 using LoupixDeck.Utils;
 using LoupixDeck.ViewModels.Base;
@@ -117,6 +118,44 @@ public sealed partial class RemoteDecksViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private void ApplyTopmost(RemoteDeviceRow row) =>
         _service.SetDesktopWindow(row.Id, _service.Desktop.WindowOf(row.Id) with { Topmost = row.Topmost });
+
+    public bool IsHotkeySupported => HotkeyCombination.IsSupported;
+
+    public string HotkeyHint => Loc.Tr(OperatingSystem.IsLinux() ? "RemoteDecks_HotkeyHintLinux" : "RemoteDecks_HotkeyHint");
+
+    /// <summary>Records the hotkey that shows and hides the deck.</summary>
+    [RelayCommand]
+    private async Task RecordHotkey(RemoteDeviceRow row)
+    {
+        row.HotkeyError = null;
+        KeyCaptureRequest request = new() { OfferPresets = false };
+        KeyCaptureViewModel capture = new();
+        capture.Initialize(request);
+        // Not through the dialog service: that belongs to a device, and there may be none.
+        Views.KeyCapture dialog = new()
+        {
+            DataContext = capture,
+            WindowStartupLocation = Avalonia.Controls.WindowStartupLocation.CenterOwner
+        };
+        await dialog.ShowDialog(WindowHelper.GetActiveWindow() ?? WindowHelper.GetMainWindow());
+        if (string.IsNullOrEmpty(request.CapturedKeys))
+            return;
+
+        if (HotkeyCombination.Parse(request.CapturedKeys) == null)
+        {
+            row.HotkeyError = Loc.Tr("RemoteDecks_HotkeyInvalid", request.CapturedKeys);
+            return;
+        }
+
+        await Change(() => _service.SetDesktopHotkey(row.Id, request.CapturedKeys), "RemoteDecks_DesktopNotSaved");
+    }
+
+    [RelayCommand]
+    private Task ClearHotkey(RemoteDeviceRow row)
+    {
+        row.HotkeyError = null;
+        return Change(() => _service.SetDesktopHotkey(row.Id, null), "RemoteDecks_DesktopNotSaved");
+    }
 
     /// <summary><paramref name="baseName"/>, or with the first number from 2 on that no deck has.</summary>
     public static string NextDesktopName(string baseName, IEnumerable<string> names)

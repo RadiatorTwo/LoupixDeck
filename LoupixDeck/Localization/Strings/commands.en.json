@@ -180,6 +180,8 @@
   "Restore another device from its config": "Restore another device from its config",
   "Blank the display and LEDs of another device": "Blank the display and LEDs of another device",
   "Toggle another device on or off": "Toggle another device on or off",
+  "Show/Hide Desktop Deck": "Show/Hide Desktop Deck",
+  "Show a desktop deck, or hide it when it is visible": "Show a desktop deck, or hide it when it is visible",
   "Increase the display brightness of another device by a step (0–100%)": "Increase the display brightness of another device by a step (0–100%)",
   "Decrease the display brightness of another device by a step (0–100%)": "Decrease the display brightness of another device by a step (0–100%)",
   "Stop Companion Group": "Stop Companion Group",

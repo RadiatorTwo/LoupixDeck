@@ -16,6 +16,9 @@ public sealed record RemoteDevice(string Id, string Name, string Kind, bool IsRe
 
     /// <summary>The window of a desktop deck; null for any other device.</summary>
     public DesktopWindowState Window { get; init; }
+
+    /// <summary>The hotkey that shows and hides a desktop deck, such as "Ctrl+Alt+D"; null for none.</summary>
+    public string Hotkey { get; init; }
 }
 
 /// <summary>
@@ -153,6 +156,14 @@ public sealed class RemoteDeviceStore
         }
     }
 
+    /// <summary>Stores the hotkey of a desktop deck; null or empty for none. Throws and changes nothing when
+    /// it cannot be written.</summary>
+    public void SetHotkey(string id, string hotkey) => Update(() =>
+    {
+        if (Find(id) is { Kind: DesktopKind } device)
+            device.Hotkey = string.IsNullOrWhiteSpace(hotkey) ? null : hotkey.Trim();
+    });
+
     /// <summary>Records a connection and the name the device goes by now. Not worth refusing a device
     /// for, so a write error is only logged.</summary>
     public void Seen(string id, string name)
@@ -277,7 +288,8 @@ public sealed class RemoteDeviceStore
         new(device.Id, device.Name ?? device.Id, device.Kind, device.TokenHash == null, device.LastSeen,
             RemoteDeckShape.From(device.Columns, device.Rows, device.Dials, device.Kind == DesktopKind))
         {
-            Window = device.Kind == DesktopKind ? device.Window ?? DesktopWindowState.Default : null
+            Window = device.Kind == DesktopKind ? device.Window ?? DesktopWindowState.Default : null,
+            Hotkey = device.Kind == DesktopKind ? device.Hotkey : null
         };
 
     private static string NewId() => RandomNumberGenerator.GetHexString(16, true);
@@ -307,6 +319,7 @@ public sealed class RemoteDeviceStore
         public int? DisplayShortSide { get; set; }
         public int? DisplayLongSide { get; set; }
         public DesktopWindowState Window { get; set; }
+        public string Hotkey { get; set; }
         [JsonExtensionData] public Dictionary<string, JsonElement> Unknown { get; set; }
     }
 }

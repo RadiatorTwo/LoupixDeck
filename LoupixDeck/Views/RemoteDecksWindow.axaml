@@ -27,7 +27,7 @@
                     <ItemsControl ItemsSource="{Binding DesktopRows}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:RemoteDeviceRow">
-                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="8" Margin="0,4">
+                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="8" Margin="0,4">
                                     <StackPanel VerticalAlignment="Center" Spacing="4">
                                         <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                                         <CheckBox Content="{loc:Tr DesktopDeck_AlwaysOnTop}" IsChecked="{Binding Topmost, Mode=TwoWay}"
@@ -59,10 +59,28 @@
                                                 Command="{Binding $parent[Window].((vm:RemoteDecksViewModel)DataContext).ApplyShapeCommand}"
                                                 CommandParameter="{Binding}" />
                                     </WrapPanel>
+                                    <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Spacing="4"
+                                                IsVisible="{Binding $parent[Window].((vm:RemoteDecksViewModel)DataContext).IsHotkeySupported}">
+                                        <WrapPanel ItemSpacing="8" LineSpacing="8">
+                                            <TextBlock Classes="label" VerticalAlignment="Center" Text="{loc:Tr RemoteDecks_Hotkey}" />
+                                            <TextBlock Classes="value" VerticalAlignment="Center" Text="{Binding HotkeyText}" />
+                                            <Button Content="{loc:Tr RemoteDecks_HotkeyRecord}"
+                                                    Command="{Binding $parent[Window].((vm:RemoteDecksViewModel)DataContext).RecordHotkeyCommand}"
+                                                    CommandParameter="{Binding}" />
+                                            <Button Content="{loc:Tr RemoteDecks_HotkeyClear}" IsVisible="{Binding HasHotkey}"
+                                                    Command="{Binding $parent[Window].((vm:RemoteDecksViewModel)DataContext).ClearHotkeyCommand}"
+                                                    CommandParameter="{Binding}" />
+                                        </WrapPanel>
+                                        <TextBlock Classes="hint" TextWrapping="Wrap" Foreground="#E6A23C"
+                                                   IsVisible="{Binding HasHotkeyError}" Text="{Binding HotkeyError}" />
+                                    </StackPanel>
                                 </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    <StackPanel IsVisible="{Binding !HasNoDesktopDecks}">
+                        <TextBlock Classes="hint" TextWrapping="Wrap" IsVisible="{Binding IsHotkeySupported}" Text="{Binding HotkeyHint}" />
+                    </StackPanel>
                     <TextBlock Classes="hint" TextWrapping="Wrap" IsVisible="{Binding !HasNoDesktopDecks}"
                                Text="{Binding DesktopShapeHint}" />
                     <Button Classes="accent" Content="{loc:Tr RemoteDecks_DesktopAdd}" Command="{Binding AddDesktopDeckCommand}" />

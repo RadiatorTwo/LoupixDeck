@@ -21,6 +21,9 @@ public sealed record RemoteDeviceInfo(string Id, string Name, bool IsRemoved, bo
 
     /// <summary>The window of a desktop deck stays above other windows.</summary>
     public bool Topmost { get; init; }
+
+    /// <summary>The hotkey that shows and hides a desktop deck; null for none.</summary>
+    public string Hotkey { get; init; }
 }
 
 /// <summary>What the pairing QR code shows.</summary>
@@ -89,6 +92,11 @@ public interface IRemoteDeckService
 
     /// <summary>Stores where the window of a desktop deck is and how it behaves. Never throws.</summary>
     void SetDesktopWindow(string deviceId, DesktopWindowState window);
+
+    /// <summary>Gives a desktop deck the hotkey that shows and hides it; null for none.</summary>
+    /// <exception cref="IOException">The change could not be stored and does not apply.
+    /// <see cref="UnauthorizedAccessException"/> means the same.</exception>
+    void SetDesktopHotkey(string deviceId, string hotkey);
 }
 
 public sealed class RemoteDeckService : IRemoteDeckService, IAsyncDisposable
@@ -140,7 +148,8 @@ public sealed class RemoteDeckService : IRemoteDeckService, IAsyncDisposable
         .. _store.Devices.Select(d => new RemoteDeviceInfo(d.Id, d.Name, d.IsRemoved, _server.IsConnected(d.Id), d.LastSeen, d.Shape)
         {
             IsDesktop = d.IsDesktop,
-            Topmost = d.Window?.Topmost ?? false
+            Topmost = d.Window?.Topmost ?? false,
+            Hotkey = d.Hotkey
         })
     ];
 
@@ -196,6 +205,8 @@ public sealed class RemoteDeckService : IRemoteDeckService, IAsyncDisposable
     public RemoteDevice AddDesktopDeck(string name) => _store.AddDesktop(name);
 
     public void SetDesktopWindow(string deviceId, DesktopWindowState window) => _store.SetWindow(deviceId, window);
+
+    public void SetDesktopHotkey(string deviceId, string hotkey) => _store.SetHotkey(deviceId, hotkey);
 
     private bool IsDesktop(string deviceId) =>
         deviceId != null && _store.Devices.Any(d => d.Id == deviceId && d.IsDesktop);

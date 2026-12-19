@@ -31,6 +31,10 @@ public sealed class KeyCaptureRequest
     /// <summary>What the dialog may record.</summary>
     public KeyCaptureMode Mode { get; set; } = KeyCaptureMode.Combination;
 
+    /// <summary>Whether the dialog offers shortcuts that already exist, such as Copy. They are there to be
+    /// sent; a new global shortcut must not be one of them.</summary>
+    public bool OfferPresets { get; set; } = true;
+
     /// <summary>Set by the dialog on confirm; null when it was cancelled.</summary>
     public string CapturedKeys { get; set; }
 }
@@ -137,11 +141,11 @@ public sealed class KeyCaptureViewModel : DialogViewModelBase<KeyCaptureRequest,
         OnPropertyChanged(nameof(IsSequence));
         OnPropertyChanged(nameof(DialogTitle));
         OnPropertyChanged(nameof(Prompt));
-        SetPresets(CommonPresets());
+        SetPresets(_request.OfferPresets ? CommonPresets() : []);
         Refresh();
 
         // Only a single combination shows the list, so only that reads this computer's shortcuts.
-        if (Mode == KeyCaptureMode.Combination)
+        if (Mode == KeyCaptureMode.Combination && _request.OfferPresets)
             _ = AddMachinePresetsAsync();
     }
 
