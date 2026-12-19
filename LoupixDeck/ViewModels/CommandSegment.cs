@@ -316,6 +316,11 @@ public partial class CommandSegment
         ? _displayName
         : IsUnavailable ? Loc.Tr("Command_UnavailableChip", ShellText) : ShellText;
 
+    /// <summary>Title of the segment's card in the Parameters tab. Unlike <see cref="DisplayName"/> it
+    /// does not repeat a shell command's text, which the field below it shows. A command of a missing
+    /// plugin is titled with its own name.</summary>
+    public string CardTitle => !IsKnown && IsUnavailable ? CommandName : _displayName;
+
     public ObservableCollection<CommandParameter> Parameters { get; } = [];
 
     /// <summary>

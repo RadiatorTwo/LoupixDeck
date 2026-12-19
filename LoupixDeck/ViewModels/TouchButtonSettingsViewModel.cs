@@ -1722,8 +1722,8 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
         }
     }
 
-    /// <summary>Commands of the sequence(s) that declare parameters — one card each in the
-    /// Parameters tab, the same rows as the chip flyout.</summary>
+    /// <summary>Commands of the sequence(s) with something to edit: declared parameters, or the text
+    /// of a shell or unknown command. One card each in the Parameters tab.</summary>
     public ObservableCollection<CommandSegment> ParameterSegments { get; } = [];
 
     /// <summary>True when at least one command in the sequence has parameters to edit.</summary>
@@ -1753,7 +1753,7 @@ public partial class TouchButtonSettingsViewModel : DialogViewModelBase<TouchBut
         ParameterSegments.Clear();
         foreach (CommandSegment segment in CommandSlots.SelectMany(slot => slot.Commands))
         {
-            if (segment is { IsKnown: true, Parameters.Count: > 0 })
+            if (!segment.IsKnown || segment.Parameters.Count > 0)
                 ParameterSegments.Add(segment);
         }
 
