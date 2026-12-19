@@ -10,6 +10,6 @@ namespace LoupixDeck.Services.RemoteDeck;
 /// <param name="Open">The window was open when the app last ended, so it opens again at the next start.</param>
 public sealed record DesktopWindowState(double? X, double? Y, double? Width, double? Height, bool Topmost, bool Frameless, bool Open)
 {
-    /// <summary>A new deck: placed by the app, above other windows, with a frame, open.</summary>
-    public static DesktopWindowState Default { get; } = new(null, null, null, null, true, false, true);
+    /// <summary>A new deck: placed by the app, above other windows, without a frame, open.</summary>
+    public static DesktopWindowState Default { get; } = new(null, null, null, null, true, true, true);
 }

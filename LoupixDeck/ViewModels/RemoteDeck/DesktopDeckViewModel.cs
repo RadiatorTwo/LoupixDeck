@@ -121,8 +121,9 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
     [NotifyPropertyChangedFor(nameof(Decorations))]
     public partial bool Frameless { get; set; }
 
-    /// <summary>Without a frame the window keeps a border, so it can still be resized.</summary>
-    public WindowDecorations Decorations => Frameless ? WindowDecorations.BorderOnly : WindowDecorations.Full;
+    /// <summary>Not <see cref="WindowDecorations.BorderOnly"/>, which leaves a grey bar at the top on Windows.
+    /// The window resizes itself at its edges instead.</summary>
+    public WindowDecorations Decorations => Frameless ? WindowDecorations.None : WindowDecorations.Full;
 
     /// <summary>The picture behind everything, made by LoupixDeck in the size of the window.</summary>
     [ObservableProperty]

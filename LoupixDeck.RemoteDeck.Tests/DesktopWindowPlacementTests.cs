@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Controls;
 using LoupixDeck.Services.RemoteDeck;
 using LoupixDeck.Views;
 
@@ -43,4 +44,19 @@ public sealed class DesktopWindowPlacementTests
     [Fact]
     public void WindowPlacementWithoutScreensKeepsSaved() =>
         Assert.Equal(new PixelRect(10, 20, 500, 400), DesktopWindowPlacement.Fit(Saved(10, 20, 500, 400), [], DefaultSize));
+
+    [Theory]
+    [InlineData(0, 0, WindowEdge.NorthWest)]
+    [InlineData(15, 2, WindowEdge.NorthWest)]
+    [InlineData(300, 2, WindowEdge.North)]
+    [InlineData(599, 2, WindowEdge.NorthEast)]
+    [InlineData(2, 50, WindowEdge.West)]
+    [InlineData(595, 50, WindowEdge.East)]
+    [InlineData(2, 99, WindowEdge.SouthWest)]
+    [InlineData(300, 95, WindowEdge.South)]
+    [InlineData(590, 95, WindowEdge.SouthEast)]
+    [InlineData(10, 10, null)]
+    [InlineData(300, 50, null)]
+    public void WindowWithoutAFrameIsResizedAtItsEdges(double x, double y, WindowEdge? edge) =>
+        Assert.Equal(edge, DesktopWindowPlacement.EdgeAt(new Point(x, y), new Size(600, 100)));
 }
