@@ -128,7 +128,7 @@ public sealed partial class RemoteDecksViewModel : ViewModelBase, IDisposable
     private async Task RecordHotkey(RemoteDeviceRow row)
     {
         row.HotkeyError = null;
-        KeyCaptureRequest request = new();
+        KeyCaptureRequest request = new() { OfferPresets = false };
         KeyCaptureViewModel capture = new();
         capture.Initialize(request);
         // Not through the dialog service: that belongs to a device, and there may be none.
