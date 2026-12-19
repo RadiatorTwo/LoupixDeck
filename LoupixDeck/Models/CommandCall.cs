@@ -32,7 +32,8 @@ public sealed class CommandCall : IEquatable<CommandCall>
         new(name ?? string.Empty, (parameters ?? []).Select(p => p ?? string.Empty).ToArray(), null);
 
     /// <summary>A call in the legacy text syntax, kept verbatim.</summary>
-    /// <param name="segment">One segment of a chain, without <c>&amp;&amp;</c>.</param>
+    /// <param name="segment">One command. A <c>&amp;&amp;</c> in it belongs to the command (a shell
+    /// command line) and does not split it.</param>
     public static CommandCall FromText(string segment)
     {
         string text = segment ?? string.Empty;
