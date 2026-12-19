@@ -31,6 +31,11 @@ internal static class WindowsVkNames
         [0x78] = "F9", [0x79] = "F10", [0x7A] = "F11", [0x7B] = "F12",
     };
 
+    /// <summary>Whether the hook reports the key with this canonical name.</summary>
+    public static bool IsKnown(string name) =>
+        (name is [>= 'a' and <= 'z'] or [>= '0' and <= '9']) ||
+        Special.Values.Contains(name, StringComparer.OrdinalIgnoreCase);
+
     public static bool TryGetName(int vk, out string name)
     {
         if (Special.TryGetValue(vk, out name))

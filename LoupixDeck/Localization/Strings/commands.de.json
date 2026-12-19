@@ -180,6 +180,8 @@
   "Restore another device from its config": "Ein anderes Gerät aus seiner Konfiguration wiederherstellen",
   "Blank the display and LEDs of another device": "Display und LEDs eines anderen Geräts ausschalten",
   "Toggle another device on or off": "Ein anderes Gerät ein- oder ausschalten",
+  "Show/Hide Desktop Deck": "Desktop-Deck ein-/ausblenden",
+  "Show a desktop deck, or hide it when it is visible": "Ein Desktop-Deck einblenden oder, wenn es sichtbar ist, ausblenden",
   "Increase the display brightness of another device by a step (0–100%)": "Die Displayhelligkeit eines anderen Geräts um einen Schritt erhöhen (0–100 %)",
   "Decrease the display brightness of another device by a step (0–100%)": "Die Displayhelligkeit eines anderen Geräts um einen Schritt verringern (0–100 %)",
   "Stop Companion Group": "Companion-Gruppe stoppen",

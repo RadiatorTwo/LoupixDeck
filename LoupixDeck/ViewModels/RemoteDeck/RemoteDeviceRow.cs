@@ -38,6 +38,22 @@ public sealed partial class RemoteDeviceRow : ObservableObject
     [ObservableProperty]
     public partial bool Topmost { get; set; }
 
+    /// <summary>The hotkey that shows and hides a desktop deck; null for none.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasHotkey), nameof(HotkeyText))]
+    public partial string Hotkey { get; private set; }
+
+    public bool HasHotkey => !string.IsNullOrEmpty(Hotkey);
+
+    public string HotkeyText => HasHotkey ? Hotkey : Loc.Tr("RemoteDecks_HotkeyNone");
+
+    /// <summary>Why the recorded keys were not taken, or null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasHotkeyError))]
+    public partial string HotkeyError { get; set; }
+
+    public bool HasHotkeyError => !string.IsNullOrEmpty(HotkeyError);
+
     [ObservableProperty]
     public partial string Name { get; private set; }
 
@@ -83,6 +99,7 @@ public sealed partial class RemoteDeviceRow : ObservableObject
         Name = device.Name;
         IsConnected = device.IsConnected;
         Topmost = device.Topmost;
+        Hotkey = device.Hotkey;
         StatusText = device.IsDesktop ? string.Empty
             : device.IsConnected || device.LastSeen == null
             ? Loc.Tr("RemoteDecks_Connected")

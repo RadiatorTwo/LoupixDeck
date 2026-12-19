@@ -291,6 +291,8 @@ public static class ServiceCollectionExtensions
 
         // Remote decks: the server phones connect to and the devices paired with it.
         collection.AddSingleton<Services.RemoteDeck.IRemoteDeckService, Services.RemoteDeck.RemoteDeckService>();
+        collection.AddSingleton<Services.RemoteDeck.IDesktopDeckSwitch, Services.RemoteDeck.DesktopDeckSwitch>();
+        collection.AddSingleton<Services.RemoteDeck.DesktopDeckHotkeys>();
 
         // Companion system: the master/companion relationships between devices live in one
         // companions.json (they span devices, so they are not part of any device config), and
@@ -340,6 +342,7 @@ public static class ServiceCollectionExtensions
 
         // Re-expose the root singletons device-bound services depend on.
         collection.Forward<IConfigService>(root);
+        collection.Forward<Services.RemoteDeck.IDesktopDeckSwitch>(root);
         collection.Forward<IAssetService>(root);
         collection.Forward<IIconPackService>(root);
         collection.Forward<IAutostartService>(root);
@@ -509,6 +512,7 @@ public static class ServiceCollectionExtensions
         collection.AddSingleton<IMenuContributor, ProfileMenuContributor>();
         collection.AddSingleton<IMenuContributor, CompanionMenuContributor>();
         collection.AddSingleton<IMenuContributor, OtherDevicesMenuContributor>();
+        collection.AddSingleton<IMenuContributor, DesktopDeckMenuContributor>();
         collection.AddSingleton<IMenuContributor, DisplayTestMenuContributor>();
         collection.AddSingleton<IMenuContributor, DialPresetMenuContributor>();
         collection.AddSingleton<IPluginMenuSource, PluginMenuContributor>();
