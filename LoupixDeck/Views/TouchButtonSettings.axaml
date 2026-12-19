@@ -1658,7 +1658,7 @@
                 </TabItem>
 
                 <!-- Parameters of the commands in the sequence (issue #305). The same rows as
-                     the chip flyout; shown whenever a command has parameters. -->
+                     the chip flyout; shown whenever a command has parameters or is a shell command. -->
                 <TabItem Header="{loc:Tr TouchButton_Parameters}" IsVisible="{Binding ShowParametersTab}">
                     <ScrollViewer VerticalScrollBarVisibility="Auto"
                                   HorizontalScrollBarVisibility="Disabled">
@@ -1667,9 +1667,22 @@
                                 <DataTemplate DataType="{x:Type vm:CommandSegment}">
                                     <Border Classes="editor-panel" Margin="0,0,0,8">
                                         <StackPanel Spacing="8">
-                                            <TextBlock Classes="panel-title" Text="{Binding DisplayName}" />
+                                            <TextBlock Classes="panel-title" Text="{Binding CardTitle}" />
                                             <ItemsControl ItemsSource="{Binding Parameters}"
+                                                          IsVisible="{Binding IsKnown}"
                                                           ItemTemplate="{StaticResource CommandParameterTemplate}" />
+                                            <!-- A shell (or unknown) command is one free text: the whole
+                                                 width, wrapped, but without line breaks of its own. -->
+                                            <StackPanel Spacing="4" IsVisible="{Binding !IsKnown}">
+                                                <TextBlock Classes="editor-label"
+                                                           Text="{loc:Tr TouchButton_Command}" />
+                                                <TextBox Text="{Binding ShellText, Mode=TwoWay}"
+                                                         TextWrapping="Wrap" />
+                                                <TextBlock Classes="editor-label"
+                                                           TextWrapping="Wrap"
+                                                           Text="{Binding UnavailableHint}"
+                                                           IsVisible="{Binding IsUnavailable}" />
+                                            </StackPanel>
                                         </StackPanel>
                                     </Border>
                                 </DataTemplate>

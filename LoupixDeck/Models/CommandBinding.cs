@@ -67,6 +67,14 @@ public sealed class CommandBinding : IReadOnlyList<CommandCall>, IEquatable<Comm
     /// <summary>True when every call is in the legacy text syntax.</summary>
     public bool IsAllText => _calls.All(c => c.IsText);
 
+    /// <summary>
+    /// True when <see cref="ToLegacyString"/> reads back as the same calls. False for a structured
+    /// call, and for a text call that holds <c>&amp;&amp;</c> itself (a shell command line typed into
+    /// one chip), which the legacy syntax would split into several commands.
+    /// </summary>
+    public bool CanStoreAsLegacyString =>
+        IsAllText && (LegacySource != null || !_calls.Any(c => c.Text.Contains("&&", StringComparison.Ordinal)));
+
     public int Count => _calls.Length;
 
     public CommandCall this[int index] => _calls[index];

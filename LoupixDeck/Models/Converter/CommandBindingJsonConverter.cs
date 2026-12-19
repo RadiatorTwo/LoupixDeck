@@ -11,7 +11,8 @@ namespace LoupixDeck.Models.Converter;
 /// before structured storage) and the array form below.</para>
 /// <para>Writes a chain of text calls only as the legacy string, so a file that was loaded and saved
 /// without edits keeps its command strings byte for byte, and an empty chain as <c>""</c>. A chain
-/// with a structured call is written as an array:</para>
+/// with a structured call, or with a text call that holds <c>&amp;&amp;</c> itself (a shell command
+/// line), is written as an array:</para>
 /// <code>
 /// [ { "Name": "System.PasteText", "Parameters": ["a, b\n\n"] }, { "Text": "notepad.exe" } ]
 /// </code>
@@ -55,7 +56,7 @@ public sealed class CommandBindingJsonConverter : JsonConverter<CommandBinding>
     {
         if (chain == null)
             return JValue.CreateNull();
-        if (chain.IsAllText)
+        if (chain.CanStoreAsLegacyString)
             return new JValue(chain.ToLegacyString());
 
         JArray array = [];
