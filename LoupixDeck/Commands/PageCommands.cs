@@ -115,6 +115,69 @@ public class TogglePageCommand(IDeviceController controller) : IExecutableComman
     }
 }
 
+// ── Centre wheel pages (Loupedeck CT, issue #807) ──────────────────────────────────────
+// The wheel pages of the current wheel host: the workspace's own wheel pages, or those of the
+// current touch page when the wheel follows the touch pages. Run on the UI thread, like the
+// device view's wheel pager.
+
+[Command("System.NextWheelPage", "Next Centre Wheel Page", "Pages", RequiresWheel = true,
+    Description = "Go to the next centre wheel page")]
+public class NextWheelPageCommand(LoupedeckLiveSController loupedeck) : IExecutableCommand
+{
+    public Task Execute(string[] parameters)
+    {
+        if (parameters.Length != 0)
+        {
+            Console.WriteLine("Invalid Parameter count");
+            return Task.CompletedTask;
+        }
+
+        if (loupedeck.WheelScreenSize <= 0) return Task.CompletedTask;
+        return Dispatcher.UIThread.InvokeAsync(() => loupedeck.StepWheelMode(1)).GetTask();
+    }
+}
+
+[Command("System.PreviousWheelPage", "Previous Centre Wheel Page", "Pages", RequiresWheel = true,
+    Description = "Go to the previous centre wheel page")]
+public class PreviousWheelPageCommand(LoupedeckLiveSController loupedeck) : IExecutableCommand
+{
+    public Task Execute(string[] parameters)
+    {
+        if (parameters.Length != 0)
+        {
+            Console.WriteLine("Invalid Parameter count");
+            return Task.CompletedTask;
+        }
+
+        if (loupedeck.WheelScreenSize <= 0) return Task.CompletedTask;
+        return Dispatcher.UIThread.InvokeAsync(() => loupedeck.StepWheelMode(-1)).GetTask();
+    }
+}
+
+[Command("System.GotoWheelPage", "Go to Centre Wheel Page by number", "Pages",
+    parameterTemplate: "({Page})",
+    parameterNames: ["Page"],
+    parameterTypes: [typeof(int)],
+    RequiresWheel = true,
+    Description = "Jump to a centre wheel page by number")]
+public class GotoWheelPageCommand(LoupedeckLiveSController loupedeck) : IExecutableCommand
+{
+    public Task Execute(string[] parameters)
+    {
+        if (parameters.Length != 1 || !int.TryParse(parameters[0], out var page))
+        {
+            Console.WriteLine("Usage: System.GotoWheelPage(pageNumber) — 1-based");
+            return Task.CompletedTask;
+        }
+
+        return Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            if (!loupedeck.GotoWheelMode(page - 1))
+                Console.WriteLine($"Centre wheel page {page} not available");
+        }).GetTask();
+    }
+}
+
 // ── Rotary pages — global (both columns on side-strip devices) ─────────────────────────
 
 [Command("System.NextRotaryPage", "Next Rotary Page", "Pages", Description = "Go to the next rotary page")]
