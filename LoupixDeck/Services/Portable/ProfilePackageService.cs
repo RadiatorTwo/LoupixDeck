@@ -2,6 +2,8 @@ using System.IO.Compression;
 using System.Reflection;
 using Avalonia.Threading;
 using LoupixDeck.Controllers;
+using LoupixDeck.Localization;
+using LoupixDeck.LoupedeckDevice.Device;
 using LoupixDeck.Models;
 using LoupixDeck.Models.Macros;
 using LoupixDeck.Models.Portable;
@@ -168,6 +170,9 @@ public sealed class ProfilePackageService(
                 SourceRows = deviceInfo?.Geometry?.Rows,
                 SourceRotaryButtonCount = deviceService.RotaryButtonCount,
                 SourceHasSideStrips = pageManager.HasIndependentRotarySides,
+                SourceDialLabelsKeepKeysClear = deviceService.Device is LoupedeckLiveSDevice && config.DialLabelsEnabled
+                    ? config.DialLabelsKeepKeysClear
+                    : null,
                 AppVersion = ResolveAppVersion(),
                 ExportedUtc = DateTimeOffset.UtcNow,
                 CompanionDevices = payload.Companions?.Select(part => part.DeviceName).ToList()
@@ -1041,6 +1046,8 @@ public sealed class ProfilePackageService(
                 return ProfilePackageResult.Fail("Unsupported package content.", warnings);
         }
 
+        EnableDialLabels(analysis, payload, warnings);
+
         controller.SaveConfig();
 
         ApplyCompanionParts(analysis, options, payload, warnings);
@@ -1360,6 +1367,50 @@ public sealed class ProfilePackageService(
             }
         }
     }
+
+    /// <summary>
+    /// Switches the dial labels on when the imported item has some and this Live S shows none, so
+    /// they appear without a trip to the settings (issue #808). The keep-clear choice of the source
+    /// device comes along when the package names it; an older package leaves it as it is. Labels
+    /// already on are left alone, keep-clear included: both settings apply to every profile.
+    /// </summary>
+    private void EnableDialLabels(ProfilePackageAnalysis analysis, ProfilePackagePayload payload, List<string> warnings)
+    {
+        if (deviceService.Device is not LoupedeckLiveSDevice || config.DialLabelsEnabled)
+            return;
+        if (!HasDialLabels(analysis.Manifest.Kind, payload))
+            return;
+
+        if (analysis.Manifest.SourceDialLabelsKeepKeysClear is { } keepClear)
+        {
+            config.DialLabelsKeepKeysClear = keepClear;
+            config.DialLabelsLayoutPrompted = true;
+        }
+
+        config.DialLabelsEnabled = true;
+        warnings.Add(Loc.Tr("ProfileImport_DialLabelsEnabled"));
+    }
+
+    /// <summary>True when a rotary page of the imported item has a dial label.</summary>
+    private static bool HasDialLabels(PackageKind kind, ProfilePackagePayload payload)
+    {
+        IEnumerable<RotaryButtonPage> pages = kind switch
+        {
+            PackageKind.Profile => (payload.Profile?.Workspaces ?? []).SelectMany(AllRotaryPages),
+            PackageKind.Workspace => AllRotaryPages(payload.Workspace),
+            PackageKind.RotaryPage when payload.RotaryPage != null => [payload.RotaryPage],
+            _ => []
+        };
+
+        return pages.Any(page => page?.RotaryButtons?.Any(dial => dial?.DialLabel != null) == true);
+    }
+
+    private static IEnumerable<RotaryButtonPage> AllRotaryPages(Workspace workspace) =>
+        workspace == null
+            ? []
+            : (workspace.RotaryButtonPages ?? [])
+                .Concat(workspace.LeftRotaryButtonPages ?? [])
+                .Concat(workspace.RightRotaryButtonPages ?? []);
 
     private void EnablePlugins(ProfilePackageAnalysis analysis, ProfilePackageImportOptions options,
         List<string> warnings)

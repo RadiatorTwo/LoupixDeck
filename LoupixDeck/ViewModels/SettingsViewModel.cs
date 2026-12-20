@@ -807,6 +807,8 @@ public partial class SettingsViewModel : DialogViewModelBase<DialogResult>
             Dispatcher.UIThread.Post(RefreshInheritedWallpapers);
         else if (e.PropertyName == nameof(LoupedeckConfig.CurrentWheelHost))
             Dispatcher.UIThread.Post(RefreshWheelBackgroundRows);
+        else if (e.PropertyName == nameof(LoupedeckConfig.DialLabelsEnabled))
+            Dispatcher.UIThread.Post(() => OnPropertyChanged(nameof(DialLabelsEnabled)));  // a profile import switches them on (#808)
     }
 
     // ───────── CT wheel backgrounds (issue #743) ─────────

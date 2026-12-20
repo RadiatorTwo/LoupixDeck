@@ -882,6 +882,7 @@
   "ProfileImport_CompanionPages": "Companion pages",
   "ProfileImport_CompanionPagesHint": "The package carries the own pages of these companions. Choose the companion of this device that receives each of them.",
   "ProfileImport_CompanionPagesIgnored": "The package carries pages of companion devices. This device leads no companion group, so only its own part is imported.",
+  "ProfileImport_DialLabelsEnabled": "The package has dial labels, so the dial labels were switched on. You can switch them off in the settings.",
   "ProfileImport_DifferentDevice": "Different device",
   "ProfileImport_DoNotImport": "Don't import",
   "ProfileImport_EnableForThisDeviceOn": "Enable for this device on import",
