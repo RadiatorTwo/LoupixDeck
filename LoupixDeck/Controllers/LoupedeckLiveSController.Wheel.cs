@@ -622,6 +622,20 @@ public partial class LoupedeckLiveSController
     }
 
     /// <summary>
+    /// Activates the wheel mode at <paramref name="index"/> (0-based) of the current page. False when
+    /// the device has no wheel or the index is out of range.
+    /// </summary>
+    public bool GotoWheelMode(int index)
+    {
+        if (deviceService.Device is not { HasWheel: true }) return false;
+        var page = config.CurrentWheelHost;
+        if (page == null || index < 0 || index >= page.WheelModes.Count) return false;
+        CloseWheelMenu(redraw: false);
+        SelectWheelModeIndex(page, index);
+        return true;
+    }
+
+    /// <summary>
     /// Adds a wheel mode after the active one and activates it: empty, or filled from
     /// <paramref name="snapshot"/> (a <see cref="Services.ButtonSnapshot"/> of a wheel mode or dial).
     /// </summary>
