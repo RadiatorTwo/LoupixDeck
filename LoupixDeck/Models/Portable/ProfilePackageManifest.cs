@@ -69,9 +69,17 @@ public sealed class ProfilePackageManifest
     public bool SourceHasSideStrips { get; set; }
 
     /// <summary>
+    /// Whether the source device showed its dial labels (Live S). Null when the device has none, and
+    /// in older packages. An import with dial labels switches them on only when this is not false
+    /// (issue #808).
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public bool? SourceDialLabelsEnabled { get; set; }
+
+    /// <summary>
     /// Set when the source device showed dial labels (Live S): whether it kept the touch buttons
     /// clear of them. Null when the labels were off or the device has none, and in older packages.
-    /// An import with dial labels into a Live S that has them off applies it (issue #808).
+    /// An import that switches the labels on applies it (issue #808).
     /// </summary>
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
     public bool? SourceDialLabelsKeepKeysClear { get; set; }

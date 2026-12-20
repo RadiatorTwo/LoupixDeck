@@ -170,7 +170,8 @@ public sealed class ProfilePackageService(
                 SourceRows = deviceInfo?.Geometry?.Rows,
                 SourceRotaryButtonCount = deviceService.RotaryButtonCount,
                 SourceHasSideStrips = pageManager.HasIndependentRotarySides,
-                SourceDialLabelsKeepKeysClear = deviceService.Device is LoupedeckLiveSDevice && config.DialLabelsEnabled
+                SourceDialLabelsEnabled = deviceService.Device is LoupedeckLiveSDevice ? config.DialLabelsEnabled : null,
+                SourceDialLabelsKeepKeysClear =deviceService.Device is LoupedeckLiveSDevice && config.DialLabelsEnabled
                     ? config.DialLabelsKeepKeysClear
                     : null,
                 AppVersion = ResolveAppVersion(),
@@ -1370,13 +1371,17 @@ public sealed class ProfilePackageService(
 
     /// <summary>
     /// Switches the dial labels on when the imported item has some and this Live S shows none, so
-    /// they appear without a trip to the settings (issue #808). The keep-clear choice of the source
-    /// device comes along when the package names it; an older package leaves it as it is. Labels
-    /// already on are left alone, keep-clear included: both settings apply to every profile.
+    /// they appear without a trip to the settings (issue #808). Not when the source device had them
+    /// off: the package then carries labels its author chose not to show. The keep-clear choice of
+    /// the source device comes along when the package names it; an older package, which names
+    /// neither, leaves it as it is. Labels already on are left alone, keep-clear included: both
+    /// settings apply to every profile.
     /// </summary>
     private void EnableDialLabels(ProfilePackageAnalysis analysis, ProfilePackagePayload payload, List<string> warnings)
     {
         if (deviceService.Device is not LoupedeckLiveSDevice || config.DialLabelsEnabled)
+            return;
+        if (analysis.Manifest.SourceDialLabelsEnabled == false)
             return;
         if (!HasDialLabels(analysis.Manifest.Kind, payload))
             return;
