@@ -585,6 +585,23 @@ public partial class LoupedeckLiveSController
         WheelModeChanged?.Invoke();
     }
 
+    /// <summary>
+    /// Puts the CT centre wheel of the active workspace back on its first page, as the dials are
+    /// when a workspace is opened (issue #806): the workspace's own wheel pages, and the wheel
+    /// modes of every touch page for a wheel that follows the touch pages. Callers redraw.
+    /// </summary>
+    private void ResetWheelPages()
+    {
+        CloseWheelMenu(redraw: false);
+
+        Workspace workspace = config.ActiveWorkspace;
+        if (workspace == null) return;
+
+        workspace.WheelPages?.WheelModeIndex = 0;
+        foreach (TouchButtonPage page in workspace.TouchButtonPages ?? [])
+            page?.WheelModeIndex = 0;
+    }
+
     /// <inheritdoc/>
     public void ReloadWheel()
     {

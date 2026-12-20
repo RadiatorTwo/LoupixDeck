@@ -1222,6 +1222,7 @@ public partial class LoupedeckLiveSController(
         await ApplyActiveProfileButtons();
 
         InitializeRotaryPages();
+        ResetWheelPages();
 
         // Whatever the panel showed when the app last let go of it is still on the glass —
         // a screensaver frame covers the gaps between the keys, which no page repaint reaches.
@@ -3924,6 +3925,7 @@ public partial class LoupedeckLiveSController(
 
             BindActiveWorkspaceTouchPages();
             InitializeRotaryPages();
+            ResetWheelPages();
 
             if (config.TouchButtonPages == null || config.TouchButtonPages.Count == 0)
             {
