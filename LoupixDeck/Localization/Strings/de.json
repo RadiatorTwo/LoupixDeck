@@ -882,6 +882,7 @@
   "ProfileImport_CompanionPages": "Companion-Seiten",
   "ProfileImport_CompanionPagesHint": "Das Paket enthält die eigenen Seiten dieser Companions. Wähle für jeden, welcher Companion dieses Geräts sie bekommt.",
   "ProfileImport_CompanionPagesIgnored": "Das Paket enthält Seiten von Companion-Geräten. Dieses Gerät führt keine Companion-Gruppe, daher wird nur sein eigener Teil importiert.",
+  "ProfileImport_DialLabelsEnabled": "Das Paket enthält Dial-Labels, daher wurden die Dial-Labels eingeschaltet. Sie lassen sich in den Einstellungen wieder ausschalten.",
   "ProfileImport_DifferentDevice": "Anderes Gerät",
   "ProfileImport_DoNotImport": "Nicht importieren",
   "ProfileImport_EnableForThisDeviceOn": "Beim Import für dieses Gerät aktivieren",

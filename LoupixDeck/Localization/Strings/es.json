@@ -882,6 +882,7 @@
   "ProfileImport_CompanionPages": "Páginas de acompañantes",
   "ProfileImport_CompanionPagesHint": "El paquete contiene las páginas propias de estos acompañantes. Elige qué acompañante de este dispositivo recibe cada una.",
   "ProfileImport_CompanionPagesIgnored": "El paquete contiene páginas de dispositivos acompañantes. Este dispositivo no dirige ningún grupo, así que solo se importa su propia parte.",
+  "ProfileImport_DialLabelsEnabled": "El paquete tiene etiquetas de dial, así que se activaron las etiquetas de dial. Puedes desactivarlas en los ajustes.",
   "ProfileImport_DifferentDevice": "Dispositivo diferente",
   "ProfileImport_DoNotImport": "No importar",
   "ProfileImport_EnableForThisDeviceOn": "Habilitar para este dispositivo al importar",
