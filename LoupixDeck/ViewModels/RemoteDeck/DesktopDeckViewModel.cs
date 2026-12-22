@@ -70,8 +70,14 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
     private (int Width, int Height)? _screen;
     private long _seenSlide;
 
-    public DesktopDeckViewModel(IRemoteDeckService service, string id, DesktopDeckClient client)
+    /// <param name="service">The remote deck service.</param>
+    /// <param name="id">The id of the deck.</param>
+    /// <param name="client">What the deck shows.</param>
+    /// <param name="canDock">Whether windows can be docked to an edge of the screen here. Otherwise the deck
+    /// is free, and what is stored stays for a session in which they can.</param>
+    public DesktopDeckViewModel(IRemoteDeckService service, string id, DesktopDeckClient client, bool canDock)
     {
+        CanDock = canDock;
         _service = service;
         _refreshes = new LatestOnly(DecodeChanged);
         Id = id;
@@ -79,6 +85,9 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
         DesktopWindowState window = service.Desktop.WindowOf(id);
         Topmost = window.Topmost;
         Frameless = window.Frameless;
+        Dock = canDock ? window.DockEdge : DeckDock.None;
+        DockReserves = window is { DockOverlay: false, DockAutoHide: false };
+        DockAutoHide = window.DockAutoHide;
         _loaded = true;
         _service.Changed += OnServiceChanged;
         Attach(client);
@@ -122,8 +131,38 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
     public partial bool Frameless { get; set; }
 
     /// <summary>Not <see cref="WindowDecorations.BorderOnly"/>, which leaves a grey bar at the top on Windows.
-    /// The window resizes itself at its edges instead.</summary>
-    public WindowDecorations Decorations => Frameless ? WindowDecorations.None : WindowDecorations.Full;
+    /// The window resizes itself at its edges instead. A docked window never has a frame.</summary>
+    public WindowDecorations Decorations => Frameless || IsDocked ? WindowDecorations.None : WindowDecorations.Full;
+
+    public bool CanDock { get; }
+
+    /// <summary>The edge of the screen the window is docked to.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsDocked), nameof(Decorations), nameof(DockOff), nameof(DockTop), nameof(DockBottom),
+        nameof(DockLeft), nameof(DockRight))]
+    public partial DeckDock Dock { get; set; }
+
+    public bool IsDocked => Dock != DeckDock.None;
+
+    /// <summary>The docked window makes room for itself, so other windows end at it. Excludes
+    /// <see cref="DockAutoHide"/>: choosing one ends the other. With neither, it lies over other windows.</summary>
+    [ObservableProperty]
+    public partial bool DockReserves { get; set; }
+
+    /// <summary>The docked window hides until the pointer is at the edge of the screen.</summary>
+    [ObservableProperty]
+    public partial bool DockAutoHide { get; set; }
+
+    // One per entry of the menu. An entry that loses its mark says nothing: another one got it.
+    public bool DockOff { get => Dock == DeckDock.None; set => SetDock(DeckDock.None, value); }
+
+    public bool DockTop { get => Dock == DeckDock.Top; set => SetDock(DeckDock.Top, value); }
+
+    public bool DockBottom { get => Dock == DeckDock.Bottom; set => SetDock(DeckDock.Bottom, value); }
+
+    public bool DockLeft { get => Dock == DeckDock.Left; set => SetDock(DeckDock.Left, value); }
+
+    public bool DockRight { get => Dock == DeckDock.Right; set => SetDock(DeckDock.Right, value); }
 
     /// <summary>The picture behind everything, made by LoupixDeck in the size of the window.</summary>
     [ObservableProperty]
@@ -196,6 +235,21 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
     public void SaveWindow(double x, double y, double width, double height) =>
         _service.SetDesktopWindow(Id, _service.Desktop.WindowOf(Id) with { X = x, Y = y, Width = width, Height = height });
 
+    /// <summary>Stores how thick the docked window is, in screen pixels.</summary>
+    public void SaveDockThickness(double thickness)
+    {
+        DesktopWindowState window = _service.Desktop.WindowOf(Id);
+        _service.SetDesktopWindow(Id, Dock is DeckDock.Top or DeckDock.Bottom
+            ? window with { DockHeight = thickness }
+            : window with { DockWidth = thickness });
+    }
+
+    private void SetDock(DeckDock edge, bool chosen)
+    {
+        if (chosen)
+            Dock = edge;
+    }
+
     [RelayCommand]
     private void Close() => CloseRequested?.Invoke();
 
@@ -211,6 +265,32 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
             _service.SetDesktopWindow(Id, _service.Desktop.WindowOf(Id) with { Frameless = value });
     }
 
+    partial void OnDockChanged(DeckDock value)
+    {
+        if (_loaded)
+            _service.SetDesktopWindow(Id, _service.Desktop.WindowOf(Id) with { DockEdge = value });
+    }
+
+    partial void OnDockReservesChanged(bool value)
+    {
+        if (!_loaded)
+            return;
+
+        _service.SetDesktopWindow(Id, _service.Desktop.WindowOf(Id) with { DockOverlay = !value });
+        if (value)
+            DockAutoHide = false;
+    }
+
+    partial void OnDockAutoHideChanged(bool value)
+    {
+        if (!_loaded)
+            return;
+
+        _service.SetDesktopWindow(Id, _service.Desktop.WindowOf(Id) with { DockAutoHide = value, DockOverlay = !DockReserves });
+        if (value)
+            DockReserves = false;
+    }
+
     /// <summary>Follows a change made elsewhere, such as in the remote decks window.</summary>
     private void OnServiceChanged() => Dispatcher.UIThread.Post(() =>
     {
@@ -221,6 +301,9 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
         _loaded = false;
         Topmost = window.Topmost;
         Frameless = window.Frameless;
+        Dock = CanDock ? window.DockEdge : DeckDock.None;
+        DockReserves = window is { DockOverlay: false, DockAutoHide: false };
+        DockAutoHide = window.DockAutoHide;
         _loaded = true;
     });
 

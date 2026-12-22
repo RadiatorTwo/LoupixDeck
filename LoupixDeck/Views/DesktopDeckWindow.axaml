@@ -13,6 +13,8 @@
         MinWidth="32"
         MinHeight="32"
         ShowActivated="False"
+        ShowInTaskbar="False"
+        CanMinimize="False"
         Background="Black">
     <Window.Styles>
         <!-- Keys and dials are plain shapes, not Buttons: a press and its release are two separate
@@ -66,7 +68,17 @@
             <ContextMenu>
                 <!-- TwoWay: a MenuItem only reads IsChecked by default, so a click would change nothing but the mark. -->
                 <MenuItem Header="{loc:Tr DesktopDeck_AlwaysOnTop}" ToggleType="CheckBox" IsChecked="{Binding Topmost, Mode=TwoWay}" />
-                <MenuItem Header="{loc:Tr DesktopDeck_Frameless}" ToggleType="CheckBox" IsChecked="{Binding Frameless, Mode=TwoWay}" />
+                <MenuItem Header="{loc:Tr DesktopDeck_Frameless}" ToggleType="CheckBox" IsChecked="{Binding Frameless, Mode=TwoWay}" IsEnabled="{Binding !IsDocked}" />
+                <MenuItem Header="{loc:Tr DesktopDeck_Dock}" IsVisible="{Binding CanDock}">
+                    <MenuItem Header="{loc:Tr DesktopDeck_DockOff}" ToggleType="Radio" IsChecked="{Binding DockOff, Mode=TwoWay}" />
+                    <MenuItem Header="{loc:Tr DesktopDeck_DockTop}" ToggleType="Radio" IsChecked="{Binding DockTop, Mode=TwoWay}" />
+                    <MenuItem Header="{loc:Tr DesktopDeck_DockBottom}" ToggleType="Radio" IsChecked="{Binding DockBottom, Mode=TwoWay}" />
+                    <MenuItem Header="{loc:Tr DesktopDeck_DockLeft}" ToggleType="Radio" IsChecked="{Binding DockLeft, Mode=TwoWay}" />
+                    <MenuItem Header="{loc:Tr DesktopDeck_DockRight}" ToggleType="Radio" IsChecked="{Binding DockRight, Mode=TwoWay}" />
+                    <Separator />
+                    <MenuItem Header="{loc:Tr DesktopDeck_DockReserve}" ToggleType="CheckBox" IsChecked="{Binding DockReserves, Mode=TwoWay}" IsEnabled="{Binding IsDocked}" />
+                    <MenuItem Header="{loc:Tr DesktopDeck_DockAutoHide}" ToggleType="CheckBox" IsChecked="{Binding DockAutoHide, Mode=TwoWay}" IsEnabled="{Binding IsDocked}" />
+                </MenuItem>
                 <Separator />
                 <MenuItem Header="{loc:Tr DesktopDeck_Close}" Command="{Binding CloseCommand}" />
             </ContextMenu>
