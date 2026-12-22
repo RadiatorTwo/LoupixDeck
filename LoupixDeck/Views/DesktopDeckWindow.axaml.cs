@@ -31,6 +31,9 @@ public partial class DesktopDeckWindow : Window
     // One window per deck; opening it again brings the existing one forward.
     private static readonly Dictionary<string, DesktopDeckWindow> OpenWindows = [];
 
+    /// <summary>A deck was shown or hidden. UI thread.</summary>
+    public static event Action ShownChanged;
+
     private readonly IRemoteDeckService _service;
 
     // Read by handlers that run on any thread, which must not touch the DataContext.
@@ -185,16 +188,15 @@ public partial class DesktopDeckWindow : Window
     /// minimized or closed. UI thread.</summary>
     public static void Toggle(IRemoteDeckService service, string id)
     {
-        if (OpenWindows.TryGetValue(id, out DesktopDeckWindow window) && window.IsVisible &&
-            window.WindowState != WindowState.Minimized)
-        {
-            window.Disappear();
-        }
+        if (IsShown(id))
+            OpenWindows[id].Disappear();
         else
-        {
             ShowFor(service, id, false);
-        }
     }
+
+    /// <summary>Whether the window of a deck is open and neither hidden nor minimized. UI thread.</summary>
+    public static bool IsShown(string id) =>
+        OpenWindows.TryGetValue(id, out DesktopDeckWindow window) && window.IsVisible && window.WindowState != WindowState.Minimized;
 
     /// <summary>Hides the window. The deck stays open, so it is back at once and at the next start.</summary>
     private void Disappear()
@@ -581,6 +583,8 @@ public partial class DesktopDeckWindow : Window
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+        if (change.Property == IsVisibleProperty || change.Property == WindowStateProperty)
+            ShownChanged?.Invoke();
         // Changing the frame or the layer may set the window styles anew.
         if (IsVisible && (change.Property == WindowDecorationsProperty || change.Property == TopmostProperty))
             Dispatcher.UIThread.Post(() => NoActivateWindow.Apply(this));

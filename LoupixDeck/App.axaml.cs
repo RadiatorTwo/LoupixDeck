@@ -307,6 +307,15 @@ public partial class App : Application
 
                 try
                 {
+                    MainWindow.AddDesktopDecksToTray(remoteDecks, root.GetRequiredService<Services.RemoteDeck.IDesktopDeckSwitch>());
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[DesktopDeck] Could not list the decks in the tray menu: {ex}");
+                }
+
+                try
+                {
                     root.GetRequiredService<Services.RemoteDeck.DesktopDeckHotkeys>().Start();
                 }
                 catch (Exception ex)

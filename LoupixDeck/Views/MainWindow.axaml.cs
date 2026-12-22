@@ -7,6 +7,7 @@ using Avalonia.Platform;
 using CommunityToolkit.Mvvm.Input;
 using LoupixDeck.Localization;
 using LoupixDeck.Models;
+using LoupixDeck.Services.RemoteDeck;
 using LoupixDeck.Utils;
 using LoupixDeck.ViewModels;
 using LoupixDeck.Views.Devices;
@@ -388,6 +389,14 @@ public partial class MainWindow : Window
 
         // Avalonia only creates the native icon once it belongs to the application.
         TrayIcon.SetIcons(Application.Current!, [_trayIcon]);
+    }
+
+    /// <summary>Lists the desktop decks in the menu of the tray icon, below the entries for the app.</summary>
+    internal static void AddDesktopDecksToTray(IRemoteDeckService service, IDesktopDeckSwitch decks)
+    {
+        // Above the separator and "Quit".
+        if (_trayIcon?.Menu is { } menu)
+            _ = new DesktopDeckTrayMenu(menu, menu.Items.Count - 2, service, decks);
     }
 
     private void OnWindowClosing(object sender, WindowClosingEventArgs e)
