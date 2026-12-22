@@ -50,6 +50,10 @@ public abstract class ScreenEdgeReservation
     /// <summary>A full screen app lies over the bar, as far as the system tells.</summary>
     public virtual bool IsCovered => false;
 
+    /// <summary>Whether the window at a point of the screen is a full screen one, on whichever screen that
+    /// is and whether or not it has the focus.</summary>
+    public abstract bool IsFullscreenAt(PixelPoint point);
+
     /// <summary>Gives the space back, if any is reserved. Any thread.</summary>
     public abstract void Release();
 

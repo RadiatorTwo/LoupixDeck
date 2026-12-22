@@ -13,6 +13,8 @@ public sealed partial class X11EdgeReservation(Window window) : ScreenEdgeReserv
     private const string LibX11 = "libX11.so.6";
     private const uint Button1Mask = 1 << 8;
     private const uint Button3Mask = 1 << 10;
+    private const int IsViewable = 2;
+    private const uint AllDesktops = 0xFFFFFFFF;
     private const int PropModeReplace = 0;
     private const nuint XaAtom = 4;
     private const nuint XaCardinal = 6;
@@ -144,6 +146,73 @@ public sealed partial class X11EdgeReservation(Window window) : ScreenEdgeReserv
         }
     }
 
+    /// <summary>Asks for the window that is on top there. A window may be gone before it is asked for, which
+    /// the error handler of the toolkit ignores.</summary>
+    public override bool IsFullscreenAt(PixelPoint point)
+    {
+        lock (_pointerGate)
+        {
+            // Opened by Pointer, which tells where to look.
+            if (_noPointer || _pointerDisplay == IntPtr.Zero)
+                return false;
+
+            IntPtr display = _pointerDisplay;
+            IntPtr root = XDefaultRootWindow(display);
+            nuint stateAtom = XInternAtom(display, "_NET_WM_STATE", 0);
+            nuint hiddenAtom = XInternAtom(display, "_NET_WM_STATE_HIDDEN", 0);
+            nuint fullscreenAtom = XInternAtom(display, "_NET_WM_STATE_FULLSCREEN", 0);
+            nuint desktopAtom = XInternAtom(display, "_NET_WM_DESKTOP", 0);
+            nuint[] current = ReadLongs(display, root, XInternAtom(display, "_NET_CURRENT_DESKTOP", 0));
+
+            // The topmost window is the last one.
+            nuint[] windows = ReadLongs(display, root, XInternAtom(display, "_NET_CLIENT_LIST_STACKING", 0));
+            for (int i = windows.Length - 1; i >= 0; i--)
+            {
+                IntPtr candidate = (IntPtr)windows[i];
+                if (XGetWindowAttributes(display, candidate, out WindowAttributes attributes) == 0 || attributes.MapState != IsViewable ||
+                    XTranslateCoordinates(display, candidate, root, 0, 0, out int x, out int y, out _) == 0 ||
+                    !new PixelRect(x, y, attributes.Width, attributes.Height).ContainsExclusive(point))
+                {
+                    continue;
+                }
+
+                // Some window managers keep minimized windows and those of other workspaces mapped.
+                nuint[] state = ReadLongs(display, candidate, stateAtom);
+                nuint[] desktop = ReadLongs(display, candidate, desktopAtom);
+                bool elsewhere = current.Length > 0 && desktop.Length > 0 && (uint)desktop[0] != AllDesktops && desktop[0] != current[0];
+                if (elsewhere || state.Contains(hiddenAtom))
+                    continue;
+
+                return state.Contains(fullscreenAtom);
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>A property with a format of 32, which Xlib returns as C longs.</summary>
+    private static nuint[] ReadLongs(IntPtr display, IntPtr window, nuint property)
+    {
+        int status = XGetWindowProperty(display, window, property, 0, 1 << 16, 0, 0, out _, out int format, out nuint count, out _, out IntPtr data);
+        if (data == IntPtr.Zero)
+            return [];
+
+        try
+        {
+            if (status != 0 || format != 32)
+                return [];
+
+            nuint[] values = new nuint[(int)count];
+            for (int i = 0; i < values.Length; i++)
+                values[i] = (nuint)Marshal.ReadIntPtr(data, i * IntPtr.Size);
+            return values;
+        }
+        finally
+        {
+            _ = XFree(data);
+        }
+    }
+
     /// <summary>Uses an own connection: properties of a window can be set from any client.</summary>
     private static void WithDisplay(Action<IntPtr> action)
     {
@@ -186,6 +255,20 @@ public sealed partial class X11EdgeReservation(Window window) : ScreenEdgeReserv
         out int rootX, out int rootY, out int windowX, out int windowY, out uint mask);
 
     [LibraryImport(LibX11)]
+    private static partial int XGetWindowAttributes(IntPtr display, IntPtr window, out WindowAttributes attributes);
+
+    [LibraryImport(LibX11)]
+    private static partial int XTranslateCoordinates(IntPtr display, IntPtr source, IntPtr destination, int sourceX, int sourceY,
+        out int x, out int y, out IntPtr child);
+
+    [LibraryImport(LibX11)]
+    private static partial int XGetWindowProperty(IntPtr display, IntPtr window, nuint property, nint offset, nint length, int delete,
+        nuint requestedType, out nuint actualType, out int actualFormat, out nuint count, out nuint bytesAfter, out IntPtr data);
+
+    [LibraryImport(LibX11)]
+    private static partial int XFree(IntPtr data);
+
+    [LibraryImport(LibX11)]
     private static partial int XDefaultScreen(IntPtr display);
 
     [LibraryImport(LibX11)]
@@ -204,4 +287,33 @@ public sealed partial class X11EdgeReservation(Window window) : ScreenEdgeReserv
 
     [LibraryImport(LibX11)]
     private static partial int XDeleteProperty(IntPtr display, IntPtr window, nuint property);
+
+    /// <summary>XWindowAttributes of Xlib.h.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WindowAttributes
+    {
+        public int X;
+        public int Y;
+        public int Width;
+        public int Height;
+        public int BorderWidth;
+        public int Depth;
+        public IntPtr Visual;
+        public IntPtr Root;
+        public int Class;
+        public int BitGravity;
+        public int WinGravity;
+        public int BackingStore;
+        public nuint BackingPlanes;
+        public nuint BackingPixel;
+        public int SaveUnder;
+        public nuint Colormap;
+        public int MapInstalled;
+        public int MapState;
+        public nint AllEventMasks;
+        public nint YourEventMask;
+        public nint DoNotPropagateMask;
+        public int OverrideRedirect;
+        public IntPtr Screen;
+    }
 }

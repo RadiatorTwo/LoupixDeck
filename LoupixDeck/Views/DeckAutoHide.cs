@@ -28,7 +28,7 @@ public sealed class DeckAutoHide(Control content, ScreenEdgeReservation reservat
     /// when the taskbar lies in between.</summary>
     private static readonly TimeSpan LeaveDelay = TimeSpan.FromMilliseconds(600);
 
-    /// <summary>How long the deck stays when it was not the pointer that called it.</summary>
+    /// <summary>How long the deck stays when the pointer is not on its screen, or did not call it.</summary>
     private static readonly TimeSpan CalledDelay = TimeSpan.FromSeconds(2);
 
     private DispatcherTimer _watch;
@@ -40,6 +40,9 @@ public sealed class DeckAutoHide(Control content, ScreenEdgeReservation reservat
     private double _scaling = 1;
     private long _keepUntil;
     private long? _atEdgeSince;
+
+    // The deck went although the pointer still rests at its edge on the other screen. It has to leave first.
+    private bool _isDone;
 
     // How far the content is out: 0 is in place, 1 is out of sight.
     private double _offset;
@@ -75,6 +78,7 @@ public sealed class DeckAutoHide(Control content, ScreenEdgeReservation reservat
         _slide = null;
         _leaving = false;
         _atEdgeSince = null;
+        _isDone = false;
         IsHidden = false;
         MoveContent(0);
     }
@@ -94,15 +98,19 @@ public sealed class DeckAutoHide(Control content, ScreenEdgeReservation reservat
 
         bool atEdge = DeckDockLayout.IsAtEdge(_edge, _bar, _screen, pointer.Position) ||
             DeckDockLayout.IsAtSharedEdge(_edge, _bar, _screen, _screens, _scaling, pointer.Position);
+        // Calls the deck from there, but does not keep it: something else may be in use on that screen.
+        bool onOtherScreen = atEdge && !_screen.ContainsExclusive(pointer.Position);
+        _isDone &= onOtherScreen;
         if (!IsHidden)
         {
-            if (atEdge || _bar.Contains(pointer.Position) || isBusy())
+            if ((atEdge && !onOtherScreen) || _bar.Contains(pointer.Position) || isBusy())
             {
                 Keep(LeaveDelay);
                 Slide(false);
             }
             else if (Stopwatch.GetTimestamp() >= _keepUntil)
             {
+                _isDone |= onOtherScreen;
                 Slide(true);
             }
 
@@ -110,7 +118,7 @@ public sealed class DeckAutoHide(Control content, ScreenEdgeReservation reservat
         }
 
         // A held button drags something, and a full screen app may need the edge itself.
-        if (!atEdge || pointer.IsPressed || reservation.IsCovered)
+        if (!atEdge || _isDone || pointer.IsPressed || reservation.IsCovered)
         {
             _atEdgeSince = null;
             return;
@@ -120,9 +128,18 @@ public sealed class DeckAutoHide(Control content, ScreenEdgeReservation reservat
         if (Stopwatch.GetElapsedTime(_atEdgeSince.Value) < EdgeDelay)
             return;
 
-        Keep(LeaveDelay);
+        // Also asked for here, because the system does not tell about every one, nor about other screens.
+        if (reservation.IsFullscreenAt(OnScreen(pointer.Position)) || (onOtherScreen && reservation.IsFullscreenAt(pointer.Position)))
+            return;
+
+        Keep(onOtherScreen ? CalledDelay : LeaveDelay);
         Slide(false);
     }
+
+    /// <summary>The closest point on the screen of the deck.</summary>
+    private PixelPoint OnScreen(PixelPoint point) => new(
+        Math.Clamp(point.X, _screen.X, _screen.Right - 1),
+        Math.Clamp(point.Y, _screen.Y, _screen.Bottom - 1));
 
     /// <summary>Keeps the deck at least this long from now on.</summary>
     private void Keep(TimeSpan time) =>

@@ -32,6 +32,12 @@ public sealed partial class WindowsEdgeReservation : ScreenEdgeReservation
     private const uint SwpNoActivate = 0x0010;
     private const uint SwpNoOwnerZOrder = 0x0200;
 
+    private const uint GaRoot = 2;
+    private const uint MonitorDefaultToNearest = 2;
+    private const int GwlStyle = -16;
+    private const int WsCaption = 0x00C00000;
+    private const int WsThickFrame = 0x00040000;
+
     private static readonly IntPtr HwndTop = IntPtr.Zero;
     private static readonly IntPtr HwndBottom = 1;
     private static readonly IntPtr HwndTopmost = -1;
@@ -126,6 +132,31 @@ public sealed partial class WindowsEdgeReservation : ScreenEdgeReservation
         return (new PixelPoint(point.X, point.Y), pressed);
     }
 
+    public override bool IsFullscreenAt(PixelPoint point)
+    {
+        NativePoint native = new() { X = point.X, Y = point.Y };
+        IntPtr hwnd = GetAncestor(WindowFromPoint(native), GaRoot);
+        if (hwnd == IntPtr.Zero || !GetWindowRect(hwnd, out NativeRect window))
+            return false;
+
+        MonitorInfo monitor = new() { Size = (uint)Marshal.SizeOf<MonitorInfo>() };
+        if (!GetMonitorInfoW(MonitorFromPoint(native, MonitorDefaultToNearest), ref monitor))
+            return false;
+
+        NativeRect screen = monitor.Monitor;
+        if (window.Left > screen.Left || window.Top > screen.Top || window.Right < screen.Right || window.Bottom < screen.Bottom)
+            return false;
+
+        // A maximized window covers the whole screen too when no taskbar is there, but keeps its frame.
+        if (IsZoomed(hwnd) && (GetWindowLongW(hwnd, GwlStyle) & (WsCaption | WsThickFrame)) != 0)
+            return false;
+
+        // The desktop is a window as large as all screens.
+        char[] name = new char[64];
+        int length = GetClassNameW(hwnd, name, name.Length);
+        return new string(name, 0, length) is not ("Progman" or "WorkerW");
+    }
+
     public override void Release()
     {
         lock (_gate)
@@ -199,6 +230,33 @@ public sealed partial class WindowsEdgeReservation : ScreenEdgeReservation
     [LibraryImport("user32.dll")]
     private static partial short GetAsyncKeyState(int key);
 
+    [LibraryImport("user32.dll")]
+    private static partial IntPtr WindowFromPoint(NativePoint point);
+
+    [LibraryImport("user32.dll")]
+    private static partial IntPtr GetAncestor(IntPtr hwnd, uint flags);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetWindowRect(IntPtr hwnd, out NativeRect rect);
+
+    [LibraryImport("user32.dll")]
+    private static partial IntPtr MonitorFromPoint(NativePoint point, uint flags);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetMonitorInfoW(IntPtr monitor, ref MonitorInfo info);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool IsZoomed(IntPtr hwnd);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    private static partial int GetWindowLongW(IntPtr hwnd, int index);
+
+    [LibraryImport("user32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int GetClassNameW(IntPtr hwnd, [Out] char[] name, int length);
+
     [StructLayout(LayoutKind.Sequential)]
     private struct NativePoint
     {
@@ -217,6 +275,16 @@ public sealed partial class WindowsEdgeReservation : ScreenEdgeReservation
         public static NativeRect From(PixelRect rect) => new() { Left = rect.X, Top = rect.Y, Right = rect.Right, Bottom = rect.Bottom };
 
         public readonly PixelRect ToPixelRect() => new(Left, Top, Right - Left, Bottom - Top);
+    }
+
+    /// <summary>MONITORINFO of winuser.h.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorInfo
+    {
+        public uint Size;
+        public NativeRect Monitor;
+        public NativeRect WorkArea;
+        public uint Flags;
     }
 
     /// <summary>APPBARDATA of shellapi.h.</summary>
