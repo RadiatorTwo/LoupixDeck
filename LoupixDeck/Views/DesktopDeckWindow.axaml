@@ -13,6 +13,8 @@
         MinWidth="32"
         MinHeight="32"
         ShowActivated="False"
+        ShowInTaskbar="False"
+        CanMinimize="False"
         Background="Black">
     <Window.Styles>
         <!-- Keys and dials are plain shapes, not Buttons: a press and its release are two separate
