@@ -20,6 +20,20 @@ public static class RotaryButtonExtensions
         _ => CommandBinding.Empty
     };
 
+    /// <summary>The command <paramref name="action"/> runs while fn is on: its fn binding, or the
+    /// normal command when it has none.</summary>
+    public static CommandBinding GetFnCommand(this RotaryButton dial, RotaryAction action)
+    {
+        CommandBinding fn = action switch
+        {
+            RotaryAction.CounterClockwise => dial?.FnRotaryLeftCommand,
+            RotaryAction.Clockwise => dial?.FnRotaryRightCommand,
+            RotaryAction.Press => dial?.FnCommand,
+            _ => null
+        };
+        return CommandBinding.IsNullOrEmpty(fn) ? dial.GetCommand(action) : fn;
+    }
+
     /// <summary>Binds <paramref name="command"/> to <paramref name="action"/>. An empty command
     /// clears the gesture.</summary>
     public static void SetCommand(this RotaryButton dial, RotaryAction action, CommandBinding command)

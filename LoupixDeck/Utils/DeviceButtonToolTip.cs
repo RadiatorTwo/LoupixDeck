@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
@@ -11,7 +13,8 @@ namespace LoupixDeck.Utils;
 /// commands (issues #306, #685). The text is resolved just before the tooltip opens, so command
 /// edits and plugin reloads are always current without a binding per button. Each hooked button
 /// gets a placeholder <c>ToolTip.Tip</c>, because Avalonia only raises <c>ToolTipOpening</c> while
-/// a tip is set.
+/// a tip is set. While fn is on, a control with an fn binding shows that one (#821), also when fn
+/// changes under an open tooltip.
 /// </summary>
 public static class DeviceButtonToolTip
 {
@@ -45,20 +48,7 @@ public static class DeviceButtonToolTip
         if (sender is not Button button)
             return;
 
-        // A button from a template has its key as data context, the layout around it the view model.
-        MainWindowViewModel viewModel = button.GetSelfAndLogicalAncestors()
-            .OfType<Control>().Select(control => control.DataContext).OfType<MainWindowViewModel>().FirstOrDefault();
-        if (viewModel == null)
-            return;
-
-        string text = button.CommandParameter switch
-        {
-            TouchButton { IsFolderNavTile: true } => null,
-            RotaryButton dial => viewModel.DescribeRotary(dial),
-            LoupedeckButton other => viewModel.DescribeCommand(other.Command),
-            _ => null
-        };
-
+        string text = Describe(button);
         if (text == null)
         {
             e.Cancel = true;
@@ -66,5 +56,59 @@ public static class DeviceButtonToolTip
         }
 
         ToolTip.SetTip(button, text);
+        FollowFn(button);
+    }
+
+    /// <summary>Keeps the open tooltip of <paramref name="button"/> current while fn is pressed or
+    /// released. Ends when the tooltip closes.</summary>
+    private static void FollowFn(Button button)
+    {
+        if (button.CommandParameter is not LoupedeckButton model)
+            return;
+
+        model.PropertyChanged += OnModelChanged;
+        // Not the closing event: it is not raised when the button leaves the window.
+        button.PropertyChanged += OnButtonChanged;
+
+        // The controller sets this on the UI thread.
+        void OnModelChanged(object sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName != nameof(LoupedeckButton.ShowFnFace))
+                return;
+
+            // Null for a control that has only an fn binding, once fn is released.
+            if (Describe(button) is { } text)
+                ToolTip.SetTip(button, text);
+            else
+                ToolTip.SetIsOpen(button, false);
+        }
+
+        void OnButtonChanged(object sender, AvaloniaPropertyChangedEventArgs e)
+        {
+            if (e.Property != ToolTip.IsOpenProperty || ToolTip.GetIsOpen(button))
+                return;
+
+            model.PropertyChanged -= OnModelChanged;
+            button.PropertyChanged -= OnButtonChanged;
+        }
+    }
+
+    /// <summary>The tooltip text of <paramref name="button"/>, or null when it has nothing to show.</summary>
+    private static string Describe(Button button)
+    {
+        // A button from a template has its key as data context, the layout around it the view model.
+        MainWindowViewModel viewModel = button.GetSelfAndLogicalAncestors()
+            .OfType<Control>().Select(control => control.DataContext).OfType<MainWindowViewModel>().FirstOrDefault();
+        if (viewModel == null)
+            return null;
+
+        return button.CommandParameter switch
+        {
+            TouchButton { IsFolderNavTile: true } => null,
+            RotaryButton dial => viewModel.DescribeRotary(dial),
+            StatefulButton { ShowFnFace: true } shifted => viewModel.DescribeCommand(shifted.ActiveState?.FnCommand),
+            LoupedeckButton other => viewModel.DescribeCommand(other.Command),
+            _ => null
+        };
     }
 }

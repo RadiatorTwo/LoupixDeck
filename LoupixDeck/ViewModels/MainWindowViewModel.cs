@@ -1152,14 +1152,15 @@ public partial class MainWindowViewModel : ViewModelBase
 
     /// <summary>
     /// Tooltip text for a dial in the layout view (issue #685): one line per assigned gesture
-    /// (rotate left, rotate right, press). Null when no gesture is assigned.
+    /// (rotate left, rotate right, press). While fn is on, a gesture with an fn binding shows that
+    /// one (#821). Null when no gesture is assigned.
     /// </summary>
     public string DescribeRotary(RotaryButton dial)
     {
         List<string> lines = [];
         foreach (RotaryAction action in RotaryButtonExtensions.Gestures)
         {
-            string text = DescribeCommand(dial.GetCommand(action));
+            string text = DescribeCommand(dial.ShowFnFace ? dial.GetFnCommand(action) : dial.GetCommand(action));
             if (text != null)
                 lines.Add($"{action.DisplayName()}: {text}");
         }
