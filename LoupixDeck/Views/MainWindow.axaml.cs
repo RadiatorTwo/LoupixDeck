@@ -23,9 +23,9 @@ public partial class MainWindow : Window
     // Static Commands
     private IRelayCommand ShowCommand => field ??= Relay.Create(() => Instance?.ShowFromTray());
     private IRelayCommand QuitCommand => field ??= Relay.Create(() => Instance?.QuitApplication());
-    private IRelayCommand ToggleDeviceCommand => field ??= Relay.Create(() =>
+    private IRelayCommand ToggleDevicesCommand => field ??= Relay.Create(() =>
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-                Instance?.ViewModel?.SelectedDevice?.ToggleDeviceStateCommand?.Execute(null)));
+                Instance?.ViewModel?.ToggleDevicesCommand.Execute(null)));
 
     internal static MainWindow Instance { get; private set; }
 
@@ -377,7 +377,8 @@ public partial class MainWindow : Window
         };
 
         var showMenuItem = new NativeMenuItem("Show") { Command = ShowCommand };
-        var toggleMenuItem = new NativeMenuItem("Toggle device on/off") { Command = ToggleDeviceCommand };
+        var toggleMenuItem = new NativeMenuItem(Loc.Tr("Tray_ToggleDevices")) { Command = ToggleDevicesCommand };
+        LocalizationManager.Instance.PropertyChanged += (_, _) => toggleMenuItem.Header = Loc.Tr("Tray_ToggleDevices");
         var quitMenuItem = new NativeMenuItem("Quit") { Command = QuitCommand };
 
         _trayIcon.Menu?.Items.Add(showMenuItem);

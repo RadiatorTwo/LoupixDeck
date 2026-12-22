@@ -130,8 +130,6 @@ public partial class MainWindowViewModel : ViewModelBase
     /// <summary>True when this device is a deck in a window on this computer, so the menu can show it.</summary>
     public bool IsDesktopDeck => _remoteDecks?.Devices.Any(d => d.Id == _serial && d.IsDesktop) ?? false;
 
-    public IRelayCommand ToggleDeviceStateCommand { get; }
-
     public LoupedeckLiveSController LoupedeckController { get; }
 
     /// <summary>Slug of the active device — drives MainWindow's device-layout selector.</summary>
@@ -550,7 +548,6 @@ public partial class MainWindowViewModel : ViewModelBase
             () => Views.VirtualDeviceWindow.ShowFor(ScopeKey, deviceService.Device, _modelName));
         ShowDesktopDeckCommand = new RelayCommand(() => Views.DesktopDeckWindow.ShowFor(_remoteDecks, _serial),
             () => _remoteDecks != null);
-        ToggleDeviceStateCommand = new AsyncRelayCommand(LoupedeckController.ToggleDeviceState);
 
         NavigateFolderDepthCommand = new AsyncRelayCommand<int>(depth => LoupedeckController.PageManager.NavigateFolderDepth(depth));
         FolderBackCommand = new AsyncRelayCommand(() => LoupedeckController.PageManager.FolderBack());

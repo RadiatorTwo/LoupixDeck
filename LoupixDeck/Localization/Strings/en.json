@@ -1854,5 +1854,6 @@
   "RemoteDecks_Cancel": "Cancel",
   "RemoteDecks_Paired": "“{0}” is paired.",
   "RemoteDecks_NoNetwork": "This computer is not connected to a network.",
-  "RemoteDecks_FirewallHint": "If a device cannot connect, allow LoupixDeck in this computer's firewall."
+  "RemoteDecks_FirewallHint": "If a device cannot connect, allow LoupixDeck in this computer's firewall.",
+  "Tray_ToggleDevices": "Toggle devices on/off"
 }

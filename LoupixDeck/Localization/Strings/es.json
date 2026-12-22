@@ -1854,5 +1854,6 @@
   "RemoteDecks_Cancel": "Cancelar",
   "RemoteDecks_Paired": "«{0}» está vinculado.",
   "RemoteDecks_NoNetwork": "Este equipo no está conectado a ninguna red.",
-  "RemoteDecks_FirewallHint": "Si un dispositivo no puede conectarse, permite LoupixDeck en el cortafuegos de este equipo."
+  "RemoteDecks_FirewallHint": "Si un dispositivo no puede conectarse, permite LoupixDeck en el cortafuegos de este equipo.",
+  "Tray_ToggleDevices": "Encender/apagar dispositivos"
 }
