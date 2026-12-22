@@ -212,6 +212,8 @@ public partial class DesktopDeckWindow : Window
     private void Reappear(bool activate)
     {
         ShowActivated = activate;
+        if (OperatingSystem.IsLinux())
+            RestoreWindowStates();
         Show();
         if (_dock != DeckDock.None)
         {
@@ -222,6 +224,19 @@ public partial class DesktopDeckWindow : Window
         // After showing it, because a window manager may place a window anew that was hidden.
         if (WindowState == WindowState.Normal && _service.Desktop.Open(_id) is { } client)
             Place(_service.Desktop.WindowOf(_id), client.Link.Shape);
+    }
+
+    /// <summary>An X11 window manager forgets these states when a window is hidden, so the deck would come
+    /// back with a taskbar button and below other windows.</summary>
+    private void RestoreWindowStates()
+    {
+        SetCurrentValue(ShowInTaskbarProperty, true);
+        SetCurrentValue(ShowInTaskbarProperty, false);
+        if (!Topmost)
+            return;
+
+        SetCurrentValue(TopmostProperty, false);
+        SetCurrentValue(TopmostProperty, true);
     }
 
     /// <summary>Puts the window above the others without giving it the focus.</summary>
