@@ -376,10 +376,9 @@ public partial class MainWindow : Window
             Menu = new NativeMenu()
         };
 
-        var showMenuItem = new NativeMenuItem("Show") { Command = ShowCommand };
-        var toggleMenuItem = new NativeMenuItem(Loc.Tr("Tray_ToggleDevices")) { Command = ToggleDevicesCommand };
-        LocalizationManager.Instance.PropertyChanged += (_, _) => toggleMenuItem.Header = Loc.Tr("Tray_ToggleDevices");
-        var quitMenuItem = new NativeMenuItem("Quit") { Command = QuitCommand };
+        var showMenuItem = CreateTrayItem("Tray_Show", ShowCommand);
+        var toggleMenuItem = CreateTrayItem("Tray_ToggleDevices", ToggleDevicesCommand);
+        var quitMenuItem = CreateTrayItem("MainWindow_Quit", QuitCommand);
 
         _trayIcon.Menu?.Items.Add(showMenuItem);
         _trayIcon.Menu?.Items.Add(toggleMenuItem);
@@ -390,6 +389,15 @@ public partial class MainWindow : Window
 
         // Avalonia only creates the native icon once it belongs to the application.
         TrayIcon.SetIcons(Application.Current!, [_trayIcon]);
+    }
+
+    /// <summary>An entry of the tray menu that follows a change of the language. The menu lives as long as
+    /// the app, so the handler is never removed.</summary>
+    private static NativeMenuItem CreateTrayItem(string key, IRelayCommand command)
+    {
+        NativeMenuItem item = new(Loc.Tr(key)) { Command = command };
+        LocalizationManager.Instance.PropertyChanged += (_, _) => item.Header = Loc.Tr(key);
+        return item;
     }
 
     /// <summary>Lists the desktop decks in the menu of the tray icon, below the entries for the app.</summary>
