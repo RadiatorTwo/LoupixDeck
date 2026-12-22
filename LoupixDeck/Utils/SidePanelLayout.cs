@@ -365,16 +365,16 @@ public sealed class SidePanelLayout
         // reliably on screen, and one that has not yet drawn its new size shows its old one.
         // Then the picture shows, the window changes underneath, and the picture goes once the
         // window has drawn its new frame.
-        AfterFrames(cover, 3, () =>
+        WindowFrames.After(cover, 2, () =>
         {
             _coverCanvas.Opacity = 1;
-            AfterFrames(cover, 2, () =>
+            WindowFrames.After(cover, 2, () =>
             {
                 apply();
-                AfterFrames(_window, 3, () =>
+                WindowFrames.After(_window, 2, () =>
                 {
                     _coverCanvas.Opacity = 0;
-                    AfterFrames(cover, 2, () =>
+                    WindowFrames.After(cover, 2, () =>
                     {
                         cover.Position = OffScreen;
                         _coverCanvas.Children.Clear();
@@ -384,17 +384,6 @@ public sealed class SidePanelLayout
                 });
             });
         });
-    }
-
-    private static void AfterFrames(TopLevel level, int frames, Action action)
-    {
-        if (frames <= 0)
-        {
-            action();
-            return;
-        }
-
-        level.RequestAnimationFrame(_ => AfterFrames(level, frames - 1, action));
     }
 
     private static readonly PixelPoint OffScreen = new(-32000, -32000);

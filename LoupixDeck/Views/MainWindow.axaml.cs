@@ -17,6 +17,7 @@ public partial class MainWindow : Window
 {
     private static TrayIcon _trayIcon;
     private bool _isMinimizedToTray;
+    private bool _hasBeenShown;
 
     // Static Commands
     private IRelayCommand ShowCommand => field ??= Relay.Create(() => Instance?.ShowFromTray());
@@ -45,6 +46,7 @@ public partial class MainWindow : Window
         InitZoom();
         InitSidePanels();
 
+        this.Opened += (_, _) => _hasBeenShown = true;
         this.Closing += OnWindowClosing;
         this.DataContextChanged += OnDataContextChanged;
     }
@@ -383,6 +385,9 @@ public partial class MainWindow : Window
         _trayIcon.Menu?.Items.Add(quitMenuItem);
 
         _trayIcon.Clicked += (_, _) => ShowFromTray();
+
+        // Avalonia only creates the native icon once it belongs to the application.
+        TrayIcon.SetIcons(Application.Current!, [_trayIcon]);
     }
 
     private void OnWindowClosing(object sender, WindowClosingEventArgs e)
@@ -426,7 +431,10 @@ public partial class MainWindow : Window
             // Dock icon and menu bar back before the window appears.
             MacOsDock.Show();
             _isMinimizedToTray = false;
-            Show();
+            if (_hasBeenShown)
+                Show();
+            else
+                WindowFirstFrame.Show(this);
             WindowState = WindowState.Normal;
             Activate();
             // AppKit may still be mid-way through the accessory→regular switch when the first

@@ -436,7 +436,11 @@ sealed partial class Program
             // macOS launches as an accessory (no Dock icon); App.ShowMainWindow / MainWindow.ShowFromTray
             // turn the Dock icon on together with the window via MacOsDock. Ignored on other platforms.
             .With(new MacOSPlatformOptions { ShowInDock = false })
+#if DEBUG
             .LogToTrace();
+#else
+            .LogToConsole();
+#endif
 }
 
 /// <summary>
