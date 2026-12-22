@@ -27,6 +27,7 @@ public sealed partial class WindowsEdgeReservation : ScreenEdgeReservation
     private const uint SwpNoMove = 0x0002;
     private const uint SwpNoZOrder = 0x0004;
     private const uint SwpNoActivate = 0x0010;
+    private const uint SwpNoOwnerZOrder = 0x0200;
 
     private static readonly IntPtr HwndTop = IntPtr.Zero;
     private static readonly IntPtr HwndBottom = 1;
@@ -149,7 +150,9 @@ public sealed partial class WindowsEdgeReservation : ScreenEdgeReservation
     private void MakeWayForFullscreen(IntPtr hwnd, bool fullscreen)
     {
         IntPtr after = fullscreen ? HwndBottom : _window.Topmost ? HwndTopmost : HwndTop;
-        _ = SetWindowPos(hwnd, after, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
+        // Without the hidden owner a window without a taskbar button has: it keeps the window from getting
+        // back above the others.
+        _ = SetWindowPos(hwnd, after, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate | SwpNoOwnerZOrder);
     }
 
     private static AppBarData NewData(IntPtr hwnd) => new() { Size = (uint)Marshal.SizeOf<AppBarData>(), Window = hwnd };
