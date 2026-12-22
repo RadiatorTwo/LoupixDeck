@@ -1855,5 +1855,6 @@
   "RemoteDecks_Paired": "„{0}“ ist gekoppelt.",
   "RemoteDecks_NoNetwork": "Dieser Computer ist mit keinem Netzwerk verbunden.",
   "RemoteDecks_FirewallHint": "Falls sich ein Gerät nicht verbinden kann, LoupixDeck in der Firewall dieses Computers zulassen.",
+  "Tray_Show": "Anzeigen",
   "Tray_ToggleDevices": "Geräte ein-/ausschalten"
 }
