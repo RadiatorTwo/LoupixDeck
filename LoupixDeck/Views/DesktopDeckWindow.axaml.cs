@@ -63,6 +63,14 @@ public partial class DesktopDeckWindow : Window
     private bool _closingForShutdown;
     private bool _reopening;
 
+    // Null where windows cannot be docked.
+    private readonly ScreenEdgeReservation _reservation;
+
+    // The edge the window is docked to now, where it lies there, and the pointer that drags its inner edge.
+    private DeckDock _dock;
+    private PixelRect _dockBar;
+    private IPointer _dockPointer;
+
     // The last place in screen pixels, and whether it still has to be stored. Kept apart from the window
     // so that the end of the process, which runs on another thread, can store it.
     private readonly Lock _placeGate = new();
@@ -81,6 +89,14 @@ public partial class DesktopDeckWindow : Window
         DataContext = viewModel;
         // Before the window is shown, so a window manager never gives a frameless deck a title bar.
         WindowDecorations = viewModel.Decorations;
+        _dock = viewModel.Dock;
+        _reservation = ScreenEdgeReservation.For(this);
+        if (_reservation != null)
+        {
+            _reservation.Invalidated += PostUpdateDock;
+            Screens.Changed += OnScreensChanged;
+        }
+
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
         viewModel.CloseRequested += Close;
         viewModel.SlideStarting += OnSlideStarting;
@@ -119,6 +135,9 @@ public partial class DesktopDeckWindow : Window
 
     private DesktopDeckViewModel ViewModel => DataContext as DesktopDeckViewModel;
 
+    /// <summary>Whether the window has the frame and is docked as chosen.</summary>
+    private bool IsUpToDate => _viewModel.Decorations == WindowDecorations && _viewModel.Dock == _dock;
+
     /// <summary>Opens the window of a desktop deck, or brings it forward. Does nothing for a device that is
     /// no desktop deck or was removed. UI thread.</summary>
     /// <param name="activate">Whether the window takes the focus.</param>
@@ -126,7 +145,7 @@ public partial class DesktopDeckWindow : Window
     {
         // On Linux a hidden window cannot change its frame, so it is replaced (see OnViewModelPropertyChanged).
         if (OpenWindows.TryGetValue(id, out DesktopDeckWindow hidden) && !hidden.IsVisible && OperatingSystem.IsLinux() &&
-            hidden._viewModel.Decorations != hidden.WindowDecorations)
+            !hidden.IsUpToDate)
         {
             hidden._reopening = true;
             hidden.Close();
@@ -149,9 +168,12 @@ public partial class DesktopDeckWindow : Window
         if (service.Desktop.Open(id) is not { } client)
             return;
 
-        DesktopDeckViewModel viewModel = new(service, id, client);
+        DesktopDeckViewModel viewModel = new(service, id, client, ScreenEdgeReservation.IsSupported);
         DesktopDeckWindow window = new(service, viewModel);
-        window.Place(service.Desktop.WindowOf(id), client.Link.Shape);
+        if (window._dock == DeckDock.None)
+            window.Place(service.Desktop.WindowOf(id), client.Link.Shape);
+        else
+            window.PlaceForDock();
         OpenWindows[id] = window;
         window.ShowActivated = activate;
         window.Show();
@@ -183,6 +205,7 @@ public partial class DesktopDeckWindow : Window
         _saveTimer.Stop();
         SavePlace();
         Hide();
+        _reservation?.Release();
     }
 
     /// <summary>Shows the hidden window at its place, or on another screen when that is gone.</summary>
@@ -190,6 +213,12 @@ public partial class DesktopDeckWindow : Window
     {
         ShowActivated = activate;
         Show();
+        if (_dock != DeckDock.None)
+        {
+            UpdateDock();
+            return;
+        }
+
         // After showing it, because a window manager may place a window anew that was hidden.
         if (WindowState == WindowState.Normal && _service.Desktop.Open(_id) is { } client)
             Place(_service.Desktop.WindowOf(_id), client.Link.Shape);
@@ -206,7 +235,12 @@ public partial class DesktopDeckWindow : Window
     }
 
     /// <summary>Puts the window where it was, or centred on the primary screen when that is gone.</summary>
-    private void Place(DesktopWindowState saved, RemoteDeckShape shape)
+    private void Place(DesktopWindowState saved, RemoteDeckShape shape) => MoveTo(PlaceOf(saved, shape, static s => s.WorkingArea));
+
+    /// <param name="saved">What is stored for the window.</param>
+    /// <param name="shape">The grid of the deck.</param>
+    /// <param name="area">The part of a screen in which the window counts as visible.</param>
+    private PixelRect PlaceOf(DesktopWindowState saved, RemoteDeckShape shape, Func<Screen, PixelRect> area)
     {
         Screen[] screens = [.. Screens.All.OrderByDescending(static s => s.IsPrimary)];
         double primaryScaling = screens.FirstOrDefault()?.Scaling ?? 1;
@@ -214,17 +248,129 @@ public partial class DesktopDeckWindow : Window
         double height = (shape.Rows * DefaultKeySize) + (shape.Dials > 0 ? DefaultKeySize : 0) + 16;
         PixelSize defaultSize = PixelSize.FromSize(new Size(width, height), primaryScaling);
 
-        PixelRect rect = DesktopWindowPlacement.Fit(saved, [.. screens.Select(static s => s.WorkingArea)], defaultSize);
-        double scaling = Screens.ScreenFromPoint(rect.Center)?.Scaling ?? primaryScaling;
+        return DesktopWindowPlacement.Fit(saved, [.. screens.Select(area)], defaultSize);
+    }
+
+    private void MoveTo(PixelRect rect)
+    {
+        double scaling = (Screens.ScreenFromPoint(rect.Center) ?? Screens.Primary)?.Scaling ?? 1;
         Position = rect.Position;
         Width = rect.Width / scaling;
         Height = rect.Height / scaling;
     }
 
+    /// <summary>Docks the open window, moves it to another edge, or frees it, as chosen now.</summary>
+    private void ApplyDock()
+    {
+        // Before anything moves the window.
+        DesktopWindowState saved = _service.Desktop.WindowOf(_id);
+        EndDockResize(false);
+        _dock = _viewModel.Dock;
+        WindowState = WindowState.Normal;
+        WindowDecorations = _viewModel.Decorations;
+        if (_dock != DeckDock.None)
+        {
+            UpdateDock();
+            return;
+        }
+
+        _reservation?.Release();
+        // The working area may still leave out the bar, and the window may have been where the bar is.
+        if (_service.Desktop.Open(_id) is { } client)
+            MoveTo(PlaceOf(saved, client.Link.Shape, static s => s.Bounds));
+    }
+
+    /// <summary>Puts a window that is not open yet about where it will be docked.</summary>
+    private void PlaceForDock()
+    {
+        if (DockTarget() is not { } target)
+            return;
+
+        _dockBar = DeckDockLayout.Bar(_dock, target.Screen.WorkingArea, target.Thickness);
+        MoveTo(_dockBar);
+
+        // Some X11 window managers look only once, when the window appears, whether it is a dock. The
+        // window is known to the X server by now, because moving it sent all that was queued.
+        if (OperatingSystem.IsLinux())
+        {
+            _dockBar = _reservation.Reserve(_dock, target.Screen, target.Thickness);
+            MoveTo(_dockBar);
+        }
+    }
+
+    /// <summary>Reserves the space of the docked window and moves it there. Does nothing while it is free,
+    /// hidden or being resized.</summary>
+    private void UpdateDock()
+    {
+        if (_dock == DeckDock.None || _dockPointer != null || !IsVisible || DockTarget() is not { } target)
+            return;
+
+        _dockBar = _reservation.Reserve(_dock, target.Screen, target.Thickness);
+        MoveToDock();
+    }
+
+    private void MoveToDock()
+    {
+        if (!_reservation.Move(_dockBar))
+            MoveTo(_dockBar);
+    }
+
+    private void PostUpdateDock() => Dispatcher.UIThread.Post(UpdateDock);
+
+    private void OnScreensChanged(object sender, EventArgs e) => PostUpdateDock();
+
+    /// <summary>The screen to dock at, which is the one the free window was on, and the thickness there.</summary>
+    private (Screen Screen, int Thickness)? DockTarget()
+    {
+        if (_service.Desktop.Open(_id) is not { } client)
+            return null;
+
+        DesktopWindowState saved = _service.Desktop.WindowOf(_id);
+        PixelRect free = PlaceOf(saved, client.Link.Shape, static s => s.Bounds);
+        if ((Screens.ScreenFromPoint(free.Center) ?? Screens.Primary ?? Screens.All.FirstOrDefault()) is not { } screen)
+            return null;
+
+        double? stored = DeckDockLayout.IsHorizontal(_dock) ? saved.DockHeight : saved.DockWidth;
+        int thickness = stored is > 0
+            ? DeckDockLayout.Clamp(_dock, screen.Bounds.Size, stored.Value, screen.Scaling)
+            : DeckDockLayout.DefaultThickness(_dock, screen.Bounds.Size, client.Link.Shape, screen.Scaling);
+        return (screen, thickness);
+    }
+
+    /// <summary>Follows the pointer with the inner edge. The space is only reserved at the end, because all
+    /// other windows move each time.</summary>
+    private void DragDockEdge(PointerEventArgs e)
+    {
+        // X11 moves the window a little later. Until then, a point in the window says nothing about the
+        // screen, and the edge would jump back.
+        if (Position != _dockBar.Position || Screens.ScreenFromPoint(_dockBar.Center) is not { } screen)
+            return;
+
+        int thickness = DeckDockLayout.ThicknessAt(_dock, _dockBar, this.PointToScreen(e.GetPosition(this)));
+        _dockBar = DeckDockLayout.Bar(_dock, _dockBar, DeckDockLayout.Clamp(_dock, screen.Bounds.Size, thickness, screen.Scaling));
+        MoveToDock();
+    }
+
+    /// <param name="keep">Whether the new thickness is kept.</param>
+    private void EndDockResize(bool keep)
+    {
+        if (_dockPointer is not { } pointer)
+            return;
+
+        _dockPointer = null;
+        pointer.Capture(null);
+        if (!keep)
+            return;
+
+        _viewModel.SaveDockThickness(DeckDockLayout.IsHorizontal(_dock) ? _dockBar.Height : _dockBar.Width);
+        UpdateDock();
+    }
+
     /// <summary>Takes the place of the window and stores it a little later, so a drag writes once.</summary>
     private void RememberPlace()
     {
-        if (WindowState != WindowState.Normal)
+        // While docked, the place of the free window stays stored.
+        if (WindowState != WindowState.Normal || _dock != DeckDock.None)
             return;
 
         double scaling = RenderScaling;
@@ -253,11 +399,29 @@ public partial class DesktopDeckWindow : Window
         _viewModel?.SaveWindow(place.X, place.Y, place.Width, place.Height);
     }
 
-    private void OnProcessExit(object sender, EventArgs e) => SavePlace();
+    private void OnProcessExit(object sender, EventArgs e)
+    {
+        SavePlace();
+        _reservation?.Release();
+    }
 
     private void OnViewModelPropertyChanged(object sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(DesktopDeckViewModel.Decorations) || ViewModel is not { } vm)
+        if (ViewModel is not { } vm)
+            return;
+
+        if (e.PropertyName == nameof(DesktopDeckViewModel.Dock))
+        {
+            // The last place of the free window, which may wait for the timer.
+            SavePlace();
+            if (OperatingSystem.IsLinux())
+                Dispatcher.UIThread.Post(Reopen);
+            else
+                ApplyDock();
+            return;
+        }
+
+        if (e.PropertyName != nameof(DesktopDeckViewModel.Decorations))
             return;
 
         // On GNOME the title bar stays when an open window gives it up (issue #804).
@@ -267,11 +431,12 @@ public partial class DesktopDeckWindow : Window
             WindowDecorations = vm.Decorations;
     }
 
-    /// <summary>Replaces the window by a new one at the same place, with the frame chosen now.</summary>
+    /// <summary>Replaces the window by a new one at the same place, with the frame and the dock
+    /// chosen now.</summary>
     private void Reopen()
     {
         // Closed in the meantime, or switched back before it came to this.
-        if (!IsVisible || _viewModel.Decorations == WindowDecorations)
+        if (!IsVisible || IsUpToDate)
             return;
 
         _reopening = true;
@@ -283,7 +448,14 @@ public partial class DesktopDeckWindow : Window
     private void OnClientReplaced(string id, DesktopDeckClient client)
     {
         if (id == _id)
-            Dispatcher.UIThread.Post(() => ViewModel?.Attach(client));
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                ViewModel?.Attach(client);
+                // Another grid may need another thickness.
+                UpdateDock();
+            });
+        }
     }
 
     /// <summary>Raised on the thread that removed the deck, often a worker.</summary>
@@ -305,6 +477,12 @@ public partial class DesktopDeckWindow : Window
         _service.Desktop.ClientReplaced -= OnClientReplaced;
         _service.Desktop.Removed -= OnRemoved;
         AppDomain.CurrentDomain.ProcessExit -= OnProcessExit;
+        if (_reservation != null)
+        {
+            _reservation.Invalidated -= PostUpdateDock;
+            Screens.Changed -= OnScreensChanged;
+        }
+
         if (ViewModel is not { } vm)
             return;
 
@@ -323,6 +501,7 @@ public partial class DesktopDeckWindow : Window
     {
         base.OnOpened(e);
         NoActivateWindow.Apply(this);
+        UpdateDock();
         ReportScreen();
     }
 
@@ -398,6 +577,8 @@ public partial class DesktopDeckWindow : Window
         ReleaseAll();
         _saveTimer.Stop();
         SavePlace();
+        // While the window still exists.
+        _reservation?.Release();
         base.OnClosing(e);
     }
 
@@ -408,7 +589,16 @@ public partial class DesktopDeckWindow : Window
 
         if (EdgeAt(e) is { } edge)
         {
-            BeginResizeDrag(edge, e);
+            if (_dock == DeckDock.None)
+            {
+                BeginResizeDrag(edge, e);
+            }
+            else if (_dockPointer == null)
+            {
+                _dockPointer = e.Pointer;
+                e.Pointer.Capture(this);
+            }
+
             e.Handled = true;
             return;
         }
@@ -434,7 +624,7 @@ public partial class DesktopDeckWindow : Window
         if (Target(e.Source) is not { } border)
         {
             // Without a frame, the deck is moved by dragging the space between the keys.
-            if (vm.Frameless && e.ClickCount == 1)
+            if (vm.Frameless && _dock == DeckDock.None && e.ClickCount == 1)
                 BeginMoveDrag(e);
             return;
         }
@@ -452,6 +642,13 @@ public partial class DesktopDeckWindow : Window
     /// <summary>Shows where a window without a frame can be resized.</summary>
     private void OnPointerMoved(object sender, PointerEventArgs e)
     {
+        if (_dockPointer != null)
+        {
+            if (_dockPointer == e.Pointer)
+                DragDockEdge(e);
+            return;
+        }
+
         StandardCursorType? cursor = _pressed.Count > 0 ? null : EdgeAt(e) switch
         {
             WindowEdge.North or WindowEdge.South => StandardCursorType.SizeNorthSouth,
@@ -470,11 +667,19 @@ public partial class DesktopDeckWindow : Window
     }
 
     /// <summary>The edge to resize at, if the window has no frame that does it.</summary>
-    private WindowEdge? EdgeAt(PointerEventArgs e) =>
-        WindowDecorations == WindowDecorations.None ? DesktopWindowPlacement.EdgeAt(e.GetPosition(this), ClientSize) : null;
+    private WindowEdge? EdgeAt(PointerEventArgs e) => _dock != DeckDock.None
+        ? DeckDockLayout.InnerEdgeAt(_dock, e.GetPosition(this), ClientSize)
+        : WindowDecorations == WindowDecorations.None ? DesktopWindowPlacement.EdgeAt(e.GetPosition(this), ClientSize) : null;
 
     private void OnPointerReleased(object sender, PointerReleasedEventArgs e)
     {
+        if (_dockPointer == e.Pointer)
+        {
+            DragDockEdge(e);
+            EndDockResize(true);
+            return;
+        }
+
         if (_coverPointers.Remove(e.Pointer.Id))
             e.Pointer.Capture(null);
         if (!_pressed.Remove(e.Pointer.Id, out Border border))
@@ -487,6 +692,8 @@ public partial class DesktopDeckWindow : Window
     /// <summary>Focus moved away while something was held: release it rather than leave it held.</summary>
     private void OnPointerCaptureLost(object sender, PointerCaptureLostEventArgs e)
     {
+        if (_dockPointer == e.Pointer)
+            EndDockResize(true);
         _coverPointers.Remove(e.Pointer.Id);
         if (_pressed.Remove(e.Pointer.Id, out Border border))
             Release(border);

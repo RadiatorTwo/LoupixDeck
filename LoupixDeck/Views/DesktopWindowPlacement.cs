@@ -8,7 +8,7 @@ namespace LoupixDeck.Views;
 public static class DesktopWindowPlacement
 {
     /// <summary>The width of an edge to resize at: the space around the keys, so it covers none of them.</summary>
-    private const double EdgeWidth = 8;
+    internal const double EdgeWidth = 8;
 
     /// <summary>How far a corner reaches along the edges.</summary>
     private const double CornerLength = 16;
