@@ -383,6 +383,9 @@ public partial class MainWindow : Window
         _trayIcon.Menu?.Items.Add(quitMenuItem);
 
         _trayIcon.Clicked += (_, _) => ShowFromTray();
+
+        // Avalonia only creates the native icon once it belongs to the application.
+        TrayIcon.SetIcons(Application.Current!, [_trayIcon]);
     }
 
     private void OnWindowClosing(object sender, WindowClosingEventArgs e)
