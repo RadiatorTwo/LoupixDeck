@@ -22,10 +22,7 @@ public sealed class DeckAutoHide(Control content, ScreenEdgeReservation reservat
     private static readonly TimeSpan SlideDuration = TimeSpan.FromMilliseconds(200);
 
     /// <summary>How long the pointer has to rest at the edge, so passing it does nothing.</summary>
-    private static readonly TimeSpan EdgeDelay = TimeSpan.FromMilliseconds(150);
-
-    /// <summary>The same where another screen adjoins, as the pointer passes there on its way to it.</summary>
-    private static readonly TimeSpan SharedEdgeDelay = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan EdgeDelay = TimeSpan.FromMilliseconds(100);
 
     /// <summary>How long the deck stays after the pointer left. Also the time to get to it from the edge,
     /// when the taskbar lies in between.</summary>
@@ -64,7 +61,7 @@ public sealed class DeckAutoHide(Control content, ScreenEdgeReservation reservat
             return;
 
         Keep(CalledDelay);
-        _watch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+        _watch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
         _watch.Tick += (_, _) => Watch();
         _watch.Start();
     }
@@ -95,8 +92,8 @@ public sealed class DeckAutoHide(Control content, ScreenEdgeReservation reservat
         if (reservation.Pointer() is not { } pointer)
             return;
 
-        bool atSharedEdge = DeckDockLayout.IsAtSharedEdge(_edge, _bar, _screen, _screens, _scaling, pointer.Position);
-        bool atEdge = atSharedEdge || DeckDockLayout.IsAtEdge(_edge, _bar, _screen, pointer.Position);
+        bool atEdge = DeckDockLayout.IsAtEdge(_edge, _bar, _screen, pointer.Position) ||
+            DeckDockLayout.IsAtSharedEdge(_edge, _bar, _screen, _screens, _scaling, pointer.Position);
         if (!IsHidden)
         {
             if (atEdge || _bar.Contains(pointer.Position) || isBusy())
@@ -120,7 +117,7 @@ public sealed class DeckAutoHide(Control content, ScreenEdgeReservation reservat
         }
 
         _atEdgeSince ??= Stopwatch.GetTimestamp();
-        if (Stopwatch.GetElapsedTime(_atEdgeSince.Value) < (atSharedEdge ? SharedEdgeDelay : EdgeDelay))
+        if (Stopwatch.GetElapsedTime(_atEdgeSince.Value) < EdgeDelay)
             return;
 
         Keep(LeaveDelay);

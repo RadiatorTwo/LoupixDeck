@@ -99,21 +99,21 @@ public sealed class DeckDockLayoutTests
         bool At(int x, int y, double scaling = 1) =>
             DeckDockLayout.IsAtSharedEdge(DeckDock.Right, bar, Main, screens, scaling, new PixelPoint(x, y));
 
-        Assert.False(At(1913, 5));
-        Assert.True(At(1914, 5));
-        Assert.True(At(1935, 5));
-        Assert.False(At(1936, 5));
-        Assert.True(At(1951, 5, 2));
+        Assert.False(At(1907, 5));
+        Assert.True(At(1908, 5));
+        Assert.True(At(1999, 5));
+        Assert.False(At(2000, 5));
+        Assert.True(At(2079, 5, 2));
         // Below the other screen.
         Assert.False(At(1919, 900));
         // An edge without another screen.
         Assert.False(DeckDockLayout.IsAtSharedEdge(DeckDock.Left, new PixelRect(0, 0, 100, 1080), Main, screens, 1, new PixelPoint(0, 5)));
 
         PixelRect left = new(1920, 0, 100, 800);
-        Assert.True(DeckDockLayout.IsAtSharedEdge(DeckDock.Left, left, screens[1], screens, 1, new PixelPoint(1925, 5)));
-        Assert.False(DeckDockLayout.IsAtSharedEdge(DeckDock.Left, left, screens[1], screens, 1, new PixelPoint(1926, 5)));
-        Assert.True(DeckDockLayout.IsAtSharedEdge(DeckDock.Left, left, screens[1], screens, 1, new PixelPoint(1904, 5)));
-        Assert.False(DeckDockLayout.IsAtSharedEdge(DeckDock.Left, left, screens[1], screens, 1, new PixelPoint(1903, 5)));
+        Assert.True(DeckDockLayout.IsAtSharedEdge(DeckDock.Left, left, screens[1], screens, 1, new PixelPoint(1931, 5)));
+        Assert.False(DeckDockLayout.IsAtSharedEdge(DeckDock.Left, left, screens[1], screens, 1, new PixelPoint(1932, 5)));
+        Assert.True(DeckDockLayout.IsAtSharedEdge(DeckDock.Left, left, screens[1], screens, 1, new PixelPoint(1840, 5)));
+        Assert.False(DeckDockLayout.IsAtSharedEdge(DeckDock.Left, left, screens[1], screens, 1, new PixelPoint(1839, 5)));
     }
 
     [Fact]

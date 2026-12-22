@@ -87,8 +87,9 @@ public static class DeckDockLayout
         double scaling, PixelPoint point)
     {
         // Small on the own screen: scroll bars and close buttons of maximized windows are there.
-        const double InnerReach = 6;
-        const double OuterReach = 16;
+        const double InnerReach = 12;
+        // Large enough for a pointer that was meant to stop at the edge and went too far.
+        const double OuterReach = 80;
 
         // How far the point is beyond the edge: 0 is the first pixel of the other screen.
         (int beyond, PixelPoint across) = edge switch
