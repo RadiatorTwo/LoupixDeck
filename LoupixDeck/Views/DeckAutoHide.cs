@@ -9,7 +9,7 @@ namespace LoupixDeck.Views;
 
 /// <summary>
 /// Slides a docked desktop deck out of sight while the pointer is elsewhere, and back in when the pointer
-/// rests at the edge of the screen. The content slides inside of the window, so it never covers the taskbar
+/// rests at the edge of the screen, or close to it where another screen adjoins. The content slides inside of the window, so it never covers the taskbar
 /// or another screen. UI thread.
 /// </summary>
 /// <param name="content">The content of the window.</param>
@@ -24,6 +24,9 @@ public sealed class DeckAutoHide(Control content, ScreenEdgeReservation reservat
     /// <summary>How long the pointer has to rest at the edge, so passing it does nothing.</summary>
     private static readonly TimeSpan EdgeDelay = TimeSpan.FromMilliseconds(150);
 
+    /// <summary>The same where another screen adjoins, as the pointer passes there on its way to it.</summary>
+    private static readonly TimeSpan SharedEdgeDelay = TimeSpan.FromMilliseconds(250);
+
     /// <summary>How long the deck stays after the pointer left. Also the time to get to it from the edge,
     /// when the taskbar lies in between.</summary>
     private static readonly TimeSpan LeaveDelay = TimeSpan.FromMilliseconds(600);
@@ -36,6 +39,8 @@ public sealed class DeckAutoHide(Control content, ScreenEdgeReservation reservat
     private DeckDock _edge;
     private PixelRect _bar;
     private PixelRect _screen;
+    private IReadOnlyList<PixelRect> _screens = [];
+    private double _scaling = 1;
     private long _keepUntil;
     private long? _atEdgeSince;
 
@@ -47,9 +52,14 @@ public sealed class DeckAutoHide(Control content, ScreenEdgeReservation reservat
     public bool IsHidden { get; private set; }
 
     /// <summary>Begins, or follows a new place of the bar.</summary>
-    public void Start(DeckDock edge, PixelRect bar, PixelRect screen)
+    /// <param name="edge">The edge the bar is docked to.</param>
+    /// <param name="bar">The bar.</param>
+    /// <param name="screen">The bounds of the screen of the bar.</param>
+    /// <param name="screens">The bounds of all screens.</param>
+    /// <param name="scaling">The scaling of the screen of the bar.</param>
+    public void Start(DeckDock edge, PixelRect bar, PixelRect screen, IReadOnlyList<PixelRect> screens, double scaling)
     {
-        (_edge, _bar, _screen) = (edge, bar, screen);
+        (_edge, _bar, _screen, _screens, _scaling) = (edge, bar, screen, screens, scaling);
         if (_watch != null)
             return;
 
@@ -85,7 +95,8 @@ public sealed class DeckAutoHide(Control content, ScreenEdgeReservation reservat
         if (reservation.Pointer() is not { } pointer)
             return;
 
-        bool atEdge = DeckDockLayout.IsAtEdge(_edge, _bar, _screen, pointer.Position);
+        bool atSharedEdge = DeckDockLayout.IsAtSharedEdge(_edge, _bar, _screen, _screens, _scaling, pointer.Position);
+        bool atEdge = atSharedEdge || DeckDockLayout.IsAtEdge(_edge, _bar, _screen, pointer.Position);
         if (!IsHidden)
         {
             if (atEdge || _bar.Contains(pointer.Position) || isBusy())
@@ -109,7 +120,7 @@ public sealed class DeckAutoHide(Control content, ScreenEdgeReservation reservat
         }
 
         _atEdgeSince ??= Stopwatch.GetTimestamp();
-        if (Stopwatch.GetElapsedTime(_atEdgeSince.Value) < EdgeDelay)
+        if (Stopwatch.GetElapsedTime(_atEdgeSince.Value) < (atSharedEdge ? SharedEdgeDelay : EdgeDelay))
             return;
 
         Keep(LeaveDelay);

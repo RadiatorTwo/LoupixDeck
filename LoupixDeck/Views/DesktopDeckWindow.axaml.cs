@@ -350,7 +350,7 @@ public partial class DesktopDeckWindow : Window
         SetTransparent(_viewModel.DockAutoHide);
         if (_viewModel.DockAutoHide)
         {
-            _autoHide.Start(_dock, _dockBar, target.Screen.Bounds);
+            _autoHide.Start(_dock, _dockBar, target.Screen.Bounds, [.. Screens.All.Select(s => s.Bounds)], target.Screen.Scaling);
             return;
         }
 

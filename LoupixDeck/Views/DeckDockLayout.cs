@@ -74,6 +74,39 @@ public static class DeckDockLayout
             : point.Y >= bar.Y && point.Y < bar.Bottom);
     }
 
+    /// <summary>Whether a point is close to the edge of the screen a bar is docked to, beside the bar, where
+    /// another screen adjoins. Nothing stops the pointer there, so the reach is larger and goes on into the
+    /// other screen.</summary>
+    /// <param name="edge">The edge the bar is docked to.</param>
+    /// <param name="bar">The bar.</param>
+    /// <param name="screen">The bounds of the screen of the bar.</param>
+    /// <param name="screens">The bounds of all screens.</param>
+    /// <param name="scaling">The scaling of the screen of the bar.</param>
+    /// <param name="point">The point.</param>
+    public static bool IsAtSharedEdge(DeckDock edge, PixelRect bar, PixelRect screen, IReadOnlyList<PixelRect> screens,
+        double scaling, PixelPoint point)
+    {
+        // Small on the own screen: scroll bars and close buttons of maximized windows are there.
+        const double InnerReach = 6;
+        const double OuterReach = 16;
+
+        // How far the point is beyond the edge: 0 is the first pixel of the other screen.
+        (int beyond, PixelPoint across) = edge switch
+        {
+            DeckDock.Top => (screen.Y - 1 - point.Y, new PixelPoint(point.X, screen.Y - 1)),
+            DeckDock.Bottom => (point.Y - screen.Bottom, new PixelPoint(point.X, screen.Bottom)),
+            DeckDock.Left => (screen.X - 1 - point.X, new PixelPoint(screen.X - 1, point.Y)),
+            _ => (point.X - screen.Right, new PixelPoint(screen.Right, point.Y))
+        };
+        bool beside = IsHorizontal(edge)
+            ? point.X >= bar.X && point.X < bar.Right
+            : point.Y >= bar.Y && point.Y < bar.Bottom;
+
+        // The other screen may adjoin only a part of the edge.
+        return beside && beyond >= -InnerReach * scaling && beyond < OuterReach * scaling &&
+            screens.Any(s => s.ContainsExclusive(across));
+    }
+
     /// <summary>The part of a working area that is left for one more bar. The working area may or may not
     /// leave out the docked decks already, depending on when it was read.</summary>
     /// <param name="screen">The bounds of the screen.</param>
