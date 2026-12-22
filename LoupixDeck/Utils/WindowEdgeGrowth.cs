@@ -242,7 +242,7 @@ public static class WindowEdgeGrowth
         {
             done();
             canvas.Opacity = 0;
-            AfterFrames(cover, 2, () =>
+            WindowFrames.After(cover, 2, () =>
             {
                 cover.Position = new PixelPoint(-32000, -32000);
                 canvas.Children.Clear();
@@ -271,13 +271,13 @@ public static class WindowEdgeGrowth
 
         // Drawn see-through first, in place; then shown, which looks exactly like the window. The
         // window changes underneath, and once it has drawn its new frame the edge moves.
-        AfterFrames(cover, 3, () =>
+        WindowFrames.After(cover, 2, () =>
         {
             canvas.Opacity = 1;
-            AfterFrames(cover, 2, () =>
+            WindowFrames.After(cover, 2, () =>
             {
                 resize();
-                AfterFrames(window, 3, () =>
+                WindowFrames.After(window, 2, () =>
                 {
                     if (opening)
                     {
@@ -294,17 +294,6 @@ public static class WindowEdgeGrowth
         });
 
         return true;
-    }
-
-    private static void AfterFrames(TopLevel level, int frames, Action action)
-    {
-        if (frames <= 0)
-        {
-            action();
-            return;
-        }
-
-        level.RequestAnimationFrame(_ => AfterFrames(level, frames - 1, action));
     }
 
     private static Color PixelAt(WriteableBitmap bitmap, int x, int y)
