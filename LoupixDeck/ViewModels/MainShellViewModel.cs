@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using LoupixDeck.Controllers;
 using LoupixDeck.Localization;
 using LoupixDeck.Services.Notices;
 using LoupixDeck.Services.PluginStore;
@@ -392,6 +393,22 @@ public sealed class MainShellViewModel : ViewModelBase
 
     /// <summary>macOS already has Quit in the application menu, so the window leaves it out.</summary>
     public bool ShowQuitButton { get; } = !OperatingSystem.IsMacOS();
+
+    /// <summary>Switches every connected device off, or all of them on when none is on. Toggling each one
+    /// by itself would only swap the states of devices that differ.</summary>
+    public IAsyncRelayCommand ToggleDevicesCommand => field ??= new AsyncRelayCommand(ToggleDevices);
+
+    private Task ToggleDevices()
+    {
+        List<LoupedeckLiveSController> connected = Devices
+            .Select(static d => d.LoupedeckController)
+            .Where(static c => c.IsDeviceConnected)
+            .ToList();
+
+        bool turnOff = connected.Any(static c => !c.IsDeviceOff);
+
+        return Task.WhenAll(connected.Select(c => turnOff ? c.ClearDeviceState() : c.RestoreDeviceState()));
+    }
 
     public void Add(MainWindowViewModel device)
     {
