@@ -35,12 +35,20 @@ public abstract class ScreenEdgeReservation
     /// <param name="edge">The edge.</param>
     /// <param name="screen">The screen.</param>
     /// <param name="thickness">The thickness of the bar in screen pixels.</param>
+    /// <param name="overlay">Reserves nothing: the bar gets its place, and lies over other windows there.</param>
     /// <returns>Where the window has to go.</returns>
-    public abstract PixelRect Reserve(DeckDock edge, Screen screen, int thickness);
+    public abstract PixelRect Reserve(DeckDock edge, Screen screen, int thickness, bool overlay);
 
     /// <summary>Moves the open window into space that is reserved, where the toolkit cannot do it.</summary>
     /// <returns>False when the toolkit can.</returns>
     public virtual bool Move(PixelRect bar) => false;
+
+    /// <summary>Where the pointer is on the screen and whether one of its buttons is held. Null when that
+    /// is unknown.</summary>
+    public abstract (PixelPoint Position, bool IsPressed)? Pointer();
+
+    /// <summary>A full screen app lies over the bar, as far as the system tells.</summary>
+    public virtual bool IsCovered => false;
 
     /// <summary>Gives the space back, if any is reserved. Any thread.</summary>
     public abstract void Release();

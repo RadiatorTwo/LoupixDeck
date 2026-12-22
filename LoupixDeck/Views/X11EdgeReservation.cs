@@ -11,6 +11,8 @@ namespace LoupixDeck.Views;
 public sealed partial class X11EdgeReservation(Window window) : ScreenEdgeReservation
 {
     private const string LibX11 = "libX11.so.6";
+    private const uint Button1Mask = 1 << 8;
+    private const uint Button3Mask = 1 << 10;
     private const int PropModeReplace = 0;
     private const nuint XaAtom = 4;
     private const nuint XaCardinal = 6;
@@ -20,36 +22,48 @@ public sealed partial class X11EdgeReservation(Window window) : ScreenEdgeReserv
     private static readonly Dictionary<X11EdgeReservation, (DeckDock Edge, PixelRect Bar)> Reserved = [];
 
     private IntPtr _xid;
+    private (DeckDock Edge, PixelRect Bar, bool Overlay)? _applied;
 
-    public override PixelRect Reserve(DeckDock edge, Screen screen, int thickness)
+    // Kept open, because the pointer is asked for many times a second.
+    private readonly Lock _pointerGate = new();
+    private IntPtr _pointerDisplay;
+    private bool _noPointer;
+
+    public override PixelRect Reserve(DeckDock edge, Screen screen, int thickness, bool overlay)
     {
         PixelRect bar;
-        bool changed;
         lock (Gate)
         {
             (DeckDock, PixelRect)? own = Reserved.TryGetValue(this, out (DeckDock Edge, PixelRect Bar) mine) ? mine : null;
             PixelRect area = DeckDockLayout.FreeArea(screen.Bounds, screen.WorkingArea, own,
                 [.. Reserved.Where(r => r.Key != this).Select(static r => r.Value)]);
             bar = DeckDockLayout.Bar(edge, area, thickness);
-            changed = own != (edge, bar);
-            Reserved[this] = (edge, bar);
+            if (overlay)
+                Reserved.Remove(this);
+            else
+                Reserved[this] = (edge, bar);
         }
 
         // Setting the same again would make the window manager report a new working area, and so on.
-        if (!changed)
+        if (_applied == (edge, bar, overlay))
             return bar;
 
         if (window.TryGetPlatformHandle() is not { HandleDescriptor: "XID" } handle)
             return bar;
 
         _xid = handle.Handle;
+        _applied = (edge, bar, overlay);
         PixelRect[] screens = [.. window.Screens.All.Select(static s => s.Bounds)];
         WithDisplay(display =>
         {
             PixelSize desktop = new(XDisplayWidth(display, XDefaultScreen(display)), XDisplayHeight(display, XDefaultScreen(display)));
             // left, right, top, bottom, then start and end along each of these edges in the same order.
             nint[] strut = new nint[12];
-            if (DeckDockLayout.Strut(edge, bar, desktop, screens) is { } reserved)
+            if (overlay)
+            {
+                // All zero: nothing is reserved.
+            }
+            else if (DeckDockLayout.Strut(edge, bar, desktop, screens) is { } reserved)
             {
                 int side = edge switch
                 {
@@ -78,14 +92,20 @@ public sealed partial class X11EdgeReservation(Window window) : ScreenEdgeReserv
 
     public override void Release()
     {
-        lock (Gate)
+        lock (_pointerGate)
         {
-            if (!Reserved.Remove(this))
-                return;
+            if (_pointerDisplay != IntPtr.Zero)
+                _ = XCloseDisplay(_pointerDisplay);
+            _pointerDisplay = IntPtr.Zero;
         }
 
-        if (_xid == IntPtr.Zero)
+        lock (Gate)
+            Reserved.Remove(this);
+
+        if (_applied == null)
             return;
+
+        _applied = null;
 
         // The type stays: a window that is docked no more is replaced by a new one.
         WithDisplay(display =>
@@ -93,6 +113,35 @@ public sealed partial class X11EdgeReservation(Window window) : ScreenEdgeReserv
             _ = XDeleteProperty(display, _xid, XInternAtom(display, "_NET_WM_STRUT_PARTIAL", 0));
             _ = XDeleteProperty(display, _xid, XInternAtom(display, "_NET_WM_STRUT", 0));
         });
+    }
+
+    public override (PixelPoint Position, bool IsPressed)? Pointer()
+    {
+        lock (_pointerGate)
+        {
+            if (_noPointer)
+                return null;
+
+            try
+            {
+                if (_pointerDisplay == IntPtr.Zero)
+                    _pointerDisplay = XOpenDisplay(IntPtr.Zero);
+                if (_pointerDisplay == IntPtr.Zero)
+                    return null;
+
+                // Zero when the pointer is on another X screen.
+                if (XQueryPointer(_pointerDisplay, XDefaultRootWindow(_pointerDisplay), out _, out _, out int x, out int y, out _, out _, out uint mask) == 0)
+                    return null;
+
+                return (new PixelPoint(x, y), (mask & (Button1Mask | Button3Mask)) != 0);
+            }
+            catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+            {
+                _noPointer = true;
+                Console.WriteLine($"[DesktopDeck] Cannot hide the deck automatically: {ex.Message}");
+                return null;
+            }
+        }
     }
 
     /// <summary>Uses an own connection: properties of a window can be set from any client.</summary>
@@ -128,6 +177,13 @@ public sealed partial class X11EdgeReservation(Window window) : ScreenEdgeReserv
 
     [LibraryImport(LibX11)]
     private static partial int XCloseDisplay(IntPtr display);
+
+    [LibraryImport(LibX11)]
+    private static partial IntPtr XDefaultRootWindow(IntPtr display);
+
+    [LibraryImport(LibX11)]
+    private static partial int XQueryPointer(IntPtr display, IntPtr window, out IntPtr root, out IntPtr child,
+        out int rootX, out int rootY, out int windowX, out int windowY, out uint mask);
 
     [LibraryImport(LibX11)]
     private static partial int XDefaultScreen(IntPtr display);

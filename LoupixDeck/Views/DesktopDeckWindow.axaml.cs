@@ -68,6 +68,7 @@ public partial class DesktopDeckWindow : Window
 
     // Null where windows cannot be docked.
     private readonly ScreenEdgeReservation _reservation;
+    private readonly DeckAutoHide _autoHide;
 
     // The edge the window is docked to now, where it lies there, and the pointer that drags its inner edge.
     private DeckDock _dock;
@@ -96,6 +97,7 @@ public partial class DesktopDeckWindow : Window
         _reservation = ScreenEdgeReservation.For(this);
         if (_reservation != null)
         {
+            _autoHide = new DeckAutoHide(Root, _reservation, IsInUse, () => Reappear(false), HideForNow);
             _reservation.Invalidated += PostUpdateDock;
             Screens.Changed += OnScreensChanged;
         }
@@ -156,7 +158,9 @@ public partial class DesktopDeckWindow : Window
 
         if (OpenWindows.TryGetValue(id, out DesktopDeckWindow existing))
         {
-            if (!existing.IsVisible)
+            if (existing.IsAutoHidden)
+                existing._autoHide.Reveal();
+            else if (!existing.IsVisible)
                 existing.Reappear(activate);
             // Without a taskbar button, a minimized deck is only reachable from here.
             if (existing.WindowState == WindowState.Minimized)
@@ -188,19 +192,35 @@ public partial class DesktopDeckWindow : Window
     /// minimized or closed. UI thread.</summary>
     public static void Toggle(IRemoteDeckService service, string id)
     {
-        if (IsShown(id))
+        // A deck that hid by itself is called back, not switched off.
+        if (IsShown(id) && !OpenWindows[id].IsAutoHidden)
             OpenWindows[id].Disappear();
         else
             ShowFor(service, id, false);
     }
 
-    /// <summary>Whether the window of a deck is open and neither hidden nor minimized. UI thread.</summary>
+    /// <summary>Whether the window of a deck is open and neither hidden nor minimized. A deck that hides by
+    /// itself counts as shown. UI thread.</summary>
     public static bool IsShown(string id) =>
-        OpenWindows.TryGetValue(id, out DesktopDeckWindow window) && window.IsVisible && window.WindowState != WindowState.Minimized;
+        OpenWindows.TryGetValue(id, out DesktopDeckWindow window) &&
+        (window.IsAutoHidden || (window.IsVisible && window.WindowState != WindowState.Minimized));
+
+    private bool IsAutoHidden => _autoHide is { IsHidden: true };
+
+    /// <summary>Whether the deck must not hide by itself now.</summary>
+    private bool IsInUse() => _pressed.Count > 0 || _coverPointers.Count > 0 || _dockPointer != null || Root.ContextMenu is { IsOpen: true };
+
+    /// <summary>Hides the window until the pointer or the user calls it back.</summary>
+    private void HideForNow()
+    {
+        EndSlide();
+        Hide();
+    }
 
     /// <summary>Hides the window. The deck stays open, so it is back at once and at the next start.</summary>
     private void Disappear()
     {
+        _autoHide?.Stop();
         ReleaseAll();
         _coverPointers.Clear();
         EndSlide();
@@ -282,6 +302,7 @@ public partial class DesktopDeckWindow : Window
         // Before anything moves the window.
         DesktopWindowState saved = _service.Desktop.WindowOf(_id);
         EndDockResize(false);
+        _autoHide?.Stop();
         _dock = _viewModel.Dock;
         WindowState = WindowState.Normal;
         WindowDecorations = _viewModel.Decorations;
@@ -293,6 +314,7 @@ public partial class DesktopDeckWindow : Window
 
         _reservation?.Release();
         // The working area may still leave out the bar, and the window may have been where the bar is.
+        SetTransparent(false);
         if (_service.Desktop.Open(_id) is { } client)
             MoveTo(PlaceOf(saved, client.Link.Shape, static s => s.Bounds));
     }
@@ -305,12 +327,13 @@ public partial class DesktopDeckWindow : Window
 
         _dockBar = DeckDockLayout.Bar(_dock, target.Screen.WorkingArea, target.Thickness);
         MoveTo(_dockBar);
+        SetTransparent(_viewModel.DockAutoHide);
 
         // Some X11 window managers look only once, when the window appears, whether it is a dock. The
         // window is known to the X server by now, because moving it sent all that was queued.
         if (OperatingSystem.IsLinux())
         {
-            _dockBar = _reservation.Reserve(_dock, target.Screen, target.Thickness);
+            _dockBar = _reservation.Reserve(_dock, target.Screen, target.Thickness, IsOverlay);
             MoveTo(_dockBar);
         }
     }
@@ -319,11 +342,32 @@ public partial class DesktopDeckWindow : Window
     /// hidden or being resized.</summary>
     private void UpdateDock()
     {
-        if (_dock == DeckDock.None || _dockPointer != null || !IsVisible || DockTarget() is not { } target)
+        if (_dock == DeckDock.None || _dockPointer != null || !(IsVisible || IsAutoHidden) || DockTarget() is not { } target)
             return;
 
-        _dockBar = _reservation.Reserve(_dock, target.Screen, target.Thickness);
+        _dockBar = _reservation.Reserve(_dock, target.Screen, target.Thickness, IsOverlay);
         MoveToDock();
+        SetTransparent(_viewModel.DockAutoHide);
+        if (_viewModel.DockAutoHide)
+        {
+            _autoHide.Start(_dock, _dockBar, target.Screen.Bounds);
+            return;
+        }
+
+        bool hidden = IsAutoHidden;
+        _autoHide.Stop();
+        if (hidden)
+            Reappear(false);
+    }
+
+    private bool IsOverlay => !_viewModel.DockReserves || _viewModel.DockAutoHide;
+
+    /// <summary>While the deck slides, the desktop shows where it was. The content has a background of its
+    /// own.</summary>
+    private void SetTransparent(bool transparent)
+    {
+        TransparencyLevelHint = [transparent ? WindowTransparencyLevel.Transparent : WindowTransparencyLevel.None];
+        Background = transparent ? Brushes.Transparent : Brushes.Black;
     }
 
     private void MoveToDock()
@@ -438,6 +482,12 @@ public partial class DesktopDeckWindow : Window
             return;
         }
 
+        if (e.PropertyName is nameof(DesktopDeckViewModel.DockReserves) or nameof(DesktopDeckViewModel.DockAutoHide))
+        {
+            UpdateDock();
+            return;
+        }
+
         if (e.PropertyName != nameof(DesktopDeckViewModel.Decorations))
             return;
 
@@ -453,7 +503,7 @@ public partial class DesktopDeckWindow : Window
     private void Reopen()
     {
         // Closed in the meantime, or switched back before it came to this.
-        if (!IsVisible || IsUpToDate)
+        if (!(IsVisible || IsAutoHidden) || IsUpToDate)
             return;
 
         _reopening = true;
@@ -494,6 +544,7 @@ public partial class DesktopDeckWindow : Window
         _service.Desktop.ClientReplaced -= OnClientReplaced;
         _service.Desktop.Removed -= OnRemoved;
         AppDomain.CurrentDomain.ProcessExit -= OnProcessExit;
+        _autoHide?.Stop();
         if (_reservation != null)
         {
             _reservation.Invalidated -= PostUpdateDock;

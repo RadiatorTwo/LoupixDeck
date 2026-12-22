@@ -36,6 +36,13 @@ public sealed record DesktopWindowState(double? X, double? Y, double? Width, dou
     /// <summary>Width in screen pixels while docked to the left or right; null for the default.</summary>
     public double? DockWidth { get; init; }
 
+    /// <summary>The docked window lies over other windows instead of making room for itself.</summary>
+    public bool DockOverlay { get; init; }
+
+    /// <summary>The docked window is out of sight until the pointer is at the edge of the screen. It makes
+    /// no room for itself then.</summary>
+    public bool DockAutoHide { get; init; }
+
     [JsonIgnore]
     public DeckDock DockEdge
     {

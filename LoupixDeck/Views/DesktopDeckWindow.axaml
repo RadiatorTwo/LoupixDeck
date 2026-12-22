@@ -75,6 +75,9 @@
                     <MenuItem Header="{loc:Tr DesktopDeck_DockBottom}" ToggleType="Radio" IsChecked="{Binding DockBottom, Mode=TwoWay}" />
                     <MenuItem Header="{loc:Tr DesktopDeck_DockLeft}" ToggleType="Radio" IsChecked="{Binding DockLeft, Mode=TwoWay}" />
                     <MenuItem Header="{loc:Tr DesktopDeck_DockRight}" ToggleType="Radio" IsChecked="{Binding DockRight, Mode=TwoWay}" />
+                    <Separator />
+                    <MenuItem Header="{loc:Tr DesktopDeck_DockReserve}" ToggleType="CheckBox" IsChecked="{Binding DockReserves, Mode=TwoWay}" IsEnabled="{Binding CanDockReserve}" />
+                    <MenuItem Header="{loc:Tr DesktopDeck_DockAutoHide}" ToggleType="CheckBox" IsChecked="{Binding DockAutoHide, Mode=TwoWay}" IsEnabled="{Binding IsDocked}" />
                 </MenuItem>
                 <Separator />
                 <MenuItem Header="{loc:Tr DesktopDeck_Close}" Command="{Binding CloseCommand}" />

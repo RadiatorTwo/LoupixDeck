@@ -1646,6 +1646,8 @@
   "DesktopDeck_DockBottom": "Bottom",
   "DesktopDeck_DockLeft": "Left",
   "DesktopDeck_DockRight": "Right",
+  "DesktopDeck_DockReserve": "Reserve space on the desktop",
+  "DesktopDeck_DockAutoHide": "Hide automatically",
   "DesktopDeck_Close": "Close",
   "MainWindow_ZoomOut": "Zoom out (Ctrl -)",
   "MainWindow_ZoomIn": "Zoom in (Ctrl +)",

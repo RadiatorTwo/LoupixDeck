@@ -80,18 +80,30 @@ public sealed class DeckDockLayoutTests
     }
 
     [Fact]
+    public void TheEdgeIsThatOfTheScreenAndNotThatOfTheBar()
+    {
+        // Above a taskbar of 48 pixels.
+        PixelRect bar = new(0, 932, 1920, 100);
+        Assert.True(DeckDockLayout.IsAtEdge(DeckDock.Bottom, bar, Main, new PixelPoint(500, 1079)));
+        Assert.False(DeckDockLayout.IsAtEdge(DeckDock.Bottom, bar, Main, new PixelPoint(500, 1031)));
+        Assert.False(DeckDockLayout.IsAtEdge(DeckDock.Bottom, bar, Main, new PixelPoint(2000, 1079)));
+        Assert.True(DeckDockLayout.IsAtEdge(DeckDock.Right, new PixelRect(3100, 0, 100, 1032), Second, new PixelPoint(3199, 5)));
+        Assert.False(DeckDockLayout.IsAtEdge(DeckDock.Right, new PixelRect(3100, 0, 100, 1032), Second, new PixelPoint(3199, 1050)));
+    }
+
+    [Fact]
     public void DockIsStoredAndUnknownOrMissingValuesMeanFree()
     {
         using TempDir dir = new();
         string path = dir.File("remote-devices.json");
         RemoteDeviceStore store = new(path);
         string id = store.AddDesktop("Desk").Id;
-        Assert.DoesNotContain("dock", File.ReadAllText(path));
+        Assert.DoesNotContain("\"dock\"", File.ReadAllText(path));
         Assert.Equal(DeckDock.None, new RemoteDeviceStore(path).Devices.Single().Window.DockEdge);
 
-        store.SetWindow(id, DesktopWindowState.Default with { DockEdge = DeckDock.Left, DockWidth = 90 });
+        store.SetWindow(id, DesktopWindowState.Default with { DockEdge = DeckDock.Left, DockWidth = 90, DockAutoHide = true });
         DesktopWindowState window = new RemoteDeviceStore(path).Devices.Single().Window;
-        Assert.Equal((DeckDock.Left, 90d), (window.DockEdge, window.DockWidth));
+        Assert.Equal((DeckDock.Left, 90d, true, false), (window.DockEdge, window.DockWidth, window.DockAutoHide, window.DockOverlay));
 
         File.WriteAllText(path, File.ReadAllText(path).Replace("\"left\"", "\"middle\""));
         Assert.Equal(DeckDock.None, new RemoteDeviceStore(path).Devices.Single().Window.DockEdge);

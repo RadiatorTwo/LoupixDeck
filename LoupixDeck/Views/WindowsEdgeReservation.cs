@@ -23,6 +23,9 @@ public sealed partial class WindowsEdgeReservation : ScreenEdgeReservation
     private const uint WmActivate = 0x0006;
     private const uint WmWindowPosChanged = 0x0047;
 
+    private const int VkLButton = 0x01;
+    private const int VkRButton = 0x02;
+
     private const uint SwpNoSize = 0x0001;
     private const uint SwpNoMove = 0x0002;
     private const uint SwpNoZOrder = 0x0004;
@@ -44,6 +47,7 @@ public sealed partial class WindowsEdgeReservation : ScreenEdgeReservation
     // The window that is registered with the shell, or zero.
     private IntPtr _registered;
     private (DeckDock Edge, PixelRect Bar)? _reserved;
+    private bool _covered;
 
     public WindowsEdgeReservation(Window window)
     {
@@ -51,7 +55,7 @@ public sealed partial class WindowsEdgeReservation : ScreenEdgeReservation
         Win32Properties.AddWndProcHookCallback(window, OnWindowMessage);
     }
 
-    public override PixelRect Reserve(DeckDock edge, Screen screen, int thickness)
+    public override PixelRect Reserve(DeckDock edge, Screen screen, int thickness, bool overlay)
     {
         PixelRect wanted = DeckDockLayout.Bar(edge, screen.Bounds, thickness);
         if (_window.TryGetPlatformHandle() is not { HandleDescriptor: "HWND" } handle)
@@ -59,6 +63,11 @@ public sealed partial class WindowsEdgeReservation : ScreenEdgeReservation
 
         lock (_gate)
         {
+            // The shell has no way to give back only the space.
+            if (overlay && _reserved != null)
+                Release();
+
+            // Also registered without space, to be told about full screen apps and the taskbar.
             AppBarData data = NewData(handle.Handle);
             if (_registered == IntPtr.Zero)
             {
@@ -85,6 +94,9 @@ public sealed partial class WindowsEdgeReservation : ScreenEdgeReservation
             _ = SHAppBarMessage(AbmQueryPos, ref data);
             PixelRect bar = DeckDockLayout.Bar(edge, data.Rect.ToPixelRect(), thickness);
 
+            if (overlay)
+                return bar;
+
             // Setting the same place again would notify the other bars for nothing.
             if (_reserved == (edge, bar))
                 return bar;
@@ -103,6 +115,17 @@ public sealed partial class WindowsEdgeReservation : ScreenEdgeReservation
         _window.TryGetPlatformHandle() is { HandleDescriptor: "HWND" } handle &&
         SetWindowPos(handle.Handle, IntPtr.Zero, bar.X, bar.Y, bar.Width, bar.Height, SwpNoZOrder | SwpNoActivate);
 
+    public override bool IsCovered => _covered;
+
+    public override (PixelPoint Position, bool IsPressed)? Pointer()
+    {
+        if (!GetCursorPos(out NativePoint point))
+            return null;
+
+        bool pressed = GetAsyncKeyState(VkLButton) < 0 || GetAsyncKeyState(VkRButton) < 0;
+        return (new PixelPoint(point.X, point.Y), pressed);
+    }
+
     public override void Release()
     {
         lock (_gate)
@@ -113,6 +136,7 @@ public sealed partial class WindowsEdgeReservation : ScreenEdgeReservation
             AppBarData data = NewData(_registered);
             _registered = IntPtr.Zero;
             _reserved = null;
+            _covered = false;
             _ = SHAppBarMessage(AbmRemove, ref data);
         }
     }
@@ -149,6 +173,7 @@ public sealed partial class WindowsEdgeReservation : ScreenEdgeReservation
     /// what the user chose for the deck.</summary>
     private void MakeWayForFullscreen(IntPtr hwnd, bool fullscreen)
     {
+        _covered = fullscreen;
         IntPtr after = fullscreen ? HwndBottom : _window.Topmost ? HwndTopmost : HwndTop;
         // Without the hidden owner a window without a taskbar button has: it keeps the window from getting
         // back above the others.
@@ -166,6 +191,20 @@ public sealed partial class WindowsEdgeReservation : ScreenEdgeReservation
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetCursorPos(out NativePoint point);
+
+    [LibraryImport("user32.dll")]
+    private static partial short GetAsyncKeyState(int key);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativePoint
+    {
+        public int X;
+        public int Y;
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct NativeRect

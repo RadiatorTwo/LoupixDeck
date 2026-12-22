@@ -64,6 +64,16 @@ public static class DeckDockLayout
         _ => null
     };
 
+    /// <summary>Whether a point is at the edge of the screen a bar is docked to, beside the bar. Not the
+    /// outer edge of the bar, because the taskbar may lie in between.</summary>
+    public static bool IsAtEdge(DeckDock edge, PixelRect bar, PixelRect screen, PixelPoint point)
+    {
+        const int Reach = 2;
+        return Bar(edge, screen, Reach).Contains(point) && (IsHorizontal(edge)
+            ? point.X >= bar.X && point.X < bar.Right
+            : point.Y >= bar.Y && point.Y < bar.Bottom);
+    }
+
     /// <summary>The part of a working area that is left for one more bar. The working area may or may not
     /// leave out the docked decks already, depending on when it was read.</summary>
     /// <param name="screen">The bounds of the screen.</param>

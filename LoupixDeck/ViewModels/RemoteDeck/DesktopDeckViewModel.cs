@@ -86,6 +86,8 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
         Topmost = window.Topmost;
         Frameless = window.Frameless;
         Dock = canDock ? window.DockEdge : DeckDock.None;
+        DockReserves = !window.DockOverlay;
+        DockAutoHide = window.DockAutoHide;
         _loaded = true;
         _service.Changed += OnServiceChanged;
         Attach(client);
@@ -137,10 +139,22 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
     /// <summary>The edge of the screen the window is docked to.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsDocked), nameof(Decorations), nameof(DockOff), nameof(DockTop), nameof(DockBottom),
-        nameof(DockLeft), nameof(DockRight))]
+        nameof(DockLeft), nameof(DockRight), nameof(CanDockReserve))]
     public partial DeckDock Dock { get; set; }
 
     public bool IsDocked => Dock != DeckDock.None;
+
+    /// <summary>The docked window makes room for itself, so other windows end at it.</summary>
+    [ObservableProperty]
+    public partial bool DockReserves { get; set; }
+
+    /// <summary>The docked window hides until the pointer is at the edge of the screen.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanDockReserve))]
+    public partial bool DockAutoHide { get; set; }
+
+    /// <summary>A window that hides makes no room for itself, whatever is chosen.</summary>
+    public bool CanDockReserve => IsDocked && !DockAutoHide;
 
     // One per entry of the menu. An entry that loses its mark says nothing: another one got it.
     public bool DockOff { get => Dock == DeckDock.None; set => SetDock(DeckDock.None, value); }
@@ -260,6 +274,18 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
             _service.SetDesktopWindow(Id, _service.Desktop.WindowOf(Id) with { DockEdge = value });
     }
 
+    partial void OnDockReservesChanged(bool value)
+    {
+        if (_loaded)
+            _service.SetDesktopWindow(Id, _service.Desktop.WindowOf(Id) with { DockOverlay = !value });
+    }
+
+    partial void OnDockAutoHideChanged(bool value)
+    {
+        if (_loaded)
+            _service.SetDesktopWindow(Id, _service.Desktop.WindowOf(Id) with { DockAutoHide = value });
+    }
+
     /// <summary>Follows a change made elsewhere, such as in the remote decks window.</summary>
     private void OnServiceChanged() => Dispatcher.UIThread.Post(() =>
     {
@@ -271,6 +297,8 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
         Topmost = window.Topmost;
         Frameless = window.Frameless;
         Dock = CanDock ? window.DockEdge : DeckDock.None;
+        DockReserves = !window.DockOverlay;
+        DockAutoHide = window.DockAutoHide;
         _loaded = true;
     });
 

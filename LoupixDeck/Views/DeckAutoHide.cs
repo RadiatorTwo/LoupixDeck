@@ -1,0 +1,176 @@
+using System.Diagnostics;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Media;
+using Avalonia.Threading;
+using LoupixDeck.Services.RemoteDeck;
+
+namespace LoupixDeck.Views;
+
+/// <summary>
+/// Slides a docked desktop deck out of sight while the pointer is elsewhere, and back in when the pointer
+/// rests at the edge of the screen. The content slides inside of the window, so it never covers the taskbar
+/// or another screen. UI thread.
+/// </summary>
+/// <param name="content">The content of the window.</param>
+/// <param name="reservation">Tells where the pointer is.</param>
+/// <param name="isBusy">Whether the deck is in use and has to stay, such as while a key is held.</param>
+/// <param name="show">Shows the window.</param>
+/// <param name="hide">Hides the window.</param>
+public sealed class DeckAutoHide(Control content, ScreenEdgeReservation reservation, Func<bool> isBusy, Action show, Action hide)
+{
+    private static readonly TimeSpan SlideDuration = TimeSpan.FromMilliseconds(200);
+
+    /// <summary>How long the pointer has to rest at the edge, so passing it does nothing.</summary>
+    private static readonly TimeSpan EdgeDelay = TimeSpan.FromMilliseconds(150);
+
+    /// <summary>How long the deck stays after the pointer left. Also the time to get to it from the edge,
+    /// when the taskbar lies in between.</summary>
+    private static readonly TimeSpan LeaveDelay = TimeSpan.FromMilliseconds(600);
+
+    /// <summary>How long the deck stays when it was not the pointer that called it.</summary>
+    private static readonly TimeSpan CalledDelay = TimeSpan.FromSeconds(2);
+
+    private DispatcherTimer _watch;
+    private DispatcherTimer _slide;
+    private DeckDock _edge;
+    private PixelRect _bar;
+    private PixelRect _screen;
+    private long _keepUntil;
+    private long? _atEdgeSince;
+
+    // How far the content is out: 0 is in place, 1 is out of sight.
+    private double _offset;
+    private bool _leaving;
+
+    /// <summary>The deck is out of sight and its window hidden, but it comes back by itself.</summary>
+    public bool IsHidden { get; private set; }
+
+    /// <summary>Begins, or follows a new place of the bar.</summary>
+    public void Start(DeckDock edge, PixelRect bar, PixelRect screen)
+    {
+        (_edge, _bar, _screen) = (edge, bar, screen);
+        if (_watch != null)
+            return;
+
+        Keep(CalledDelay);
+        _watch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+        _watch.Tick += (_, _) => Watch();
+        _watch.Start();
+    }
+
+    /// <summary>Ends it with the content in place. A hidden window stays hidden.</summary>
+    public void Stop()
+    {
+        _watch?.Stop();
+        _watch = null;
+        _slide?.Stop();
+        _slide = null;
+        _leaving = false;
+        _atEdgeSince = null;
+        IsHidden = false;
+        MoveContent(0);
+    }
+
+    /// <summary>Brings the deck back for a while.</summary>
+    public void Reveal()
+    {
+        Keep(CalledDelay);
+        Slide(false);
+    }
+
+    private void Watch()
+    {
+        // Without a pointer to follow, the deck stays where it can be used.
+        if (reservation.Pointer() is not { } pointer)
+            return;
+
+        bool atEdge = DeckDockLayout.IsAtEdge(_edge, _bar, _screen, pointer.Position);
+        if (!IsHidden)
+        {
+            if (atEdge || _bar.Contains(pointer.Position) || isBusy())
+            {
+                Keep(LeaveDelay);
+                Slide(false);
+            }
+            else if (Stopwatch.GetTimestamp() >= _keepUntil)
+            {
+                Slide(true);
+            }
+
+            return;
+        }
+
+        // A held button drags something, and a full screen app may need the edge itself.
+        if (!atEdge || pointer.IsPressed || reservation.IsCovered)
+        {
+            _atEdgeSince = null;
+            return;
+        }
+
+        _atEdgeSince ??= Stopwatch.GetTimestamp();
+        if (Stopwatch.GetElapsedTime(_atEdgeSince.Value) < EdgeDelay)
+            return;
+
+        Keep(LeaveDelay);
+        Slide(false);
+    }
+
+    /// <summary>Keeps the deck at least this long from now on.</summary>
+    private void Keep(TimeSpan time) =>
+        _keepUntil = Math.Max(_keepUntil, Stopwatch.GetTimestamp() + (long)(time.TotalSeconds * Stopwatch.Frequency));
+
+    /// <summary>Slides from where the content is now, so a change of direction on the way does not jump.</summary>
+    private void Slide(bool leaving)
+    {
+        if (_watch == null || leaving == _leaving)
+            return;
+
+        _leaving = leaving;
+        _atEdgeSince = null;
+        if (IsHidden)
+        {
+            IsHidden = false;
+            show();
+        }
+
+        _slide?.Stop();
+        double from = _offset;
+        double to = leaving ? 1 : 0;
+        long started = Stopwatch.GetTimestamp();
+        _slide = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(15) };
+        _slide.Tick += (_, _) =>
+        {
+            if (_offset == to)
+            {
+                // One tick after the last step, so that an empty window was drawn: it is what shows up
+                // first the next time.
+                _slide.Stop();
+                _slide = null;
+                if (leaving)
+                {
+                    IsHidden = true;
+                    hide();
+                }
+
+                return;
+            }
+
+            double t = Math.Min(Stopwatch.GetElapsedTime(started) / SlideDuration, 1);
+            MoveContent(t >= 1 ? to : from + ((to - from) * (1 - Math.Pow(1 - t, 3))));
+        };
+        _slide.Start();
+    }
+
+    private void MoveContent(double offset)
+    {
+        _offset = offset;
+        content.RenderTransform = offset == 0 ? null : _edge switch
+        {
+            DeckDock.Top => new TranslateTransform(0, -offset * content.Bounds.Height),
+            DeckDock.Bottom => new TranslateTransform(0, offset * content.Bounds.Height),
+            DeckDock.Left => new TranslateTransform(-offset * content.Bounds.Width, 0),
+            _ => new TranslateTransform(offset * content.Bounds.Width, 0)
+        };
+    }
+}
