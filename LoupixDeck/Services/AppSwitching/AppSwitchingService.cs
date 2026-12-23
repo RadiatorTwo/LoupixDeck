@@ -49,9 +49,9 @@ public sealed class AppSwitchingService : IAppSwitchingService
     private string _manualOverrideProcess;
     private string _lastForegroundProcess = string.Empty;
 
-    // Restore-on-exit (NoMatchProfileBehavior.RestorePrevious): the profile that was active before a
-    // rule first took over, and whether we are currently inside a rule-matched app.
-    private Guid? _previousProfileId;
+    // Restore-on-exit (NoMatchProfileBehavior.RestorePrevious): what the deck showed before a rule
+    // first took over, and whether we are currently inside a rule-matched app.
+    private ShownPages _previous;
     private bool _inMatchedApp;
 
     // Process-start detection: the set of rule-relevant process names seen running at the last poll.
@@ -198,7 +198,7 @@ public sealed class AppSwitchingService : IAppSwitchingService
                 // Remember what to restore to the first time a rule takes over.
                 if (!_inMatchedApp)
                 {
-                    _previousProfileId = _config.ActiveProfileId;
+                    _previous = CaptureShownPages();
                     _inMatchedApp = true;
                 }
 
@@ -220,23 +220,67 @@ public sealed class AppSwitchingService : IAppSwitchingService
     /// still jump to their configured fallback page).</summary>
     private async Task ApplyNoMatch()
     {
-        var restoreId = _config.EffectiveNoMatchBehavior switch
-        {
-            NoMatchProfileBehavior.FixedProfile => _config.FallbackProfileId,
-            NoMatchProfileBehavior.RestorePrevious => _inMatchedApp ? _previousProfileId : null,
-            _ => null
-        };
+        var behavior = _config.EffectiveNoMatchBehavior;
+        var previous = _inMatchedApp ? _previous : null;
 
         _inMatchedApp = false;
+        _previous = null;
 
-        if (restoreId is { } rid && rid != _config.ActiveProfileId)
-            await _activation.ActivateProfile(rid, manual: false);
+        if (behavior == NoMatchProfileBehavior.FixedProfile)
+        {
+            if (_config.FallbackProfileId is { } fallback && fallback != _config.ActiveProfileId)
+                await _activation.ActivateProfile(fallback, manual: false);
+        }
+        else if (behavior == NoMatchProfileBehavior.RestorePrevious && previous != null)
+        {
+            // The fallback page below would replace the page just restored.
+            await RestoreShownPages(previous);
+            return;
+        }
 
         if (_config.AppSwitchingFallbackTouchPageIndex is { } ti &&
             ti >= 0 && ti < _pageManager.TouchButtonPages.Count)
         {
             await _pageManager.ApplyTouchPage(ti);
         }
+    }
+
+    /// <summary>The profile, workspace and pages the deck shows. Pages are kept by id, so adding or
+    /// moving pages in the meantime does not point at another page.</summary>
+    private sealed record ShownPages(
+        Guid ProfileId, Guid WorkspaceId, Guid? TouchPage, Guid? RotaryPage, Guid? LeftPage, Guid? RightPage);
+
+    private ShownPages CaptureShownPages() => new(
+        _config.ActiveProfileId,
+        _config.ActiveWorkspaceId,
+        _pageManager.CurrentTouchButtonPage?.Id,
+        _pageManager.CurrentRotaryButtonPage?.Id,
+        _pageManager.GetCurrentRotaryPage(RotarySide.Left)?.Id,
+        _pageManager.GetCurrentRotaryPage(RotarySide.Right)?.Id);
+
+    /// <summary>Goes back to what was shown before a rule took over. A rule can change only the page
+    /// within one profile, so the workspace and pages are restored as well as the profile. Pages
+    /// that no longer exist are left alone.</summary>
+    private async Task RestoreShownPages(ShownPages shown)
+    {
+        if (shown.ProfileId != _config.ActiveProfileId)
+            await _activation.ActivateProfile(shown.ProfileId, manual: false);
+
+        if (shown.WorkspaceId != _config.ActiveWorkspaceId)
+            await _activation.ActivateWorkspace(shown.WorkspaceId, manual: false);
+
+        if (PageLookup.ResolveIndex(_pageManager.TouchButtonPages, shown.TouchPage, null) is { } touch)
+            await _pageManager.ApplyTouchPage(touch);
+
+        RestoreRotaryPage(RotarySide.Both, shown.RotaryPage);
+        RestoreRotaryPage(RotarySide.Left, shown.LeftPage);
+        RestoreRotaryPage(RotarySide.Right, shown.RightPage);
+    }
+
+    private void RestoreRotaryPage(RotarySide side, Guid? pageId)
+    {
+        if (PageLookup.ResolveIndex(_pageManager.GetRotaryPages(side), pageId, null) is { } index)
+            _pageManager.ApplyRotaryPage(side, index);
     }
 
     /// <summary>Applies a rule's actions: activate profile (opens its home), then workspace, then

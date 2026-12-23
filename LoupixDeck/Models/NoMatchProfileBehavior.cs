@@ -9,7 +9,7 @@ public enum NoMatchProfileBehavior
     /// <summary>Leave the profile alone: whatever the last matching rule activated stays active.</summary>
     KeepCurrent,
 
-    /// <summary>Go back to the profile that was active before a rule first took over.</summary>
+    /// <summary>Go back to the profile, workspace and pages shown before a rule first took over.</summary>
     RestorePrevious,
 
     /// <summary>Switch to the profile named by <see cref="LoupedeckConfig.FallbackProfileId"/>.</summary>
