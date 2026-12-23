@@ -54,10 +54,12 @@ public sealed class AppSwitchingService : IAppSwitchingService
     private ShownPages _previous;
     private bool _inMatchedApp;
 
-    // What the deck showed before and after a process-start rule switched it, kept until a matched app
-    // gets the focus. The second one is null while the rule is still being applied.
+    // What the deck showed before and after a process-start rule switched it, and the process of that
+    // rule. Kept until a matched app gets the focus or the process ends. _afterStart is null while the
+    // rule is still being applied.
     private ShownPages _beforeStart;
     private ShownPages _afterStart;
+    private string _startedProcess;
 
     // Process-start detection: the set of rule-relevant process names seen running at the last poll.
     private HashSet<string> _runningProcesses = new(StringComparer.OrdinalIgnoreCase);
@@ -205,8 +207,7 @@ public sealed class AppSwitchingService : IAppSwitchingService
                 {
                     _previous = ShownBeforeRules();
                     _inMatchedApp = true;
-                    _beforeStart = null;
-                    _afterStart = null;
+                    ForgetStartedRule();
                 }
 
                 await ApplyRule(match);
@@ -229,7 +230,7 @@ public sealed class AppSwitchingService : IAppSwitchingService
     private async Task ApplyNoMatch()
     {
         var behavior = _config.EffectiveNoMatchBehavior;
-        var previous = _inMatchedApp ? _previous : null;
+        var previous = _inMatchedApp ? _previous : TakePagesBeforeEndedApp();
 
         _inMatchedApp = false;
         _previous = null;
@@ -269,12 +270,44 @@ public sealed class AppSwitchingService : IAppSwitchingService
         _pageManager.GetCurrentRotaryPage(RotarySide.Right)?.Id);
 
     /// <summary>What to return to when a rule takes over now. A process-start rule may have switched the
-    /// deck before its app got the focus; as long as the deck still shows what that rule opened, this is
+    /// deck before its app got the focus; as long as the deck is still where that rule put it, this is
     /// what was shown before it.</summary>
     private ShownPages ShownBeforeRules()
     {
         ShownPages shown = CaptureShownPages();
-        return _beforeStart != null && (_afterStart == null || _afterStart == shown) ? _beforeStart : shown;
+        return _beforeStart != null && (_afterStart == null || IsWhereStartedRuleLeft(shown)) ? _beforeStart : shown;
+    }
+
+    /// <summary>True when the deck is still where the process-start rule put it. After a switch to another
+    /// workspace, paging inside that workspace still counts; a rule that only changed the page has to
+    /// show exactly that page.</summary>
+    private bool IsWhereStartedRuleLeft(ShownPages shown)
+    {
+        bool switchedWorkspace = _beforeStart.ProfileId != _afterStart.ProfileId ||
+                                 _beforeStart.WorkspaceId != _afterStart.WorkspaceId;
+        return switchedWorkspace
+            ? shown.ProfileId == _afterStart.ProfileId && shown.WorkspaceId == _afterStart.WorkspaceId
+            : shown == _afterStart;
+    }
+
+    /// <summary>The pages to return to when the app of a process-start rule has ended without ever
+    /// matching in the foreground, for example because its window title did not match the rule. Null when
+    /// it still runs or the deck was switched elsewhere since.</summary>
+    private ShownPages TakePagesBeforeEndedApp()
+    {
+        if (_beforeStart == null || _afterStart == null || IsProcessRunning(_startedProcess))
+            return null;
+
+        ShownPages before = IsWhereStartedRuleLeft(CaptureShownPages()) ? _beforeStart : null;
+        ForgetStartedRule();
+        return before;
+    }
+
+    private void ForgetStartedRule()
+    {
+        _beforeStart = null;
+        _afterStart = null;
+        _startedProcess = null;
     }
 
     /// <summary>Goes back to what was shown before a rule took over. A rule can change only the page
@@ -374,6 +407,8 @@ public sealed class AppSwitchingService : IAppSwitchingService
 
             if (started != null)
                 _ = ApplyStartedRule(started);
+            else
+                _ = RestoreAfterEndedApp();
         }
         catch (Exception ex)
         {
@@ -397,6 +432,7 @@ public sealed class AppSwitchingService : IAppSwitchingService
             ShownPages before = ShownBeforeRules();
             _beforeStart = before;
             _afterStart = null;
+            _startedProcess = ContextRuleMatcher.Normalize(rule.ProcessName);
             try
             {
                 await ApplyRule(rule);
@@ -411,6 +447,25 @@ public sealed class AppSwitchingService : IAppSwitchingService
         catch (Exception ex)
         {
             Debug.WriteLine($"[AppSwitch] process start rule failed: {ex.Message}");
+        }
+    }
+
+    /// <summary>Undoes a process-start rule once its app has ended. Usually the window change on closing
+    /// the app already does this; the poll covers an app that ends in the background or lingers after its
+    /// window closed.</summary>
+    private async Task RestoreAfterEndedApp()
+    {
+        try
+        {
+            if (_config.EffectiveNoMatchBehavior == NoMatchProfileBehavior.RestorePrevious &&
+                TakePagesBeforeEndedApp() is { } previous)
+            {
+                await RestoreShownPages(previous);
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[AppSwitch] restore after process end failed: {ex.Message}");
         }
     }
 

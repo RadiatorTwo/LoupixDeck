@@ -1004,7 +1004,7 @@ You can:
 - Optionally choose a page.
 - On a group master, optionally choose touch and rotary pages for individual companions.
 - Give each rule a priority.
-- Trigger a rule when its process starts, not only when its window comes to the front.
+- Trigger a rule when its process starts, not only when its window comes to the front. The window title filter does not apply to the process start.
 - Choose what happens to the profile and pages when you leave matched apps.
 
 The highest-priority matching rule wins. If rules have the same priority, list order breaks the tie.
@@ -1014,7 +1014,7 @@ If a rule leaves `Profile` empty, it keeps the current profile. If it leaves `Wo
 | Option | Behavior |
 | --- | --- |
 | Keep the current profile | The profile is not changed. Whatever the last matching rule activated stays active until another rule matches. This is the default. |
-| Return to the previous profile and pages | LoupixDeck goes back to the profile, workspace, touch page and dial pages that were shown before a rule first took over. Pages you opened by hand in the meantime are left too. Pages a rule opened on companions are not restored. |
+| Return to the previous profile and pages | LoupixDeck goes back to the profile, workspace, touch page and dial pages that were shown before a rule first took over. Pages you opened by hand in the meantime are left too. If a rule was triggered by a process start and its window never matched, this happens when the app is closed. Pages a rule opened on companions are not restored. |
 | Switch to a fixed fallback profile | LoupixDeck always activates the profile you pick in `Fallback profile`. |
 
 With the other two options the workspace and page are not restored separately; they follow the profile that gets activated.
