@@ -54,6 +54,11 @@ public sealed class AppSwitchingService : IAppSwitchingService
     private ShownPages _previous;
     private bool _inMatchedApp;
 
+    // What the deck showed before and after a process-start rule switched it, kept until a matched app
+    // gets the focus. The second one is null while the rule is still being applied.
+    private ShownPages _beforeStart;
+    private ShownPages _afterStart;
+
     // Process-start detection: the set of rule-relevant process names seen running at the last poll.
     private HashSet<string> _runningProcesses = new(StringComparer.OrdinalIgnoreCase);
 
@@ -198,8 +203,10 @@ public sealed class AppSwitchingService : IAppSwitchingService
                 // Remember what to restore to the first time a rule takes over.
                 if (!_inMatchedApp)
                 {
-                    _previous = CaptureShownPages();
+                    _previous = ShownBeforeRules();
                     _inMatchedApp = true;
+                    _beforeStart = null;
+                    _afterStart = null;
                 }
 
                 await ApplyRule(match);
@@ -257,6 +264,15 @@ public sealed class AppSwitchingService : IAppSwitchingService
         _pageManager.CurrentRotaryButtonPage?.Id,
         _pageManager.GetCurrentRotaryPage(RotarySide.Left)?.Id,
         _pageManager.GetCurrentRotaryPage(RotarySide.Right)?.Id);
+
+    /// <summary>What to return to when a rule takes over now. A process-start rule may have switched the
+    /// deck before its app got the focus; as long as the deck still shows what that rule opened, this is
+    /// what was shown before it.</summary>
+    private ShownPages ShownBeforeRules()
+    {
+        ShownPages shown = CaptureShownPages();
+        return _beforeStart != null && (_afterStart == null || _afterStart == shown) ? _beforeStart : shown;
+    }
 
     /// <summary>Goes back to what was shown before a rule took over. A rule can change only the page
     /// within one profile, so the workspace and pages are restored as well as the profile. Pages
@@ -354,11 +370,44 @@ public sealed class AppSwitchingService : IAppSwitchingService
             _runningProcesses = nowRunning;
 
             if (started != null)
-                _ = ApplyRule(started);
+                _ = ApplyStartedRule(started);
         }
         catch (Exception ex)
         {
             Debug.WriteLine($"[AppSwitch] process poll failed: {ex.Message}");
+        }
+    }
+
+    /// <summary>Applies a rule whose process just started. Its app may get the focus much later, so what
+    /// the deck showed is remembered here, before the switch.</summary>
+    private async Task ApplyStartedRule(ContextRule rule)
+    {
+        try
+        {
+            // Inside a matched app the pages to return to are already known.
+            if (_inMatchedApp)
+            {
+                await ApplyRule(rule);
+                return;
+            }
+
+            ShownPages before = ShownBeforeRules();
+            _beforeStart = before;
+            _afterStart = null;
+            try
+            {
+                await ApplyRule(rule);
+            }
+            finally
+            {
+                // Cleared when the app got the focus while the rule was still being applied.
+                if (ReferenceEquals(_beforeStart, before))
+                    _afterStart = CaptureShownPages();
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[AppSwitch] process start rule failed: {ex.Message}");
         }
     }
 
