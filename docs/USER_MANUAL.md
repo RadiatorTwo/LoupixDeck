@@ -1004,8 +1004,8 @@ You can:
 - Optionally choose a page.
 - On a group master, optionally choose touch and rotary pages for individual companions.
 - Give each rule a priority.
-- Trigger a rule when its process starts, not only when its window comes to the front.
-- Choose what happens to the profile when you leave matched apps.
+- Trigger a rule when its process starts, not only when its window comes to the front. The window title filter does not apply to the process start.
+- Choose what happens to the profile and pages when you leave matched apps.
 
 The highest-priority matching rule wins. If rules have the same priority, list order breaks the tie.
 
@@ -1014,10 +1014,10 @@ If a rule leaves `Profile` empty, it keeps the current profile. If it leaves `Wo
 | Option | Behavior |
 | --- | --- |
 | Keep the current profile | The profile is not changed. Whatever the last matching rule activated stays active until another rule matches. This is the default. |
-| Return to the profile active before the rule | LoupixDeck goes back to the profile that was active before a rule first took over. |
+| Return to the previous profile and pages | LoupixDeck goes back to the profile, workspace, touch page and dial pages that were shown before a rule first took over. Pages you opened by hand in the meantime are left too. If a rule was triggered by a process start and its window never matched, this happens when the app is closed. Pages a rule opened on companions are not restored. |
 | Switch to a fixed fallback profile | LoupixDeck always activates the profile you pick in `Fallback profile`. |
 
-The workspace and page are not restored separately; they follow the profile that gets activated.
+With the other two options the workspace and page are not restored separately; they follow the profile that gets activated.
 
 When you switch profile or workspace by hand, LoupixDeck pauses automatic switching until the foreground app changes. This prevents a rule from immediately pulling you back while you are deliberately working somewhere else.
 
@@ -1441,7 +1441,7 @@ Important: Interception is third-party software. It is not bundled with LoupixDe
 - On a companion-group master, choose optional page targets for individual companions.
 - Set rule priority.
 - Trigger rules when a process starts.
-- Choose what happens to the profile when you leave matched apps.
+- Choose what happens to the profile and pages when you leave matched apps.
 
 ### Linux Diagnostics (Device Doctor)
 
@@ -1565,7 +1565,7 @@ Recording needs read access to `/dev/input/event*`. The installer attempts to ha
 
 - Open `Settings > Profile Rules` and check whether automatic switching is enabled.
 - Check the priority of matching rules. The highest-priority match wins.
-- Check the `When leaving matched apps` setting; it decides whether the profile stays, returns to the previous one, or switches to a fixed fallback profile.
+- Check the `When leaving matched apps` setting; it decides whether the profile stays, returns to the previous profile and pages, or switches to a fixed fallback profile.
 - If you just switched profile or workspace manually, automatic switching waits until the foreground app changes before taking over again.
 
 ### Plugin commands are missing

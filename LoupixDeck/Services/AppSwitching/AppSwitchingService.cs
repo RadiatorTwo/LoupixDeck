@@ -49,10 +49,17 @@ public sealed class AppSwitchingService : IAppSwitchingService
     private string _manualOverrideProcess;
     private string _lastForegroundProcess = string.Empty;
 
-    // Restore-on-exit (NoMatchProfileBehavior.RestorePrevious): the profile that was active before a
-    // rule first took over, and whether we are currently inside a rule-matched app.
-    private Guid? _previousProfileId;
+    // Restore-on-exit (NoMatchProfileBehavior.RestorePrevious): what the deck showed before a rule
+    // first took over, and whether we are currently inside a rule-matched app.
+    private ShownPages _previous;
     private bool _inMatchedApp;
+
+    // What the deck showed before and after a process-start rule switched it, and the process of that
+    // rule. Kept until a matched app gets the focus or the process ends. _afterStart is null while the
+    // rule is still being applied.
+    private ShownPages _beforeStart;
+    private ShownPages _afterStart;
+    private string _startedProcess;
 
     // Process-start detection: the set of rule-relevant process names seen running at the last poll.
     private HashSet<string> _runningProcesses = new(StringComparer.OrdinalIgnoreCase);
@@ -198,8 +205,9 @@ public sealed class AppSwitchingService : IAppSwitchingService
                 // Remember what to restore to the first time a rule takes over.
                 if (!_inMatchedApp)
                 {
-                    _previousProfileId = _config.ActiveProfileId;
+                    _previous = ShownBeforeRules();
                     _inMatchedApp = true;
+                    ForgetStartedRule();
                 }
 
                 await ApplyRule(match);
@@ -217,26 +225,114 @@ public sealed class AppSwitchingService : IAppSwitchingService
 
     /// <summary>Applies the configured <see cref="NoMatchProfileBehavior"/> when leaving all
     /// rule-matched apps, then the legacy no-match fallback page (so migrated single-profile configs
-    /// still jump to their configured fallback page).</summary>
+    /// still jump to their configured fallback page). Restoring the previous pages excludes the
+    /// fallback page.</summary>
     private async Task ApplyNoMatch()
     {
-        var restoreId = _config.EffectiveNoMatchBehavior switch
-        {
-            NoMatchProfileBehavior.FixedProfile => _config.FallbackProfileId,
-            NoMatchProfileBehavior.RestorePrevious => _inMatchedApp ? _previousProfileId : null,
-            _ => null
-        };
+        var behavior = _config.EffectiveNoMatchBehavior;
+        var previous = _inMatchedApp ? _previous : TakePagesBeforeEndedApp();
 
         _inMatchedApp = false;
+        _previous = null;
 
-        if (restoreId is { } rid && rid != _config.ActiveProfileId)
-            await _activation.ActivateProfile(rid, manual: false);
+        if (behavior == NoMatchProfileBehavior.FixedProfile)
+        {
+            if (_config.FallbackProfileId is { } fallback && fallback != _config.ActiveProfileId)
+                await _activation.ActivateProfile(fallback, manual: false);
+        }
+        else if (behavior == NoMatchProfileBehavior.RestorePrevious)
+        {
+            if (previous != null)
+                await RestoreShownPages(previous);
+
+            // The fallback page below would replace the restored page, now or on the next window change.
+            return;
+        }
 
         if (_config.AppSwitchingFallbackTouchPageIndex is { } ti &&
             ti >= 0 && ti < _pageManager.TouchButtonPages.Count)
         {
             await _pageManager.ApplyTouchPage(ti);
         }
+    }
+
+    /// <summary>The profile, workspace and pages the deck shows. Pages are kept by id, so adding or
+    /// moving pages in the meantime does not point at another page.</summary>
+    private sealed record ShownPages(
+        Guid ProfileId, Guid WorkspaceId, Guid? TouchPage, Guid? RotaryPage, Guid? LeftPage, Guid? RightPage);
+
+    private ShownPages CaptureShownPages() => new(
+        _config.ActiveProfileId,
+        _config.ActiveWorkspaceId,
+        _pageManager.CurrentTouchButtonPage?.Id,
+        _pageManager.CurrentRotaryButtonPage?.Id,
+        _pageManager.GetCurrentRotaryPage(RotarySide.Left)?.Id,
+        _pageManager.GetCurrentRotaryPage(RotarySide.Right)?.Id);
+
+    /// <summary>What to return to when a rule takes over now. A process-start rule may have switched the
+    /// deck before its app got the focus; as long as the deck is still where that rule put it, this is
+    /// what was shown before it.</summary>
+    private ShownPages ShownBeforeRules()
+    {
+        ShownPages shown = CaptureShownPages();
+        return _beforeStart != null && (_afterStart == null || IsWhereStartedRuleLeft(shown)) ? _beforeStart : shown;
+    }
+
+    /// <summary>True when the deck is still where the process-start rule put it. After a switch to another
+    /// workspace, paging inside that workspace still counts; a rule that only changed the page has to
+    /// show exactly that page.</summary>
+    private bool IsWhereStartedRuleLeft(ShownPages shown)
+    {
+        bool switchedWorkspace = _beforeStart.ProfileId != _afterStart.ProfileId ||
+                                 _beforeStart.WorkspaceId != _afterStart.WorkspaceId;
+        return switchedWorkspace
+            ? shown.ProfileId == _afterStart.ProfileId && shown.WorkspaceId == _afterStart.WorkspaceId
+            : shown == _afterStart;
+    }
+
+    /// <summary>The pages to return to when the app of a process-start rule has ended without ever
+    /// matching in the foreground, for example because its window title did not match the rule. Null when
+    /// it still runs or the deck was switched elsewhere since.</summary>
+    private ShownPages TakePagesBeforeEndedApp()
+    {
+        if (_beforeStart == null || _afterStart == null || IsProcessRunning(_startedProcess))
+            return null;
+
+        ShownPages before = IsWhereStartedRuleLeft(CaptureShownPages()) ? _beforeStart : null;
+        ForgetStartedRule();
+        return before;
+    }
+
+    private void ForgetStartedRule()
+    {
+        _beforeStart = null;
+        _afterStart = null;
+        _startedProcess = null;
+    }
+
+    /// <summary>Goes back to what was shown before a rule took over. A rule can change only the page
+    /// within one profile, so the workspace and pages are restored as well as the profile. Pages
+    /// that no longer exist are left alone.</summary>
+    private async Task RestoreShownPages(ShownPages shown)
+    {
+        if (shown.ProfileId != _config.ActiveProfileId)
+            await _activation.ActivateProfile(shown.ProfileId, manual: false);
+
+        if (shown.WorkspaceId != _config.ActiveWorkspaceId)
+            await _activation.ActivateWorkspace(shown.WorkspaceId, manual: false);
+
+        if (PageLookup.ResolveIndex(_pageManager.TouchButtonPages, shown.TouchPage, null) is { } touch)
+            await _pageManager.ApplyTouchPage(touch);
+
+        RestoreRotaryPage(RotarySide.Both, shown.RotaryPage);
+        RestoreRotaryPage(RotarySide.Left, shown.LeftPage);
+        RestoreRotaryPage(RotarySide.Right, shown.RightPage);
+    }
+
+    private void RestoreRotaryPage(RotarySide side, Guid? pageId)
+    {
+        if (PageLookup.ResolveIndex(_pageManager.GetRotaryPages(side), pageId, null) is { } index)
+            _pageManager.ApplyRotaryPage(side, index);
     }
 
     /// <summary>Applies a rule's actions: activate profile (opens its home), then workspace, then
@@ -310,11 +406,66 @@ public sealed class AppSwitchingService : IAppSwitchingService
             _runningProcesses = nowRunning;
 
             if (started != null)
-                _ = ApplyRule(started);
+                _ = ApplyStartedRule(started);
+            else
+                _ = RestoreAfterEndedApp();
         }
         catch (Exception ex)
         {
             Debug.WriteLine($"[AppSwitch] process poll failed: {ex.Message}");
+        }
+    }
+
+    /// <summary>Applies a rule whose process just started. Its app may get the focus much later, so what
+    /// the deck showed is remembered here, before the switch.</summary>
+    private async Task ApplyStartedRule(ContextRule rule)
+    {
+        try
+        {
+            // Inside a matched app the pages to return to are already known.
+            if (_inMatchedApp)
+            {
+                await ApplyRule(rule);
+                return;
+            }
+
+            ShownPages before = ShownBeforeRules();
+            _beforeStart = before;
+            _afterStart = null;
+            _startedProcess = ContextRuleMatcher.Normalize(rule.ProcessName);
+            try
+            {
+                await ApplyRule(rule);
+            }
+            finally
+            {
+                // Cleared when the app got the focus while the rule was still being applied.
+                if (ReferenceEquals(_beforeStart, before))
+                    _afterStart = CaptureShownPages();
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[AppSwitch] process start rule failed: {ex.Message}");
+        }
+    }
+
+    /// <summary>Undoes a process-start rule once its app has ended. Usually the window change on closing
+    /// the app already does this; the poll covers an app that ends in the background or lingers after its
+    /// window closed.</summary>
+    private async Task RestoreAfterEndedApp()
+    {
+        try
+        {
+            if (_config.EffectiveNoMatchBehavior == NoMatchProfileBehavior.RestorePrevious &&
+                TakePagesBeforeEndedApp() is { } previous)
+            {
+                await RestoreShownPages(previous);
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[AppSwitch] restore after process end failed: {ex.Message}");
         }
     }
 
