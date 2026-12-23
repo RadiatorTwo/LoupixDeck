@@ -224,7 +224,8 @@ public sealed class AppSwitchingService : IAppSwitchingService
 
     /// <summary>Applies the configured <see cref="NoMatchProfileBehavior"/> when leaving all
     /// rule-matched apps, then the legacy no-match fallback page (so migrated single-profile configs
-    /// still jump to their configured fallback page).</summary>
+    /// still jump to their configured fallback page). Restoring the previous pages excludes the
+    /// fallback page.</summary>
     private async Task ApplyNoMatch()
     {
         var behavior = _config.EffectiveNoMatchBehavior;
@@ -238,10 +239,12 @@ public sealed class AppSwitchingService : IAppSwitchingService
             if (_config.FallbackProfileId is { } fallback && fallback != _config.ActiveProfileId)
                 await _activation.ActivateProfile(fallback, manual: false);
         }
-        else if (behavior == NoMatchProfileBehavior.RestorePrevious && previous != null)
+        else if (behavior == NoMatchProfileBehavior.RestorePrevious)
         {
-            // The fallback page below would replace the page just restored.
-            await RestoreShownPages(previous);
+            if (previous != null)
+                await RestoreShownPages(previous);
+
+            // The fallback page below would replace the restored page, now or on the next window change.
             return;
         }
 
