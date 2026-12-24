@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: write
+  # SignPath reads the run's job details and artifacts to verify where a signing request came from.
+  actions: read
 
 # Plugins are not bundled: each plugin ships from its own repository through the in-app Plugin
 # Store (issue #234, plugin-store.json). The app release contains the app only.
@@ -95,17 +97,76 @@ jobs:
           Remove-Item publish/$env:RID-natives -Recurse -Force
           Write-Host "Placed $copied native lib(s) in the payload root."
 
-      - name: Zip Windows build
-        run: |
-          Get-ChildItem -Path publish/$env:RID -Filter *.pdb -Recurse | Remove-Item -Force
-          Compress-Archive -Path publish/$env:RID/* -DestinationPath LoupixDeck-$env:RID.zip
-
       # Tiny native uninstaller (no payload) — embedded into the setup and written into the install dir.
       - name: Build uninstaller
         run: |
           dotnet publish ./LoupixDeck.Uninstall/LoupixDeck.Uninstall.csproj -c Release -r $env:RID `
             /p:Version=$env:VERSION `
             -o publish/uninstall
+
+      # Code signing through SignPath (certificate by SignPath Foundation). It is off until the
+      # repository variables SIGNPATH_ORGANIZATION_ID and SIGNPATH_PROJECT_SLUG exist. A manual run
+      # then signs with the test certificate; a release signs with the release certificate only once
+      # SIGNPATH_RELEASE_SIGNING is 'true', so releases keep working before that certificate is issued.
+      - name: Select signing policy
+        env:
+          SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          SIGNPATH_PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          SIGNPATH_RELEASE_SIGNING: ${{ vars.SIGNPATH_RELEASE_SIGNING }}
+        run: |
+          $policy = ''
+          if ($env:SIGNPATH_ORGANIZATION_ID -and $env:SIGNPATH_PROJECT_SLUG) {
+            if ($env:GITHUB_EVENT_NAME -ne 'release') {
+              $policy = 'test-signing'
+            }
+            elseif ($env:SIGNPATH_RELEASE_SIGNING -eq 'true') {
+              $policy = 'release-signing'
+            }
+          }
+          echo "SIGNING_POLICY=$policy" | Out-File -FilePath $env:GITHUB_ENV -Append
+          Write-Host "Signing policy: '$policy'"
+
+      # The setup embeds the app zip and the uninstaller, and SignPath cannot look inside it. So the
+      # two inner executables are signed first, and the setup built from them is signed afterwards.
+      # Only our own executables are submitted; the third-party renderer libs stay as they are.
+      - name: Collect app executables for signing
+        if: env.SIGNING_POLICY != ''
+        run: |
+          New-Item -ItemType Directory -Force -Path signing/app | Out-Null
+          Copy-Item publish/$env:RID/LoupixDeck.exe signing/app/
+          Copy-Item publish/uninstall/LoupixDeck.Uninstall.exe signing/app/
+
+      - name: Upload unsigned app executables
+        id: upload-unsigned-app
+        if: env.SIGNING_POLICY != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-app-${{ matrix.rid }}
+          path: signing/app/*.exe
+
+      - name: Sign app executables
+        if: env.SIGNING_POLICY != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: '${{ secrets.SIGNPATH_API_TOKEN }}'
+          organization-id: '${{ vars.SIGNPATH_ORGANIZATION_ID }}'
+          project-slug: '${{ vars.SIGNPATH_PROJECT_SLUG }}'
+          signing-policy-slug: '${{ env.SIGNING_POLICY }}'
+          github-artifact-id: '${{ steps.upload-unsigned-app.outputs.artifact-id }}'
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signing/app-signed
+
+      - name: Put signed app executables back
+        if: env.SIGNING_POLICY != ''
+        run: |
+          Copy-Item signing/app-signed/LoupixDeck.exe publish/$env:RID/LoupixDeck.exe -Force
+          Copy-Item signing/app-signed/LoupixDeck.Uninstall.exe publish/uninstall/LoupixDeck.Uninstall.exe -Force
+
+      - name: Zip Windows build
+        run: |
+          Get-ChildItem -Path publish/$env:RID -Filter *.pdb -Recurse | Remove-Item -Force
+          Compress-Archive -Path publish/$env:RID/* -DestinationPath LoupixDeck-$env:RID.zip
 
       # Native single-exe installer (NativeAOT). The just-built zip IS the payload: its entries
       # (LoupixDeck.exe, ...) sit at the archive root, exactly what the installer's
@@ -120,6 +181,42 @@ jobs:
             /p:UninstallerExe=$uninstaller `
             -o publish/setup
           Copy-Item publish/setup/LoupixDeck.Setup.exe "LoupixDeck-Setup-$env:RID.exe" -Force
+
+      - name: Upload unsigned installer
+        id: upload-unsigned-setup
+        if: env.SIGNING_POLICY != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-setup-${{ matrix.rid }}
+          path: LoupixDeck-Setup-${{ matrix.rid }}.exe
+
+      - name: Sign installer
+        if: env.SIGNING_POLICY != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: '${{ secrets.SIGNPATH_API_TOKEN }}'
+          organization-id: '${{ vars.SIGNPATH_ORGANIZATION_ID }}'
+          project-slug: '${{ vars.SIGNPATH_PROJECT_SLUG }}'
+          signing-policy-slug: '${{ env.SIGNING_POLICY }}'
+          github-artifact-id: '${{ steps.upload-unsigned-setup.outputs.artifact-id }}'
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signing/setup-signed
+
+      - name: Put signed installer back
+        if: env.SIGNING_POLICY != ''
+        run: Copy-Item "signing/setup-signed/LoupixDeck-Setup-$env:RID.exe" "LoupixDeck-Setup-$env:RID.exe" -Force
+
+      # A signing step that silently handed back an unsigned file would ship as if it were signed.
+      - name: Verify signatures
+        if: env.SIGNING_POLICY != ''
+        run: |
+          $files = "publish/$env:RID/LoupixDeck.exe", 'publish/uninstall/LoupixDeck.Uninstall.exe', "LoupixDeck-Setup-$env:RID.exe"
+          foreach ($file in $files) {
+            $signature = Get-AuthenticodeSignature -FilePath $file
+            if ($null -eq $signature.SignerCertificate) { throw "$file carries no signature" }
+            Write-Host "$file signed by $($signature.SignerCertificate.Subject) ($($signature.Status))"
+          }
 
       # A wrong-architecture binary in the payload would install fine and then fail to start (or fall
       # back to emulation), so check the PE machine type of every shipped executable and native lib.
