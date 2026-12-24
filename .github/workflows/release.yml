@@ -38,10 +38,13 @@ jobs:
           fetch-depth: 0
           submodules: recursive
 
+      # A manual run has no release tag, so it builds a placeholder version.
       - name: Extract version from tag
         run: |
-          $tag = "$env:GITHUB_REF"
-          $version = $tag -replace 'refs/tags/v', ''
+          $version = '0.0.0'
+          if ($env:GITHUB_REF -like 'refs/tags/v*') {
+            $version = $env:GITHUB_REF -replace '^refs/tags/v', ''
+          }
           echo "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Debug version
@@ -145,6 +148,7 @@ jobs:
           Write-Host "Checked $($files.Count) binaries: all 0x${{ matrix.machine }}."
 
       - name: Upload Windows assets to release
+        if: github.event_name == 'release'
         uses: softprops/action-gh-release@v3
         with:
           files: |
@@ -153,9 +157,20 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # A manual run has no release to attach to, so its build is kept as a workflow artifact.
+      - name: Upload Windows build of a manual run
+        if: github.event_name != 'release'
+        uses: actions/upload-artifact@v7
+        with:
+          name: LoupixDeck-${{ matrix.rid }}
+          path: |
+            LoupixDeck-${{ matrix.rid }}.zip
+            LoupixDeck-Setup-${{ matrix.rid }}.exe
+
   build-linux:
     name: Build Linux
     runs-on: ubuntu-latest
+    if: github.event_name == 'release'
 
     env:
       PROJECT_PATH: ./LoupixDeck/LoupixDeck.csproj
