@@ -42,21 +42,70 @@
 <div class="wrap release-page">
   <article class="manual">
     <h1>Privacy policy</h1>
-    <p>This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.</p>
-    <p>LoupixDeck has no account, no telemetry and no analytics. Your configuration, macros and images stay on your computer.</p>
+    <p>LoupixDeck runs on your computer and keeps your data there. It has no user account and no server of its own. This page lists what it stores, which network requests it makes, and how to turn the automatic ones off.</p>
+    <p>None of the automatic requests carries your configuration, your profiles or an identifier of you or your computer. They are plain downloads from GitHub, which sees your IP address as with any web request.</p>
 
-    <h2 id="update-check">Update check</h2>
-    <p>Shortly after startup LoupixDeck asks GitHub whether a newer release of the app or of an installed plugin exists. These requests carry no personal data. You can turn them off under <strong>Settings → Check for updates automatically</strong>.</p>
+    <h2 id="local-storage">Data stored on your computer</h2>
+    <p>Everything LoupixDeck saves lies in one folder: <code>%USERPROFILE%\.config\LoupixDeck</code> on Windows and <code>~/.config/LoupixDeck</code> on Linux and macOS. It holds:</p>
+    <ul>
+      <li>the device configurations with your profiles, pages and button assignments</li>
+      <li>your macros, the images you assigned and the interface settings</li>
+      <li>installed plugins and their settings</li>
+      <li>backups, cached copies of the release list and the store catalogues, and a startup log that is overwritten at every start</li>
+      <li>the list of paired remote decks and the certificate used for them</li>
+    </ul>
+    <p>LoupixDeck does not upload or synchronise this folder. Profiles leave your computer only when you export one and pass the file on yourself.</p>
 
-    <h2 id="downloads-on-request">Downloads on request</h2>
-    <p>The plugin store, the profile store and the optional component downloads (FFmpeg, Interception driver) load their data from GitHub, each only when you open or start them.</p>
+    <h2 id="update-checks">Update checks through GitHub</h2>
+    <p>Two seconds after startup LoupixDeck requests the list of its releases from <code>api.github.com</code>. If a new release has no installer yet, it asks again every five minutes for up to an hour. The request names the program as <code>LoupixDeck</code> and sends nothing else: no version, no identifier, no access token.</p>
+    <p>When you install an update, LoupixDeck downloads the setup from the GitHub release and checks it against the SHA-256 digest GitHub publishes for it.</p>
+
+    <h2 id="plugins">Plugin catalogue and plugin downloads</h2>
+    <p>The plugin store reads one catalogue file from <code>raw.githubusercontent.com</code>. LoupixDeck loads it:</p>
+    <ul>
+      <li>ten seconds after startup, to see whether an installed plugin has an update</li>
+      <li>at startup when no cached copy exists yet, to recognise plugins your configuration needs</li>
+      <li>when you open the plugin store</li>
+    </ul>
+    <p>Installing or updating a plugin requests its release notes from <code>api.github.com</code> and downloads the plugin from its GitHub repository. The download is checked against the SHA-256 checksum in the catalogue.</p>
+    <p>Other downloads start only when you ask for them: the profile store loads its catalogue, preview images and profile packages when you open it, and the optional FFmpeg and Interception driver installations download from their projects' GitHub releases.</p>
+
+    <h2 id="third-party-services">Connections to services you configure</h2>
+    <p>LoupixDeck itself contains no integration with an online service. Integrations such as OBS, Spotify or Home Assistant are plugins. A plugin connects to its service only after you have installed and configured it, and it then exchanges with that service whatever the integration needs. That service's privacy policy applies to this traffic.</p>
+    <p>Plugins run inside LoupixDeck with the same rights as the program. Install plugins only from sources you trust.</p>
+    <p>Commands you assign yourself, such as opening a URL or running a shell command, do exactly what you configured, including any network access.</p>
+
+    <h2 id="credentials">API keys and credentials</h2>
+    <p>API keys, passwords and tokens you enter in a plugin's settings are stored in that plugin's settings file in the configuration folder. They are not encrypted, so anyone who can read your user profile can read them. LoupixDeck sends them nowhere; the plugin uses them to sign in to the service you configured.</p>
+    <p>A profile export does not contain plugin settings. It does contain your command assignments as you entered them, so a secret typed directly into a URL or a shell command is part of the exported file.</p>
+    <p>For remote decks LoupixDeck stores only a hash of each device's access token.</p>
+
+    <h2 id="remote-decks">Remote deck connections</h2>
+    <p>Remote decks let a phone or tablet with the LoupixPad app act as a deck. The feature is off until you turn it on under <strong>Remote decks → Allow remote decks</strong>. While it is on:</p>
+    <ul>
+      <li>LoupixDeck accepts connections on one network port (47815 unless you change it) and announces itself in your local network with the computer name, so the app can find it</li>
+      <li>a device must be paired once with a code that is valid for two minutes; afterwards it identifies itself with its own token</li>
+      <li>the connection is encrypted with TLS, using a certificate created on your computer</li>
+      <li>LoupixDeck sends the deck layout, key images, wallpapers and control values to the device, and receives key and dial input and the device's name</li>
+    </ul>
+    <p>This traffic runs directly between your computer and the device. No cloud service or relay is involved.</p>
+
+    <h2 id="turn-off">Turning off automatic network requests</h2>
+    <ul>
+      <li><strong>Settings → Check for updates automatically</strong> stops the update check for the app and the background check for plugin updates. It is on by default.</li>
+      <li>With that setting off, one automatic request remains: at startup LoupixDeck loads the plugin catalogue if it has no cached copy of it yet.</li>
+      <li>Remote decks stay off unless you turn them on, and you can turn them off again at any time.</li>
+      <li>A plugin stops connecting when you remove it.</li>
+    </ul>
 
     <h2 id="third-parties">Third parties</h2>
-    <p>GitHub handles the requests above under the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub Privacy Statement</a>. As with any web request, GitHub sees your IP address.</p>
-    <p>Plugins connect to the services they integrate, such as Spotify or OBS, only once you install and configure them. Those services apply their own privacy policies.</p>
+    <p>GitHub delivers the release list, the catalogues and the downloads, and handles these requests under the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub Privacy Statement</a>. Services you connect through plugins apply their own privacy policies.</p>
 
     <h2 id="this-website">This website</h2>
-    <p>loupixdeck.com is hosted on GitHub Pages. It loads its fonts from Google Fonts, a badge image from AlternativeTo in the footer and, on the start page, the plugin list from GitHub; these providers see your IP address when the page loads. The site sets no cookies and runs no analytics.</p>
+    <p>loupixdeck.com is hosted on GitHub Pages. It loads its fonts from Google Fonts, a badge image from AlternativeTo in the footer and, on the start page, the plugin list from GitHub; these providers see your IP address when the page loads. The site sets no cookies.</p>
+
+    <h2 id="contact">Questions</h2>
+    <p>Questions about this policy go to the <a href="https://github.com/RadiatorTwo/LoupixDeck/issues">issue tracker</a>.</p>
   </article>
 </div>
 
