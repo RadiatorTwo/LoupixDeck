@@ -65,7 +65,7 @@ shows blank windows under emulation. The in-app updater picks the matching setup
 
 For the portable version, extract the archive and run `LoupixDeck.exe`.
 
-Signing of the Windows executables is described in the [code signing policy](#code-signing-policy).
+Signing of the Windows executables is described in the [code signing policy](https://loupixdeck.com/code-signing/).
 
 [**Download for Windows**](https://github.com/RadiatorTwo/LoupixDeck/releases/latest)
 
@@ -490,21 +490,7 @@ macOS builds are sponsored by [**Web Engineer**](https://www.web-engineer.co.uk/
 
 Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
-The Windows executables of a release are built and signed by the [release workflow](.github/workflows/release.yml) on GitHub-hosted runners.
-
-- Committers: [RadiatorTwo](https://github.com/RadiatorTwo)
-- Reviewers: [RadiatorTwo](https://github.com/RadiatorTwo)
-- Approvers: [RadiatorTwo](https://github.com/RadiatorTwo)
-
-Changes from other contributors arrive as pull requests and are reviewed by a reviewer before they are merged.
-
-### Privacy policy
-
-This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
-
-Shortly after startup it asks GitHub whether a newer release of the app or of an installed plugin exists. These requests carry no personal data and can be turned off under **Settings → Check for updates automatically**. The plugin store, the profile store and the optional component downloads (FFmpeg, Interception driver) also load their data from GitHub, each only when you open or start them. GitHub handles these requests under the [GitHub Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
-
-Plugins connect to the services they integrate, such as Spotify or OBS, only once you install and configure them. Those services apply their own privacy policies.
+The [code signing policy](https://loupixdeck.com/code-signing/) names what is signed and the committers, reviewers and approvers. The [privacy policy](https://loupixdeck.com/privacy/) lists the network requests LoupixDeck makes and the third-party policies that apply.
 
 ## License
 
