@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LoupixDeck privacy policy</title>
+<meta name="description" content="Which network requests LoupixDeck makes, and which third-party privacy policies apply.">
+<meta property="og:title" content="LoupixDeck privacy policy">
+<meta property="og:description" content="Which network requests LoupixDeck makes, and which third-party privacy policies apply.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://loupixdeck.com/assets/img/main.png">
+<link rel="icon" type="image/svg+xml" href="../assets/img/logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <nav class="nav wrap" aria-label="Main">
+    <a class="brand" href="../">
+      <svg width="32" height="32" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="90" fill="#222831" stroke="#393E46" stroke-width="5"/><path fill="#00adb5" d="M 55.656824,152.77261 V 53.977492 h 13.392384 v 87.856838 h 49.923442 v 10.93828 z"/><path fill="#00adb5" d="m 152.27834,84.261135 q 0,12.478051 -4.8653,21.865205 -4.86529,9.32992 -13.79454,14.3097 -8.92925,4.97977 -20.60596,4.97977 H 82.847711 V 44.766384 h 26.673269 q 20.49148,0 31.5958,10.302979 11.16156,10.245739 11.16156,29.191772 z m -10.98985,0 q 0,-14.996558 -8.24238,-22.838269 -8.18514,-7.89895 -23.75409,-7.89895 H 93.780316 v 63.134364 h 17.972974 q 8.87201,0 15.56894,-3.89224 6.75418,-3.89223 10.36022,-11.2188 3.60604,-7.326559 3.60604,-17.286105 z"/></svg>
+      LoupixDeck
+    </a>
+    <div class="navlinks">
+      <a href="../#features">Features</a>
+      <a href="../#devices">Devices</a>
+      <a href="../#plugins">Plugins</a>
+      <a href="../#install">Install</a>
+      <a href="../changes/">Changes</a>
+      <a href="../manual/">Manual</a>
+    </div>
+    <div class="nav-actions">
+      <a class="ghost" href="https://github.com/RadiatorTwo/LoupixDeck"><span class="mdi" aria-hidden="true">&#xF02A4;</span>GitHub</a>
+    </div>
+  </nav>
+</header>
+
+<main>
+
+<div class="wrap release-page">
+  <article class="manual">
+    <h1>Privacy policy</h1>
+    <p>LoupixDeck runs on your computer and keeps your data there. It has no user account and no server of its own. This page lists what it stores, which network requests it makes, and how to turn the automatic ones off.</p>
+    <p>None of the automatic requests carries your configuration, your profiles or an identifier of you or your computer. They are plain downloads from GitHub, which sees your IP address as with any web request.</p>
+
+    <h2 id="local-storage">Data stored on your computer</h2>
+    <p>Everything LoupixDeck saves lies in one folder: <code>%USERPROFILE%\.config\LoupixDeck</code> on Windows and <code>~/.config/LoupixDeck</code> on Linux and macOS. It holds:</p>
+    <ul>
+      <li>the device configurations with your profiles, pages and button assignments</li>
+      <li>your macros, the images you assigned and the interface settings</li>
+      <li>installed plugins and their settings</li>
+      <li>backups, cached copies of the release list and the store catalogues, and a startup log that is overwritten at every start</li>
+      <li>the list of paired remote decks and the certificate used for them</li>
+    </ul>
+    <p>LoupixDeck does not upload or synchronise this folder. Profiles leave your computer only when you export one and pass the file on yourself.</p>
+
+    <h2 id="update-checks">Update checks through GitHub</h2>
+    <p>Two seconds after startup LoupixDeck requests the list of its releases from <code>api.github.com</code>. If a new release has no installer yet, it asks again every five minutes for up to an hour. The request names the program as <code>LoupixDeck</code> and sends nothing else: no version, no identifier, no access token.</p>
+    <p>When you install an update, LoupixDeck downloads the setup from the GitHub release and checks it against the SHA-256 digest GitHub publishes for it.</p>
+
+    <h2 id="plugins">Plugin catalogue and plugin downloads</h2>
+    <p>The plugin store reads one catalogue file from <code>raw.githubusercontent.com</code>. LoupixDeck loads it:</p>
+    <ul>
+      <li>ten seconds after startup, to see whether an installed plugin has an update</li>
+      <li>at startup when no cached copy exists yet, to recognise plugins your configuration needs</li>
+      <li>when you open the plugin store</li>
+    </ul>
+    <p>Installing or updating a plugin requests its release notes from <code>api.github.com</code> and downloads the plugin from its GitHub repository. The download is checked against the SHA-256 checksum in the catalogue.</p>
+    <p>Other downloads start only when you ask for them: the profile store loads its catalogue, preview images and profile packages when you open it, and the optional FFmpeg and Interception driver installations download from their projects' GitHub releases.</p>
+
+    <h2 id="third-party-services">Connections to services you configure</h2>
+    <p>LoupixDeck itself contains no integration with an online service. Integrations such as OBS, Spotify or Home Assistant are plugins. A plugin connects to its service only after you have installed and configured it, and it then exchanges with that service whatever the integration needs. That service's privacy policy applies to this traffic.</p>
+    <p>Plugins run inside LoupixDeck with the same rights as the program. Install plugins only from sources you trust.</p>
+    <p>Commands you assign yourself, such as opening a URL or running a shell command, do exactly what you configured, including any network access.</p>
+
+    <h2 id="credentials">API keys and credentials</h2>
+    <p>API keys, passwords and tokens you enter in a plugin's settings are stored in that plugin's settings file in the configuration folder. They are not encrypted, so anyone who can read your user profile can read them. LoupixDeck sends them nowhere; the plugin uses them to sign in to the service you configured.</p>
+    <p>A profile export does not contain plugin settings. It does contain your command assignments as you entered them, so a secret typed directly into a URL or a shell command is part of the exported file.</p>
+    <p>For remote decks LoupixDeck stores only a hash of each device's access token.</p>
+
+    <h2 id="remote-decks">Remote deck connections</h2>
+    <p>Remote decks let a phone or tablet with the LoupixPad app act as a deck. The feature is off until you turn it on under <strong>Remote decks → Allow remote decks</strong>. While it is on:</p>
+    <ul>
+      <li>LoupixDeck accepts connections on one network port (47815 unless you change it) and announces itself in your local network with the computer name, so the app can find it</li>
+      <li>a device must be paired once with a code that is valid for two minutes; afterwards it identifies itself with its own token</li>
+      <li>the connection is encrypted with TLS, using a certificate created on your computer</li>
+      <li>LoupixDeck sends the deck layout, key images, wallpapers and control values to the device, and receives key and dial input and the device's name</li>
+    </ul>
+    <p>This traffic runs directly between your computer and the device. No cloud service or relay is involved.</p>
+
+    <h2 id="turn-off">Turning off automatic network requests</h2>
+    <ul>
+      <li><strong>Settings → Check for updates automatically</strong> stops the update check for the app and the background check for plugin updates. It is on by default.</li>
+      <li>With that setting off, one automatic request remains: at startup LoupixDeck loads the plugin catalogue if it has no cached copy of it yet.</li>
+      <li>Remote decks stay off unless you turn them on, and you can turn them off again at any time.</li>
+      <li>A plugin stops connecting when you remove it.</li>
+    </ul>
+
+    <h2 id="third-parties">Third parties</h2>
+    <p>GitHub delivers the release list, the catalogues and the downloads, and handles these requests under the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub Privacy Statement</a>. Services you connect through plugins apply their own privacy policies.</p>
+
+    <h2 id="this-website">This website</h2>
+    <p>loupixdeck.com is hosted on GitHub Pages. It loads its fonts from Google Fonts, a badge image from AlternativeTo in the footer and, on the start page, the plugin list from GitHub; these providers see your IP address when the page loads. The site sets no cookies.</p>
+
+    <h2 id="contact">Questions</h2>
+    <p>Questions about this policy go to the <a href="https://github.com/RadiatorTwo/LoupixDeck/issues">issue tracker</a>.</p>
+  </article>
+</div>
+
+</main>
+
+<footer class="site-footer">
+  <div class="footer-inner wrap">
+    <div class="footer-cols">
+      <div class="footer-about">
+        <span class="brand">
+          <svg width="28" height="28" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="90" fill="#222831" stroke="#393E46" stroke-width="5"/><path fill="#00adb5" d="M 55.656824,152.77261 V 53.977492 h 13.392384 v 87.856838 h 49.923442 v 10.93828 z"/><path fill="#00adb5" d="m 152.27834,84.261135 q 0,12.478051 -4.8653,21.865205 -4.86529,9.32992 -13.79454,14.3097 -8.92925,4.97977 -20.60596,4.97977 H 82.847711 V 44.766384 h 26.673269 q 20.49148,0 31.5958,10.302979 11.16156,10.245739 11.16156,29.191772 z m -10.98985,0 q 0,-14.996558 -8.24238,-22.838269 -8.18514,-7.89895 -23.75409,-7.89895 H 93.780316 v 63.134364 h 17.972974 q 8.87201,0 15.56894,-3.89224 6.75418,-3.89223 10.36022,-11.2188 3.60604,-7.326559 3.60604,-17.286105 z"/></svg>
+          LoupixDeck
+        </span>
+        <p>Open-source control deck software for Loupedeck and Razer Stream Controller devices.</p>
+        <a class="alt-badge" href="https://alternativeto.net/software/loupixdeck/about/?utm_source=badge&amp;utm_medium=referral"><img src="https://alternativeto.net/static/badges/badge-compact-dark.svg" alt="LoupixDeck | AlternativeTo" width="171" height="58" loading="lazy"></a>
+      </div>
+      <nav aria-label="Project">
+        <span class="eyebrow">Project</span>
+        <a href="https://github.com/RadiatorTwo/LoupixDeck/releases/latest">Releases</a>
+        <a href="../changes/">Release notes</a>
+        <a href="https://github.com/RadiatorTwo/LoupixDeck">Source code</a>
+        <a href="https://github.com/RadiatorTwo/LoupixDeck/issues">Issues</a>
+        <a href="https://github.com/RadiatorTwo/LoupixDeck/blob/master/CONTRIBUTING.md">Contributing</a>
+        <a href="../code-signing/">Code signing policy</a>
+        <a href="../privacy/" aria-current="page">Privacy policy</a>
+      </nav>
+      <nav aria-label="Documentation">
+        <span class="eyebrow">Docs</span>
+        <a href="../manual/">User manual</a>
+        <a href="../manual/#troubleshooting">Troubleshooting</a>
+        <a href="../manual/#automation-and-cli">Automation and CLI</a>
+      </nav>
+      <nav aria-label="Plugins">
+        <span class="eyebrow">Plugins</span>
+        <a href="https://github.com/RadiatorTwo/LoupixDeck.PluginSdk">Plugin SDK</a>
+        <a href="https://www.nuget.org/packages/LoupixDeck.PluginSdk">NuGet package</a>
+        <a href="https://github.com/RadiatorTwo/LoupixDeck.PluginSdk/wiki">SDK documentation</a>
+      </nav>
+    </div>
+    <div class="legal">
+      <span>Released under the <a href="https://github.com/RadiatorTwo/LoupixDeck/blob/master/LICENSE">MIT License</a>. Icons by Pictogrammers (Material Design Icons).</span>
+      <span>Loupedeck and Razer are trademarks of their respective owners. LoupixDeck is not affiliated with them.</span>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>

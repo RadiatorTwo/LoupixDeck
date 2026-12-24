@@ -65,6 +65,8 @@ shows blank windows under emulation. The in-app updater picks the matching setup
 
 For the portable version, extract the archive and run `LoupixDeck.exe`.
 
+Signing of the Windows executables is described in the [code signing policy](https://loupixdeck.com/code-signing/).
+
 [**Download for Windows**](https://github.com/RadiatorTwo/LoupixDeck/releases/latest)
 
 ### Linux
@@ -483,6 +485,12 @@ LoupixDeck is actively developed and suitable for daily use on all devices liste
 ## Credits
 
 macOS builds are sponsored by [**Web Engineer**](https://www.web-engineer.co.uk/) ([@web-engineer](https://github.com/web-engineer)).
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+The [code signing policy](https://loupixdeck.com/code-signing/) names what is signed and the committers, reviewers and approvers. The [privacy policy](https://loupixdeck.com/privacy/) lists the network requests LoupixDeck makes and the third-party policies that apply.
 
 ## License
 
