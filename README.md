@@ -484,6 +484,17 @@ LoupixDeck is actively developed and suitable for daily use on all devices liste
 
 macOS builds are sponsored by [**Web Engineer**](https://www.web-engineer.co.uk/) ([@web-engineer](https://github.com/web-engineer)).
 
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+The Windows executables of a release are built and signed by the [release workflow](.github/workflows/release.yml) on GitHub-hosted runners.
+
+- Committers and reviewers: [RadiatorTwo](https://github.com/RadiatorTwo)
+- Approvers: [RadiatorTwo](https://github.com/RadiatorTwo)
+
+Privacy policy: this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. Shortly after startup it asks GitHub whether a newer release exists; that request carries no personal data and can be turned off under **Settings → Check for updates automatically**. Plugins and the services they connect to are covered by their own terms.
+
 ## License
 
 LoupixDeck is available under the [MIT License](LICENSE). Third-party components remain subject to their own licenses.
