@@ -40,6 +40,7 @@ public partial class LoupedeckLiveSController(
     INativeHapticService nativeHapticService,
     Services.Animation.IAnimationScheduler animationScheduler,
     Services.Animation.IWallpaperAnimationManager wallpaperAnimation,
+    Services.Animation.IButtonAnimationManager buttonAnimation,
     Services.Screensaver.IScreensaverManager screensaver,
     LoupedeckConfig config,
     DeviceRegistry.DeviceInfo deviceInfo,
@@ -219,6 +220,10 @@ public partial class LoupedeckLiveSController(
     // Touch id of the finger holding the shrunk key (issue #627); the key itself is the
     // device's PressedButton. Null while no key is held down with press feedback on.
     private byte? _pressedTouchId;
+
+    // The key each finger last started the play-on-touch animations of. The device repeats
+    // TOUCH_START while a finger moves, and a repeat must not start them over.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<byte, TouchButton> _animatedTouches = new();
 
     // ───────── Plugin-override side strips (Razer) ─────────
     // Live session driving each side strip ([0]=Left, [1]=Right), or null. Created
@@ -2585,6 +2590,7 @@ public partial class LoupedeckLiveSController(
         if (e.EventType == Constants.TouchEventType.TOUCH_END && e.ChangedTouch != null)
         {
             CompleteTouchPress(e.ChangedTouch.Id);
+            _animatedTouches.TryRemove(e.ChangedTouch.Id, out _);
 
             // The pressed key springs back for the same reason: nothing below may leave it shrunk.
             if (_pressedTouchId == e.ChangedTouch.Id)
@@ -2749,6 +2755,13 @@ public partial class LoupedeckLiveSController(
             TriggerPress press = BeginTouchPress(touch.Id);
             using (TriggerPressScope.Enter(press))
                 FireTouchButtonCommand(button);
+
+            // After the command, which posts the state change this has to follow.
+            if (!_animatedTouches.TryGetValue(touch.Id, out TouchButton animated) || !ReferenceEquals(animated, button))
+            {
+                _animatedTouches[touch.Id] = button;
+                buttonAnimation.PlayTouchAnimations(button);
+            }
         }
     }
 

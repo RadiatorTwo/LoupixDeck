@@ -1022,6 +1022,33 @@
                                                        TextTrimming="CharacterEllipsis"
                                                        Margin="0,2,0,8" />
 
+                                            <!-- Animated layers of a touch key: play all the time or per touch.
+                                                 Same columns as the pairs below, so the inputs line up. -->
+                                            <Grid ColumnDefinitions="16,*,12,16,*"
+                                                  RowDefinitions="Auto,Auto" Margin="0,0,0,8">
+                                                <Grid.IsVisible>
+                                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                        <Binding Path="IsAnimated" />
+                                                        <Binding Path="$parent[Window].((vm:TouchButtonSettingsViewModel)DataContext).ShowButtonSection" />
+                                                    </MultiBinding>
+                                                </Grid.IsVisible>
+                                                <TextBlock Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2"
+                                                           Classes="label" Text="{loc:Tr TouchButton_AnimationPlayback}" />
+                                                <CheckBox Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
+                                                          Margin="0,2,0,0" VerticalAlignment="Center"
+                                                          Content="{loc:Tr TouchButton_PlayOnTouch}"
+                                                          IsChecked="{Binding PlayOnTouch, Mode=TwoWay}"
+                                                          ToolTip.Tip="{loc:Tr TouchButton_PlayOnTouchHint}" />
+                                                <TextBlock Grid.Row="0" Grid.Column="4"
+                                                           Classes="label" Text="{loc:Tr TouchButton_TouchLoops}" />
+                                                <NumericUpDown Grid.Row="1" Grid.Column="4" Margin="0,2,0,0"
+                                                               Value="{Binding TouchLoopCount, Mode=TwoWay}"
+                                                               IsEnabled="{Binding PlayOnTouch}"
+                                                               Minimum="1" Maximum="999"
+                                                               Increment="1" FormatString="0"
+                                                               ToolTip.Tip="{loc:Tr TouchButton_TouchLoopsHint}" />
+                                            </Grid>
+
                                             <TextBlock Classes="label" Text="{loc:Tr TouchButton_Position}" />
                                             <Grid ColumnDefinitions="16,*,12,16,*" Margin="0,2,0,8">
                                                 <TextBlock Grid.Column="0" Text="X" VerticalAlignment="Center" Margin="0,0,6,0" />

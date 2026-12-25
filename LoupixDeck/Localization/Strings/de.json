@@ -1856,5 +1856,10 @@
   "RemoteDecks_NoNetwork": "Dieser Computer ist mit keinem Netzwerk verbunden.",
   "RemoteDecks_FirewallHint": "Falls sich ein Gerät nicht verbinden kann, LoupixDeck in der Firewall dieses Computers zulassen.",
   "Tray_Show": "Anzeigen",
-  "Tray_ToggleDevices": "Geräte ein-/ausschalten"
+  "Tray_ToggleDevices": "Geräte ein-/ausschalten",
+  "TouchButton_AnimationPlayback": "Wiedergabe",
+  "TouchButton_PlayOnTouch": "Bei Berührung",
+  "TouchButton_TouchLoops": "Durchläufe",
+  "TouchButton_PlayOnTouchHint": "Spielt die Animation nur ab, wenn die Taste berührt wird. Sonst läuft sie dauerhaft.",
+  "TouchButton_TouchLoopsHint": "Wie oft die Animation pro Berührung abgespielt wird."
 }

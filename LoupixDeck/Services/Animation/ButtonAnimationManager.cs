@@ -32,6 +32,10 @@ public sealed class ButtonAnimationManager : IButtonAnimationManager, IDisposabl
     private bool _disposed;
     private volatile bool _screensaverActive;
 
+    // Bumped by every rescan on the UI thread. A decode that finishes after a newer rescan started
+    // drops its result instead of replacing the newer one, e.g. on two quick state changes.
+    private int _generation;
+
     public ButtonAnimationManager(
         IPageManager pageManager,
         ICommandRegistry commandRegistry,
@@ -75,7 +79,34 @@ public sealed class ButtonAnimationManager : IButtonAnimationManager, IDisposabl
         Rescan();
     }
 
-    private void OnTouchLayoutChanged() => Rescan();
+    private void OnTouchLayoutChanged()
+    {
+        // A key that comes back on screen waits for its next touch instead of playing on.
+        _source.StopTouchPlaybacks();
+        Rescan();
+    }
+
+    public void PlayTouchAnimations(TouchButton button)
+    {
+        // Posted for the layer collections, and to run after the state change the same touch may
+        // have posted before: the layers of the state now showing are the ones to play.
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_disposed || button?.Layers == null) return;
+            if (_pageManager.CurrentTouchButtonPage?.TouchButtons?.Contains(button) != true) return;
+
+            bool started = false;
+            foreach (LayerBase layer in button.Layers)
+            {
+                if (layer is not ImageLayer { IsAnimated: true, PlayOnTouch: true } image) continue;
+                _source.PlayTouched(image);
+                started = true;
+            }
+
+            if (started)
+                _scheduler.RequestFrame(_source);
+        });
+    }
 
     public void Rescan()
     {
@@ -92,8 +123,10 @@ public sealed class ButtonAnimationManager : IButtonAnimationManager, IDisposabl
             var specs = BuildSpecs(page, out var referenced);
 
             // Each spec pins the plugin layer of the state that was active when it was built, so a
-            // state switch invalidates it — follow the button and rebuild when that happens.
-            ResubscribeStateChanges(specs);
+            // state switch invalidates it — follow the button and rebuild when that happens. An
+            // image layer belongs to one state only, so the same goes for animated images.
+            ResubscribeStateChanges(specs, page);
+            int generation = Interlocked.Increment(ref _generation);
 
             _ = Task.Run(() =>
             {
@@ -101,7 +134,12 @@ public sealed class ButtonAnimationManager : IButtonAnimationManager, IDisposabl
                 {
                     var entries = Materialize(specs);
                     _cache.Trim(referenced);
-                    _source.SetEntries(entries);
+                    lock (_gate)
+                    {
+                        if (generation != _generation) return;
+                        _source.SetEntries(entries);
+                    }
+
                     UpdateEnabled();
                     if (_source.IsActive)
                         _scheduler.RequestFrame(_source);
@@ -117,10 +155,20 @@ public sealed class ButtonAnimationManager : IButtonAnimationManager, IDisposabl
     /// <summary>Buttons whose active-state changes force a rebuild of the animation entries.</summary>
     private readonly List<StatefulButton> _stateSubscriptions = [];
 
-    /// <summary>Follows exactly the buttons that render an animated command with declared states.</summary>
-    private void ResubscribeStateChanges(List<Spec> specs)
+    /// <summary>Follows exactly the buttons that render an animated command with declared states, and
+    /// those with several states of which at least one holds an animated image layer.</summary>
+    private void ResubscribeStateChanges(List<Spec> specs, TouchButtonPage page)
     {
         UnsubscribeStateChanges();
+
+        foreach (TouchButton button in page?.TouchButtons ?? [])
+        {
+            if (button?.States is not { Count: > 1 } states) continue;
+            if (!states.Any(s => s?.Layers?.Any(l => l is ImageLayer { IsAnimated: true }) == true)) continue;
+
+            button.ActiveStateChanged += OnActiveStateChanged;
+            _stateSubscriptions.Add(button);
+        }
 
         foreach (Spec spec in specs)
         {
