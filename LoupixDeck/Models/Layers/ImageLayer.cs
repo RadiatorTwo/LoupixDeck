@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using LoupixDeck.Utils;
 using Newtonsoft.Json;
@@ -49,6 +50,22 @@ public partial class ImageLayer : LayerBase
     /// <summary>True when this layer is driven by an animated source rather than a static image.</summary>
     [JsonIgnore]
     public bool IsAnimated => !string.IsNullOrEmpty(AnimatedAssetPath);
+
+    /// <summary>
+    /// Plays the animation only after a touch on the key that holds the layer, for
+    /// <see cref="TouchLoopCount"/> loops; until then and afterwards the key shows the first frame.
+    /// Off (the default, also for configs written before this existed) plays it all the time.
+    /// Only touch keys honor it: on a side strip or the wheel the animation always runs.
+    /// </summary>
+    [ObservableProperty]
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public partial bool PlayOnTouch { get; set; }
+
+    /// <summary>How many times a touch plays the animation when <see cref="PlayOnTouch"/> is set.</summary>
+    [ObservableProperty]
+    [DefaultValue(1)]
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public partial int TouchLoopCount { get; set; } = 1;
 
     /// <summary>
     /// Swaps the currently displayed animation frame into the backing field WITHOUT raising

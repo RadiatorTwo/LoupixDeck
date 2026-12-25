@@ -79,7 +79,34 @@ public sealed class ButtonAnimationManager : IButtonAnimationManager, IDisposabl
         Rescan();
     }
 
-    private void OnTouchLayoutChanged() => Rescan();
+    private void OnTouchLayoutChanged()
+    {
+        // A key that comes back on screen waits for its next touch instead of playing on.
+        _source.StopTouchPlaybacks();
+        Rescan();
+    }
+
+    public void PlayTouchAnimations(TouchButton button)
+    {
+        // Posted for the layer collections, and to run after the state change the same touch may
+        // have posted before: the layers of the state now showing are the ones to play.
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_disposed || button?.Layers == null) return;
+            if (_pageManager.CurrentTouchButtonPage?.TouchButtons?.Contains(button) != true) return;
+
+            bool started = false;
+            foreach (LayerBase layer in button.Layers)
+            {
+                if (layer is not ImageLayer { IsAnimated: true, PlayOnTouch: true } image) continue;
+                _source.PlayTouched(image);
+                started = true;
+            }
+
+            if (started)
+                _scheduler.RequestFrame(_source);
+        });
+    }
 
     public void Rescan()
     {

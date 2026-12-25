@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using LoupixDeck.Models;
 using LoupixDeck.Models.Layers;
 using LoupixDeck.PluginSdk;
@@ -68,6 +69,10 @@ public sealed class ButtonAnimationSource : IAnimationSource, IDisposable
     // subscribing a key or disposing a cache the other just kept.
     private readonly Lock _keyCacheGate = new();
 
+    // The running playback of each ImageLayer.PlayOnTouch layer. Keyed by layer, not kept in the
+    // entry, so a rescan in the middle of a playback does not cut it short.
+    private readonly ConcurrentDictionary<ImageLayer, TouchPlayback> _touchPlaybacks = new();
+
     public ButtonAnimationSource(
         IDeviceService deviceService,
         LoupedeckConfig config,
@@ -90,7 +95,7 @@ public sealed class ButtonAnimationSource : IAnimationSource, IDisposable
             var fps = 0;
             foreach (var e in entries)
             {
-                if (e.Finished) continue;
+                if (!NeedsFrames(e)) continue;
                 if (e.DesiredFps > fps) fps = e.DesiredFps;
             }
 
@@ -104,10 +109,30 @@ public sealed class ButtonAnimationSource : IAnimationSource, IDisposable
         {
             if (!_enabled) return false;
             foreach (var e in _entries)
-                if (!e.Finished) return true;
+                if (NeedsFrames(e)) return true;
             return false;
         }
     }
+
+    /// <summary>
+    /// Whether the entry still has frames to show. A play-on-touch layer without a running playback
+    /// only has to get back to its first frame, so it costs no ticks while it waits for a touch.
+    /// </summary>
+    private bool NeedsFrames(Entry entry)
+    {
+        if (entry.Finished) return false;
+
+        return entry is not ImageEntry { Layer.PlayOnTouch: true } image
+               || image.LastPushedFrame != 0
+               || _touchPlaybacks.ContainsKey(image.Layer);
+    }
+
+    /// <summary>Plays a <see cref="ImageLayer.PlayOnTouch"/> layer from its first frame; a playback
+    /// that is still running starts over.</summary>
+    public void PlayTouched(ImageLayer layer) => _touchPlaybacks[layer] = new TouchPlayback();
+
+    /// <summary>Ends every playback started by a touch, e.g. because the page left the screen.</summary>
+    public void StopTouchPlaybacks() => _touchPlaybacks.Clear();
 
     /// <summary>Replaces the set of animated buttons (called by the manager on page change/rescan).</summary>
     public void SetEntries(IReadOnlyList<Entry> entries)
@@ -192,7 +217,7 @@ public sealed class ButtonAnimationSource : IAnimationSource, IDisposable
         {
             foreach (var entry in entries)
             {
-                if (entry.Finished) continue;
+                if (!NeedsFrames(entry)) continue;
 
                 // First time this entry renders: anchor its timeline to "now" so it starts at frame 0
                 // even though the shared scheduler clock has been running since the source registered.
@@ -206,7 +231,7 @@ public sealed class ButtonAnimationSource : IAnimationSource, IDisposable
                 {
                     var changed = entry switch
                     {
-                        ImageEntry img => UpdateImageEntry(img, entryElapsed),
+                        ImageEntry img => UpdateImageEntry(img, entryElapsed, context.Elapsed),
                         PluginEntry plugin => UpdatePluginEntry(plugin, entryElapsed, context),
                         _ => false
                     };
@@ -264,22 +289,39 @@ public sealed class ButtonAnimationSource : IAnimationSource, IDisposable
     }
 
     /// <summary>Advances an image entry; returns true when the displayed frame changed.</summary>
-    private static bool UpdateImageEntry(ImageEntry entry, TimeSpan elapsed)
+    private bool UpdateImageEntry(ImageEntry entry, TimeSpan elapsed, TimeSpan now)
     {
         var anim = entry.Anim;
         if (anim == null || anim.Frames.Length == 0) return false;
 
-        var index = anim.FrameIndexAt(elapsed);
+        bool onTouch = entry.Layer.PlayOnTouch;
+        var index = onTouch ? TouchFrameIndex(entry, now) : anim.FrameIndexAt(elapsed);
         if (index == entry.LastPushedFrame) return false;
 
         entry.Layer.SetAnimationFrame(anim.Frames[index]);
         entry.LastPushedFrame = index;
 
         // One-shot (non-looping) image: stop once the last frame is shown.
-        if (!anim.Loops && index >= anim.Frames.Length - 1)
+        if (!onTouch && !anim.Loops && index >= anim.Frames.Length - 1)
             entry.Finished = true;
 
         return true;
+    }
+
+    /// <summary>The frame a play-on-touch layer shows at <paramref name="now"/> (scheduler clock):
+    /// the first one while it waits for a touch and again once all loops were played.</summary>
+    private int TouchFrameIndex(ImageEntry entry, TimeSpan now)
+    {
+        if (!_touchPlaybacks.TryGetValue(entry.Layer, out TouchPlayback playback)) return 0;
+
+        TimeSpan start = playback.Start ??= now;
+        TimeSpan played = now - start;
+        double totalMs = (double)entry.Anim.TotalDurationMs * Math.Max(1, entry.Layer.TouchLoopCount);
+        if (played.TotalMilliseconds < totalMs) return entry.Anim.FrameIndexAt(played);
+
+        // Only this playback: a touch that arrived meanwhile has already put a new one in its place.
+        _touchPlaybacks.TryRemove(new KeyValuePair<ImageLayer, TouchPlayback>(entry.Layer, playback));
+        return 0;
     }
 
     /// <summary>Renders one plugin frame; returns true when a new frame was pushed.</summary>
@@ -384,6 +426,13 @@ public sealed class ButtonAnimationSource : IAnimationSource, IDisposable
                 cache.Dispose();
             }
         }
+    }
+
+    /// <summary>One playback of a play-on-touch layer.</summary>
+    private sealed class TouchPlayback
+    {
+        /// <summary>Scheduler-clock offset of its first frame; null until that is rendered.</summary>
+        public TimeSpan? Start { get; set; }
     }
 
     // ── entry types ───────────────────────────────────────────────────────────

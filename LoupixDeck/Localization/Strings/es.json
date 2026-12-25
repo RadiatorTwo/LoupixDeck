@@ -1856,5 +1856,10 @@
   "RemoteDecks_NoNetwork": "Este equipo no está conectado a ninguna red.",
   "RemoteDecks_FirewallHint": "Si un dispositivo no puede conectarse, permite LoupixDeck en el cortafuegos de este equipo.",
   "Tray_Show": "Mostrar",
-  "Tray_ToggleDevices": "Encender/apagar dispositivos"
+  "Tray_ToggleDevices": "Encender/apagar dispositivos",
+  "TouchButton_AnimationPlayback": "Reproducción",
+  "TouchButton_PlayOnTouch": "Al tocar",
+  "TouchButton_TouchLoops": "Repeticiones",
+  "TouchButton_PlayOnTouchHint": "Reproduce la animación solo al tocar el botón. De lo contrario se reproduce siempre.",
+  "TouchButton_TouchLoopsHint": "Cuántas veces se reproduce la animación por toque."
 }

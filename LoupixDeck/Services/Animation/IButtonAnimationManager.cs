@@ -1,3 +1,5 @@
+using LoupixDeck.Models;
+
 namespace LoupixDeck.Services.Animation;
 
 /// <summary>
@@ -14,4 +16,8 @@ public interface IButtonAnimationManager
     /// <summary>Rebuilds the animated-button entry set from the current page. Call after edits that
     /// may add/remove/retarget animated content (mirrors <c>IDynamicTextManager.Rescan</c>).</summary>
     void Rescan();
+
+    /// <summary>Starts the animated image layers of a touched key that play on touch only
+    /// (<see cref="Models.Layers.ImageLayer.PlayOnTouch"/>). Callable from any thread.</summary>
+    void PlayTouchAnimations(TouchButton button);
 }
