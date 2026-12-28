@@ -179,6 +179,8 @@ public sealed record TouchKeyLook
             (newCaption.Id, newCaption.TextColor, newCaption.FontFamily) = (caption.Id, caption.TextColor, caption.FontFamily);
             (newCaption.Bold, newCaption.Italic) = (caption.Bold, caption.Italic);
             (newCaption.Outlined, newCaption.OutlineColor) = (caption.Outlined, caption.OutlineColor);
+            // A caption that shows a live value goes on showing it.
+            (newCaption.TextSource, newCaption.TextCommand, newCaption.LiveText) = (caption.TextSource, caption.TextCommand, caption.LiveText);
         }
 
         if (newCaption == null && newIcon != null && !keepIcon)
