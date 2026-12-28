@@ -318,17 +318,17 @@
       "minSdkVersion": "1.26.0",
       "commandPrefixes": [ "HomeAssistant." ],
       "release": {
-        "version": "1.0.0",
-        "tag": "v1.0.0",
-        "publishedAt": "2026-12-28T10:43:21Z",
+        "version": "1.0.1",
+        "tag": "v1.0.1",
+        "publishedAt": "2026-12-28T16:21:29Z",
         "sdkVersion": "1.39.0",
-        "releaseNotesUrl": "https://github.com/Vencite/LoupixDeck.Plugin.HomeAssistant/releases/tag/v1.0.0",
+        "releaseNotesUrl": "https://github.com/Vencite/LoupixDeck.Plugin.HomeAssistant/releases/tag/v1.0.1",
         "packages": [
           {
             "platform": "any",
-            "fileName": "homeassistant-1.0.0-any.zip",
-            "downloadUrl": "https://github.com/Vencite/LoupixDeck.Plugin.HomeAssistant/releases/download/v1.0.0/homeassistant-1.0.0-any.zip",
-            "sha256": "5f6ff9a425af80da4fc91c8ed1ce0965ecb8653f648cb7a002ae288cfdcf4594"
+            "fileName": "homeassistant-1.0.1-any.zip",
+            "downloadUrl": "https://github.com/Vencite/LoupixDeck.Plugin.HomeAssistant/releases/download/v1.0.1/homeassistant-1.0.1-any.zip",
+            "sha256": "1ee9658049dc790fdde4f497f780a3ad2c5ecc10a706624f1c11d1e3093ba958"
           }
         ]
       }
@@ -934,17 +934,17 @@
         "MediaSession."
       ],
       "release": {
-        "version": "1.0.0",
-        "tag": "v1.0.0",
-        "publishedAt": "2026-12-28T10:43:22Z",
+        "version": "1.0.1",
+        "tag": "v1.0.1",
+        "publishedAt": "2026-12-28T16:21:33Z",
         "sdkVersion": "1.39.0",
-        "releaseNotesUrl": "https://github.com/Vencite/LoupixDeck.Plugin.MediaSession/releases/tag/v1.0.0",
+        "releaseNotesUrl": "https://github.com/Vencite/LoupixDeck.Plugin.MediaSession/releases/tag/v1.0.1",
         "packages": [
           {
             "platform": "windows",
-            "fileName": "mediasession-1.0.0-windows.zip",
-            "downloadUrl": "https://github.com/Vencite/LoupixDeck.Plugin.MediaSession/releases/download/v1.0.0/mediasession-1.0.0-windows.zip",
-            "sha256": "e914888a8bfe32d52032851a20d7738bf814e42e4b00df4dcfa5f7e6e5c9c20d"
+            "fileName": "mediasession-1.0.1-windows.zip",
+            "downloadUrl": "https://github.com/Vencite/LoupixDeck.Plugin.MediaSession/releases/download/v1.0.1/mediasession-1.0.1-windows.zip",
+            "sha256": "48185b1007755b5981502930b981f20307c9187de63f0f805dd13d8d35e2ce0c"
           }
         ]
       }
