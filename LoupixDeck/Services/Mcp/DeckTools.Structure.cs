@@ -616,10 +616,11 @@ public sealed partial class DeckTools
         List<string> guarded = [];
         try
         {
-            string file = Path.GetFileName(string.IsNullOrWhiteSpace(analysis.Manifest.PayloadFile) ? ProfilePackageFiles.Payload : analysis.Manifest.PayloadFile);
+            // The same file the import reads, so the question shows what would be imported.
+            string file = ProfilePackageService.PayloadPathOf(analysis.StageDirectory, analysis.Manifest);
             guarded =
             [
-                .. PortableCommandScanner.HarvestCommands(Newtonsoft.Json.Linq.JToken.Parse(File.ReadAllText(Path.Combine(analysis.StageDirectory, file))))
+                .. PortableCommandScanner.HarvestCommands(Newtonsoft.Json.Linq.JToken.Parse(File.ReadAllText(file ?? throw new IOException())))
                     .SelectMany(static b => b).Where(c => GuardedCommands.Contains(registry, c.Name)).Select(static c => c.ToLegacyString()).Distinct()
             ];
         }
