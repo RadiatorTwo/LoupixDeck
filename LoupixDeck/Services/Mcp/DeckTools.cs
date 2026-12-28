@@ -174,6 +174,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
     [McpServerTool(Name = "render_page", ReadOnly = true, OpenWorld = false)]
     [Description("Returns a picture of a touch page as the deck draws it, with its side strips on a deck " +
                  "that has them. On a page that is not shown, plugins are asked for their live content first; animations may be missing. " +
+                 "A strip never shows what a plugin draws on it: a strip in the mode Plugin is drawn with its dials, which the answer says. " +
                  "Names the dials whose plugin gave no value to draw.")]
     public Task<IEnumerable<ContentBlock>> RenderPage(
         [Description("Page number. Omit for the page shown.")] int? page = null,
@@ -207,6 +208,8 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         List<ContentBlock> answer = [ImageContentBlock.FromBytes(png.ToArray(), "image/png")];
         if (silent.Count > 0)
             answer.Add(new TextContentBlock { Text = $"No value came from the plugin of dial {string.Join(", ", silent)}, so none is drawn." });
+        foreach ((RotarySide side, RotaryButtonPage dials) in strips.Where(static s => s.Dials.StripMode == StripMode.PluginOverride))
+            answer.Add(new TextContentBlock { Text = $"The {(side == RotarySide.Left ? "left" : "right")} strip shows a plugin on the deck. The picture shows its dials instead." });
         return answer;
     });
 
