@@ -893,7 +893,11 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
                     })
                 ]
                 : null,
-            DescribeOtherLayers(described), VibrationOf(described));
+            DescribeOtherLayers(described), VibrationOf(described))
+        {
+            ResetOnPageChange = key.States.Count > 1 && key.ResetOnPageChange ? true : null,
+            ResetOnRestart = key.States.Count > 1 && !key.ResetOnRestart ? false : null
+        };
     }
 
     /// <summary>The name of the vibration of a press, or null without one.</summary>
@@ -1038,16 +1042,25 @@ public sealed record WorkspaceSummary(string Id, string Name, bool Active, bool 
 public sealed record FolderSummary(string Id, string Name, string Parent, bool Mirrored, IReadOnlyList<PageSummary> Pages);
 
 public sealed record LedSummary(int Button, string Name, string State, string Color, IReadOnlyList<AssignedCommand> Commands,
-    IReadOnlyList<StateSummary> States);
+    IReadOnlyList<StateSummary> States)
+{
+    /// <summary>Only given, as false, when the button keeps its state while LoupixDeck is closed.</summary>
+    public bool? ResetOnRestart { get; init; }
+}
 
 public sealed record PageSummary(int Page, string Name, bool Shown, IReadOnlyList<KeySummary> Keys, WallpaperSummary Wallpaper,
     WallpaperSummary LeftWallpaper, WallpaperSummary RightWallpaper, WallpaperSummary LandscapeWallpaper);
 
 /// <summary>Layers is only given when there is more than one label and one icon. See edit_layer. Vibration is only
-/// given for a key that vibrates on a press.</summary>
+/// given for a key that vibrates on a press. A key with several states goes back to the default one when LoupixDeck
+/// starts, but not when its page is shown again; ResetOnPageChange and ResetOnRestart are only given when that is different.</summary>
 public sealed record KeySummary(int Key, string State, LabelSummary Label, IconSummary Icon, string Background,
     IReadOnlyList<AssignedCommand> Commands, IReadOnlyList<StateSummary> States, IReadOnlyList<LayerSummary> Layers,
-    string Vibration = null);
+    string Vibration = null)
+{
+    public bool? ResetOnPageChange { get; init; }
+    public bool? ResetOnRestart { get; init; }
+}
 
 /// <summary>One of several looks and commands of a key or LED button. AfterPress is what a press switches to. The look and
 /// commands are given for the states the button itself does not describe already, commands only when they differ; Color is the background or the light.</summary>

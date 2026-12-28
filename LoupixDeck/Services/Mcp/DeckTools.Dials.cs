@@ -440,7 +440,10 @@ public sealed partial class DeckTools
                     .. button.States.Select(s => s == described ? Describe(button, s)
                         : Describe(button, s) with { Color = s.LedColor.ToString(), Commands = OtherCommands(s, described, lookup) })
                 ]
-                : null);
+                : null)
+        {
+            ResetOnRestart = button.States.Count > 1 && !button.ResetOnRestart ? false : null
+        };
     }
 
     /// <summary>The dial pages to draw on the strips: these, or the current ones. A workspace that was never shown may have none yet.</summary>

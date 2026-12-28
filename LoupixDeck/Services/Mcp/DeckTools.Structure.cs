@@ -414,13 +414,16 @@ public sealed partial class DeckTools
 
     [McpServerTool(Name = "edit_button_states", Destructive = true, OpenWorld = false)]
     [Description("Manages the states of a touch key or LED button. Each state has its own look and command, and a press can switch to " +
-                 "another one, for example mute and unmute. Add creates an empty state and shows it; then set_button or set_led_button edits it.")]
+                 "another one, for example mute and unmute. Add creates an empty state and shows it; then set_button or set_led_button edits it. " +
+                 "Reset sets when the button goes back to its default state.")]
     public Task<IReadOnlyList<StateSummary>> EditButtonStates(
         [Description("What to do.")] StateOperation operation,
         [Description("Key number, or LED button number with control Led.")] int number,
         [Description("Name of the state; for Add the name of the new one. Omit for the state shown.")] string state = null,
         [Description("New name, for Rename.")] string name = null,
         [Description("For AfterPress: Stay, Next, Previous, ResetToDefault or the name of a state.")] string afterPress = null,
+        [Description("For Reset: go back to the default state when the page of the key is shown again. Off unless set.")] bool? resetOnPageChange = null,
+        [Description("For Reset: start with the default state when LoupixDeck starts. On unless set; off keeps the state.")] bool? resetOnRestart = null,
         [Description("Key or Led.")] StatefulControl control = StatefulControl.Key,
         [Description("Page number of a key. Omit for the page shown.")] int? page = null,
         [Description("Folder of a key, by name or id.")] string folder = null,
@@ -433,7 +436,18 @@ public sealed partial class DeckTools
         if (target.HasCommandOwnedStates && operation != StateOperation.Show)
             throw new McpException("The command of this button manages its states, so they cannot be changed.");
 
-        if (operation == StateOperation.Add)
+        if ((resetOnPageChange ?? resetOnRestart) != null != (operation == StateOperation.Reset))
+            throw new McpException(operation == StateOperation.Reset ? "Give resetOnPageChange or resetOnRestart." : "resetOnPageChange and resetOnRestart are for Reset.");
+
+        if (resetOnPageChange != null && control == StatefulControl.Led)
+            throw new McpException("An LED button is on no page. It takes resetOnRestart.");
+
+        if (operation == StateOperation.Reset)
+        {
+            target.ResetOnPageChange = resetOnPageChange ?? target.ResetOnPageChange;
+            target.ResetOnRestart = resetOnRestart ?? target.ResetOnRestart;
+        }
+        else if (operation == StateOperation.Add)
         {
             string created = RequireName(state);
             EnsureUnused(target.States.Select(static s => s.Name), created);
@@ -643,6 +657,7 @@ public enum StateOperation
     Show,
     Default,
     AfterPress,
+    Reset,
     Delete
 }
 
