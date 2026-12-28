@@ -67,7 +67,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
     [McpServerTool(Name = "get_layout", ReadOnly = true, OpenWorld = false)]
     [Description("Returns the profiles and workspaces of a deck, and the content of one workspace: touch pages, folders, " +
                  "dial pages and LED buttons. What is not listed is empty. A command with a problem does nothing when pressed. " +
-                 "A state listed without commands has the same ones as its button. " +
+                 "A state listed without commands has the same ones as its button. A dial without turning has the default settings for it. " +
                  "Narrow it down with page, key and folder when you need only a part. " +
                  "Icon sizes are percent of the key, label sizes pixels, x and y pixels from the centre of the key.")]
     public Task<DeckLayout> GetLayout(
@@ -171,15 +171,16 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
 
     [McpServerTool(Name = "render_page", ReadOnly = true, OpenWorld = false)]
     [Description("Returns a picture of a touch page as the deck draws it, with its side strips on a deck " +
-                 "that has them. On a page that is not shown, plugins are asked for their live content first; animations may be missing.")]
-    public Task<ImageContentBlock> RenderPage(
+                 "that has them. On a page that is not shown, plugins are asked for their live content first; animations may be missing. " +
+                 "Names the dials whose plugin gave no value to draw.")]
+    public Task<IEnumerable<ContentBlock>> RenderPage(
         [Description("Page number. Omit for the page shown.")] int? page = null,
         [Description("Folder name or id, to draw a page of that folder. Page then defaults to 1.")] string folder = null,
         [Description("States to draw instead of the ones shown, as key number and name of the state. The deck does not change; live values of plugins stay the current ones.")] Dictionary<string, string> states = null,
         [Description("Dial page to draw on the left strip. Omit for the one shown.")] int? leftDialPage = null,
         [Description("Dial page to draw on the right strip. Omit for the one shown.")] int? rightDialPage = null,
         [Description(WorkspaceHint)] string workspace = null,
-        [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
+        [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi<IEnumerable<ContentBlock>>(async () =>
     {
         Deck deck = FindDeck(device, workspace);
         DeviceHost host = deck.Host;
@@ -195,10 +196,16 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         if (states is { Count: > 0 } || !deck.IsShown || !ReferenceEquals(target, deck.CurrentPage))
             target = await PreviewOf(deck, target, states ?? []);
 
+        List<(RotarySide Side, RotaryButtonPage Dials)> strips = StripsOf(deck, leftDialPage, rightDialPage);
+        (Dictionary<RotaryButton, AdjustmentValue> values, List<int> silent) = await ReadDialValues(host, strips);
+
         using SKBitmap bitmap = BitmapHelper.RenderTouchPage(target, config, hardware, background);
-        using SKBitmap whole = WithStrips(bitmap, deck, background, leftDialPage, rightDialPage);
+        using SKBitmap whole = WithStrips(bitmap, config, background, strips, values);
         using SKData png = whole.Encode(SKEncodedImageFormat.Png, 100);
-        return ImageContentBlock.FromBytes(png.ToArray(), "image/png");
+        List<ContentBlock> answer = [ImageContentBlock.FromBytes(png.ToArray(), "image/png")];
+        if (silent.Count > 0)
+            answer.Add(new TextContentBlock { Text = $"No value came from the plugin of dial {string.Join(", ", silent)}, so none is drawn." });
+        return answer;
     });
 
     /// <summary>A copy of <paramref name="page"/> with current live content, so that neither the deck nor the file changes.</summary>

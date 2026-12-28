@@ -124,7 +124,7 @@ public sealed partial class DeckTools
         target.StepsPerDetent = stepsPerClick ?? target.StepsPerDetent;
         target.Accelerate = accelerate ?? target.Accelerate;
         await Save(deck);
-        return Describe(dial, target, LookupOf(host));
+        return Describe(dial, target, LookupOf(host), onStrip);
 
         CommandBinding With(CommandBinding existing) => append ? new CommandBinding((existing ?? CommandBinding.Empty).Concat(binding)) : binding;
     });
@@ -146,7 +146,7 @@ public sealed partial class DeckTools
 
     [McpServerTool(Name = "set_strip_mode", Destructive = true, OpenWorld = false)]
     [Description("Chooses what the touch strip beside the dials shows on one dial page: the dials, three free tap zones " +
-                 "(see set_strip_zone) or a plugin. Nothing of the other modes is lost.")]
+                 "(see set_strip_zone) or a plugin. Only Dials shows the labels, icons and values of the dials. Nothing of the other modes is lost.")]
     public Task<string> SetStripMode(
         [Description("Left or Right.")] DeckSide side,
         [Description("What the strip shows.")] StripContent mode,
@@ -173,12 +173,14 @@ public sealed partial class DeckTools
             EnsureCanvas(deck, target, side);
         target.StripMode = ModeOf(mode);
         await Save(deck);
-        return "Changed.";
+        return mode == StripContent.TapZones && !ShowsDials(target)
+            ? "Changed. The strip no longer shows the labels, icons and values of its dials; the mode Dials does."
+            : "Changed.";
     });
 
     [McpServerTool(Name = "set_strip_zone", Destructive = true, OpenWorld = false)]
     [Description("Puts a command with its icon and label on one of the three tap zones of a side strip, replacing what is there. " +
-                 "Switches the strip to TapZones.")]
+                 "Switches the strip to TapZones, which hides the labels, icons and values of the dials.")]
     public Task<IReadOnlyList<ZoneSummary>> SetStripZone(
         [Description("Left or Right.")] DeckSide side,
         [Description("Zone, 1 at the top to 3 at the bottom.")] int zone,
@@ -403,17 +405,25 @@ public sealed partial class DeckTools
                     StripMode.PluginOverride => $"{nameof(StripContent.Plugin)} {page.StripPluginId}",
                     _ => nameof(StripContent.Dials)
                 },
-                [.. page.RotaryButtons.Select((d, i) => Describe(i + FirstDialOf(deck.Host, side), d, lookup)).Where(static d => !d.IsEmpty)],
+                [.. page.RotaryButtons.Select((d, i) => (Dial: d, Number: i + FirstDialOf(deck.Host, side))).Where(static d => !ButtonSnapshot.IsEmpty(d.Dial))
+                    .Select(d => Describe(d.Number, d.Dial, lookup, side != RotarySide.Both))],
                 side == RotarySide.Both ? null : DescribeZones(page, lookup),
                 page.StripCanvas?.Layers is { Count: > 0 } ? DescribeLayers(page.StripCanvas.ActiveState) : null)))
     ];
 
     private static DialSummary DescribeWheel(Deck deck, Lookup lookup) =>
-        HasWheel(deck.Host) && deck.WheelHost?.Wheel is { } wheel ? Describe(DialCount(deck.Host) + 1, wheel, lookup) : null;
+        HasWheel(deck.Host) && deck.WheelHost?.Wheel is { } wheel ? Describe(DialCount(deck.Host) + 1, wheel, lookup, onStrip: false) : null;
 
-    private static DialSummary Describe(int number, RotaryButton dial, Lookup lookup) => new(number, dial.DisplayText,
+    private static DialSummary Describe(int number, RotaryButton dial, Lookup lookup, bool onStrip) => new(number, dial.DisplayText,
         Describe(dial.Command, lookup), Describe(dial.RotaryLeftCommand, lookup), Describe(dial.RotaryRightCommand, lookup),
-        Describe(dial.StripTapCommand, lookup));
+        Describe(dial.StripTapCommand, lookup),
+        onStrip
+            ? new StripLookSummary(dial.StripIcon, dial.StripIndicator.ToString(), dial.StripAccentColor.ToString(), dial.StripTextColor.ToString(),
+                dial.StripTextSize, dial.StripShowValue, dial.StripLook == StripSegmentLook.TapCommand)
+            : null,
+        dial.InvertTurn || dial.Accelerate || dial.DetentsPerStep != 1 || dial.StepsPerDetent != 1
+            ? new TurningSummary(dial.InvertTurn, dial.DetentsPerStep, dial.StepsPerDetent, dial.Accelerate)
+            : null);
 
     private static IReadOnlyList<ZoneSummary> DescribeZones(RotaryButtonPage page, Lookup lookup) =>
     [
@@ -433,20 +443,52 @@ public sealed partial class DeckTools
                 : null);
     }
 
-    /// <summary>Draws the strips of these dial pages, or of the current ones, into the picture of a touch page, over the wallpapers of
-    /// <paramref name="wallpaperPage"/>.</summary>
-    private static SKBitmap WithStrips(SKBitmap page, Deck deck, TouchButtonPage wallpaperPage, int? leftPage, int? rightPage)
-    {
-        DeviceHost host = deck.Host;
-        LoupedeckConfig config = host.Controller.Config;
-        if (!HasStrips(host))
-            return page.Copy();
+    /// <summary>The dial pages to draw on the strips: these, or the current ones. A workspace that was never shown may have none yet.</summary>
+    private static List<(RotarySide Side, RotaryButtonPage Dials)> StripsOf(Deck deck, int? leftPage, int? rightPage) => !HasStrips(deck.Host) ? [] :
+    [
+        .. SidesOf(deck.Host).Where(s => deck.DialPages(s).Count > 0 || (s == RotarySide.Left ? leftPage : rightPage) != null)
+            .Select(s => (s, FindDialPage(deck, s, s == RotarySide.Left ? leftPage : rightPage).Page))
+    ];
 
-        // A workspace that was never shown may have no dial pages yet.
-        // Looked up first: a wrong number throws, and then no picture may be left behind.
-        List<(RotarySide Side, RotaryButtonPage Dials)> strips =
-            [.. SidesOf(host).Where(s => deck.DialPages(s).Count > 0 || (s == RotarySide.Left ? leftPage : rightPage) != null)
-                .Select(s => (s, FindDialPage(deck, s, s == RotarySide.Left ? leftPage : rightPage).Page))];
+    /// <summary>True when the strip of a page draws its dials: always but for tap zones without a layer for them.</summary>
+    private static bool ShowsDials(RotaryButtonPage page) => page.StripMode != StripMode.FreeDraw
+        || page.StripCanvas?.Layers?.Any(static l => l.Visible && BitmapHelper.ReadsDial(l)) == true;
+
+    private static readonly TimeSpan DialValueTimeout = TimeSpan.FromSeconds(3);
+
+    /// <summary>Asks the plugins for the values the strips show, and tells the numbers of the dials that got none. Not to be done while
+    /// drawing: a plugin may wait for something that draws.</summary>
+    private static async Task<(Dictionary<RotaryButton, AdjustmentValue> Values, List<int> Silent)> ReadDialValues(DeviceHost host,
+        List<(RotarySide Side, RotaryButtonPage Dials)> strips)
+    {
+        ICommandService commands = host.Provider.GetRequiredService<ICommandService>();
+        var dials = strips.Where(static s => ShowsDials(s.Dials))
+            .SelectMany(s => s.Dials.RotaryButtons.Select((d, i) => (Dial: d, Number: i + FirstDialOf(host, s.Side))))
+            .Select(d => (d.Dial, d.Number, Commands: d.Dial.DialCommands().Where(c => commands.GetAdjustmentOwner(c) != null).ToList()))
+            .Where(static d => d.Commands.Count > 0).ToList();
+
+        var read = dials.Select(d => (d.Dial, d.Number, Value: Task.Run(() =>
+        {
+            try
+            {
+                return d.Commands.Select(c => commands.GetAdjustmentValue(c, d.Number - 1)).FirstOrDefault(static v => v != null);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"MCP: reading the value of dial {d.Number} failed: {ex.Message}");
+                return null;
+            }
+        }))).ToList();
+        await Task.WhenAny(Task.WhenAll(read.Select(static r => r.Value)), Task.Delay(DialValueTimeout));
+
+        var known = read.Where(static r => r.Value.IsCompleted && r.Value.Result != null).ToList();
+        return (known.ToDictionary(static r => r.Dial, static r => r.Value.Result.Value), [.. read.Except(known).Select(static r => r.Number)]);
+    }
+
+    /// <summary>Draws strips into the picture of a touch page, over the wallpapers of <paramref name="wallpaperPage"/>.</summary>
+    private static SKBitmap WithStrips(SKBitmap page, LoupedeckConfig config, TouchButtonPage wallpaperPage,
+        List<(RotarySide Side, RotaryButtonPage Dials)> strips, Dictionary<RotaryButton, AdjustmentValue> values)
+    {
         SKBitmap whole = page.Copy();
 
         lock (SkiaRenderGate.Sync)
@@ -457,8 +499,9 @@ public sealed partial class DeckTools
                 int width = config.Geometry.StripWidth;
                 int height = config.Geometry.PanelHeight;
                 using SKBitmap strip = dials is { StripMode: StripMode.FreeDraw, StripCanvas: { } drawn }
-                    ? BitmapHelper.RenderStripCanvas(drawn, config, width, height, side, drawBackground: false)
-                    : BitmapHelper.RenderRotaryStrip(dials, config, width, height, side, drawBackground: false);
+                    ? BitmapHelper.RenderStripCanvas(drawn, config, width, height, side, drawBackground: false,
+                        zone => new DialRenderContext(dials.RotaryButtons.ElementAtOrDefault(zone)?.DisplayText, ValueOf(zone)))
+                    : BitmapHelper.RenderRotaryStrip(dials, config, width, height, side, valueFor: ValueOf, drawBackground: false);
                 SKRect place = SKRect.Create(side == RotarySide.Left ? 0 : config.Geometry.PanelWidth - width, 0, width, height);
                 WallpaperSlot own = side == RotarySide.Left ? wallpaperPage.LeftWallpaper : wallpaperPage.RightWallpaper;
                 if (BitmapHelper.GetOrBakeSlot(own, width, height) is { } ownPicture)
@@ -469,6 +512,9 @@ public sealed partial class DeckTools
                     using (SKPaint back = new() { Color = new SKColor(empty.BackColor.R, empty.BackColor.G, empty.BackColor.B, empty.BackColor.A) })
                         canvas.DrawRect(place, back);
                 canvas.DrawBitmap(strip, place.Left, 0);
+
+                AdjustmentValue? ValueOf(int index) =>
+                    dials.RotaryButtons.ElementAtOrDefault(index) is { } dial && values.TryGetValue(dial, out AdjustmentValue value) ? value : null;
 
                 void DrawWallpaper(SKBitmap picture, SKRect from, double darken)
                 {
@@ -513,9 +559,13 @@ public sealed record DialPageSummary(string Side, int Page, string Name, bool Sh
     IReadOnlyList<ZoneSummary> Zones, IReadOnlyList<LayerSummary> StripLayers);
 
 public sealed record DialSummary(int Dial, string Label, IReadOnlyList<AssignedCommand> Press, IReadOnlyList<AssignedCommand> TurnLeft,
-    IReadOnlyList<AssignedCommand> TurnRight, IReadOnlyList<AssignedCommand> StripTap)
-{
-    internal bool IsEmpty => string.IsNullOrEmpty(Label) && Press.Count + TurnLeft.Count + TurnRight.Count + StripTap.Count == 0;
-}
+    IReadOnlyList<AssignedCommand> TurnRight, IReadOnlyList<AssignedCommand> StripTap, StripLookSummary StripLook, TurningSummary Turning);
+
+/// <summary>How a dial looks on the side strip; the names are those of set_dial.</summary>
+public sealed record StripLookSummary(string Icon, string Indicator, string AccentColor, string TextColor, int TextSize, bool ShowValue,
+    bool ShowTapCommand);
+
+/// <summary>What a turn of a dial does with its clicks; null when nothing was changed.</summary>
+public sealed record TurningSummary(bool InvertTurn, int ClicksPerStep, int StepsPerClick, bool Accelerate);
 
 public sealed record ZoneSummary(int Zone, IReadOnlyList<AssignedCommand> Commands);
