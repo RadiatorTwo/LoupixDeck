@@ -14,6 +14,7 @@ using LoupixDeck.Services.Animation;
 using LoupixDeck.Services.Commands;
 using LoupixDeck.Services.Companion;
 using LoupixDeck.Services.History;
+using LoupixDeck.Services.Macros;
 using LoupixDeck.Utils;
 using LoupixDeck.ViewModels.ActionPanel;
 using LoupixDeck.ViewModels.FolderPanel;
@@ -36,7 +37,8 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         "run left to right, top to bottom, dials top to bottom and left column first. Then read get_layout. Find commands with " +
         "list_commands and ready-made plugin actions (such as single lights or scenes) with list_actions. Change only the " +
         "parameters of an assigned command with get_parameters and set_parameters. Change several keys " +
-        "with one set_buttons call, which is one undo step, and several layers with one edit_layers call. copy_look gives other keys the same look. Check the result with render_page. Shell, launch and macro commands, " +
+        "with one set_buttons call, which is one undo step, and several layers with one edit_layers call. copy_look gives other keys the same look. Check the result with render_page. " +
+        "Colours are written #RRGGBB, or #AARRGGBB with AA for how opaque they are. Shell, launch and macro commands, " +
         "macros and deleting a profile or workspace need the user's approval, so such a call may take up to two minutes.";
 
     /// <summary>The menu offers these with the profile or workspace filled in, so they are hidden there.</summary>
@@ -80,7 +82,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         Deck deck = FindDeck(device, workspace);
         DeviceHost host = deck.Host;
         LoupedeckConfig config = host.Controller.Config;
-        Lookup lookup = LookupOf(host);
+        Lookup lookup = LookupOf(deck);
         Workspace shown = deck.Workspace;
         bool part = page != null || key != null || folder != null;
         CustomFolder only = string.IsNullOrWhiteSpace(folder) ? null : FindFolder(deck, folder);
@@ -98,7 +100,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
             only != null ? [] : DescribePages(shown.TouchButtonPages, deck.IsShown ? shown.CurrentTouchPageIndex : -1, config, lookup, page, key),
             [
                 .. shown.EnumerateFolders().Where(f => part ? f == only : true).Select(f => new FolderSummary(f.Id.ToString(), f.Name,
-                    Folders.FolderTree.ParentOf(shown, f)?.Name, f.IsMirror, DescribePages([.. f.Pages()], -1, config, lookup, page, key)))
+                    Folders.FolderTree.ParentOf(shown, f)?.Name, f.IsMirror, DescribePages([.. f.Pages()], deck.IsShown && f == shown.OpenFolder ? f.CurrentPageIndex : -1, config, lookup, page, key)))
             ],
             part ? null : DescribeDialPages(deck, lookup), part ? null : DescribeWheel(deck, lookup),
             part ? null : [
@@ -131,7 +133,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         SearchResult<CommandSummary> found = Limit(registry.GetAll()
             .Where(c => c.Info != null && IsOffered(c) && WorksOn(host, c, TargetOf(control))
                         && Matches(search, c.CommandName, c.Info.DisplayName, c.Info.Group, c.Info.Description))
-            .Select(c => new CommandSummary(c.CommandName, c.Info.DisplayName, c.Info.Group, c.Info.Description,
+            .Select(c => new CommandSummary(c.CommandName, c.Info.DisplayName, c.Info.Group, WithHint(c.CommandName, c.Info.Description),
                 c.Info.OwnerPluginId, GuardedCommands.Contains(registry, c.CommandName),
                 [.. c.Info.Parameters.Select(p => Describe(p, options))])), MaxResults);
         if (found.Total > 0)
@@ -172,6 +174,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
     [McpServerTool(Name = "render_page", ReadOnly = true, OpenWorld = false)]
     [Description("Returns a picture of a touch page as the deck draws it, with its side strips on a deck " +
                  "that has them. On a page that is not shown, plugins are asked for their live content first; animations may be missing. " +
+                 "A strip never shows what a plugin draws on it: a strip in the mode Plugin is drawn with its dials, which the answer says. " +
                  "Names the dials whose plugin gave no value to draw.")]
     public Task<IEnumerable<ContentBlock>> RenderPage(
         [Description("Page number. Omit for the page shown.")] int? page = null,
@@ -193,7 +196,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
 
         TouchButtonPage background = deck.WallpaperPageOf(string.IsNullOrWhiteSpace(folder) ? target : deck.CurrentPage);
         // Only the page shown is kept up to date.
-        if (states is { Count: > 0 } || !deck.IsShown || !ReferenceEquals(target, deck.CurrentPage))
+        if (states is { Count: > 0 } || !deck.IsShown || !ReferenceEquals(target, deck.ShownLayout))
             target = await PreviewOf(deck, target, states ?? []);
 
         List<(RotarySide Side, RotaryButtonPage Dials)> strips = StripsOf(deck, leftDialPage, rightDialPage);
@@ -205,6 +208,8 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         List<ContentBlock> answer = [ImageContentBlock.FromBytes(png.ToArray(), "image/png")];
         if (silent.Count > 0)
             answer.Add(new TextContentBlock { Text = $"No value came from the plugin of dial {string.Join(", ", silent)}, so none is drawn." });
+        foreach ((RotarySide side, RotaryButtonPage dials) in strips.Where(static s => s.Dials.StripMode == StripMode.PluginOverride))
+            answer.Add(new TextContentBlock { Text = $"The {(side == RotarySide.Left ? "left" : "right")} strip shows a plugin on the deck. The picture shows its dials instead." });
         return answer;
     });
 
@@ -289,17 +294,19 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
                 IconX = iconX, IconY = iconY, TextSize = textSize, TextX = textX, TextY = textY, Vibration = vibration,
                 State = state, Append = append
             }
-        ], page, folder, workspace, device))[0];
+        ], page, folder, workspace, device, layers: true))[0];
 
     [McpServerTool(Name = "set_buttons", Destructive = true, OpenWorld = false)]
     [Description("Changes several touch keys of one page like set_button, saved together as one undo step. All edits are checked " +
-                 "before the first one is made. Returns the edited state of each key, with its commands only when they were changed.")]
+                 "before the first one is made. Returns the edited state of each key, with its commands only when they were changed " +
+                 "and its layers only when asked for.")]
     public Task<IReadOnlyList<KeySummary>> SetButtons(
         [Description("The keys to change, each at most once.")] IReadOnlyList<KeyEdit> edits,
         [Description("Page number. Omit for the page shown.")] int? page = null,
         [Description("Folder name or id, to edit keys inside that folder. Page then defaults to 1.")] string folder = null,
         [Description(WorkspaceHint)] string workspace = null,
-        [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi<IReadOnlyList<KeySummary>>(async () =>
+        [Description("Device id from list_devices. Omit for the main deck.")] string device = null,
+        [Description("Also return the layers of keys that have more than a label and an icon.")] bool layers = false) => OnUi<IReadOnlyList<KeySummary>>(async () =>
     {
         if (edits is not { Count: > 0 })
             throw new McpException("Give at least one key to change.");
@@ -382,8 +389,12 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         }
 
         await Save(deck);
-        Lookup lookup = LookupOf(host);
-        return [.. changed.DistinctBy(static c => c.Key).Select(c => Describe(c.Key, lookup, c.State, brief: true) with { Commands = c.Assigned ? Describe(c.State.Command, lookup) : null })];
+        Lookup lookup = LookupOf(deck);
+        return [.. changed.DistinctBy(static c => c.Key).Select(c => Describe(c.Key, lookup, c.State, brief: true) with
+        {
+            Commands = c.Assigned ? Describe(c.State.Command, lookup) : null,
+            Layers = layers ? DescribeOtherLayers(c.State) : null
+        })];
     });
 
     [McpServerTool(Name = "clear_button", Destructive = true, Idempotent = true, OpenWorld = false)]
@@ -559,6 +570,15 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
             ? throw new McpException("The command cannot be used, or a value is not usable. Nothing was changed.")
             : binding;
     }
+
+    /// <summary>What the app shows next to a parameter rather than in the description of its command.</summary>
+    private static readonly Dictionary<string, string> ParameterHints = new()
+    {
+        ["DynamicText.Clock"] = "Format is a .NET date and time format, such as HH:mm or dd.MM.yyyy."
+    };
+
+    private static string WithHint(string command, string description) => !ParameterHints.TryGetValue(command, out string hint) ? description
+        : string.IsNullOrEmpty(description) ? hint : $"{description}. {hint}";
 
     /// <summary>Hidden commands are for tests, or the menu offers them filled in; those are among the actions.</summary>
     private static bool IsOffered(RegisteredCommand command) =>
@@ -861,19 +881,24 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
                     .. key.States.Select(s => brief || s == described ? Describe(key, s) : Describe(key, s) with
                     {
                         Label = DescribeLabel(s), Icon = DescribeIcon(s), Color = s.BackgroundEnabled ? s.BackColor.ToString() : null,
-                        Commands = OtherCommands(s, described, lookup), Layers = DescribeOtherLayers(s)
+                        Commands = OtherCommands(s, described, lookup), Layers = DescribeOtherLayers(s), Vibration = VibrationOf(s)
                     })
                 ]
                 : null,
-            DescribeOtherLayers(described));
+            DescribeOtherLayers(described), VibrationOf(described));
     }
+
+    /// <summary>The name of the vibration of a press, or null without one.</summary>
+    private static string VibrationOf(ButtonState state) => !state.VibrationEnabled
+        ? null
+        : Models.Converter.VibrationPatternCatalog.All.FirstOrDefault(p => p.Value == state.VibrationPattern)?.Name ?? state.VibrationPattern.ToString();
 
     private static LabelSummary DescribeLabel(ButtonState state) => TouchKeyLook.CaptionOf(state) is { } label
         ? new LabelSummary(label.Text, label.TextColor.ToString(), label.TextSize, label.PositionX, label.PositionY, IdOf(label),
             FontOf(label), label.Bold ? true : null, label.Italic ? true : null, OutlineOf(label)) : null;
 
     private static IconSummary DescribeIcon(ButtonState state) => TouchKeyLook.IconOf(state) is { } icon
-        ? new IconSummary(icon.IsImageIcon ? null : icon.SymbolId, icon.IsTintable ? icon.Tint.ToString() : null,
+        ? new IconSummary(icon.IsImageIcon ? null : icon.SymbolId, icon.IsTintable ? (icon.UseGradient ? icon.GradientStartColor : icon.Tint).ToString() : null,
             TouchKeyLook.SizeOf(icon), icon.PositionX, icon.PositionY, IdOf(icon), OutlineOf(icon)) : null;
 
     private static StateSummary Describe(StatefulButton button, ButtonState state) => new(state.Name,
@@ -891,22 +916,49 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
 
     private static AssignedCommand Describe(CommandCall call, Lookup lookup) =>
         !lookup.Registry.Contains(call.Name) ? new AssignedCommand(ShellCommand.CommandName, [call.ToLegacyString()])
-        : new AssignedCommand(call.Name, call.GetParameters(lookup.Registry.Get(call.Name).Info), FindProblem(call, lookup.Config));
+        : new AssignedCommand(call.Name, call.GetParameters(lookup.Registry.Get(call.Name).Info), FindProblem(call, lookup));
 
-    /// <summary>What describing a command needs.</summary>
-    private sealed record Lookup(ICommandRegistry Registry, LoupedeckConfig Config);
+    /// <summary>What describing a command needs. Page numbers are those of <paramref name="Workspace"/>.</summary>
+    private sealed record Lookup(ICommandRegistry Registry, LoupedeckConfig Config, Workspace Workspace, IMacroManager Macros);
 
-    private static Lookup LookupOf(DeviceHost host) => new(host.Provider.GetRequiredService<ICommandRegistry>(), host.Controller.Config);
+    private static Lookup LookupOf(Deck deck) => new(deck.Host.Provider.GetRequiredService<ICommandRegistry>(),
+        deck.Host.Controller.Config, deck.Workspace, deck.Host.Provider.GetRequiredService<IMacroManager>());
 
-    /// <summary>Why a press would do nothing: the profile or workspace it switches to was deleted. Null when all is well.</summary>
-    public static string FindProblem(CommandCall call, LoupedeckConfig config)
+    private static readonly string[] TouchPageCommands = ["System.GotoPage", "System.TogglePage"];
+    private static readonly string[] MacroCommands = ["System.Macro", "System.StopMacro"];
+
+    /// <summary>Why a press would do nothing: what it switches to, opens or runs is not there. Null when all is well.</summary>
+    private static string FindProblem(CommandCall call, Lookup lookup)
     {
-        if (!IdCommands.Contains(call.Name))
-            return null;
-        bool toProfile = call.Name == IdCommands[0];
-        bool found = Guid.TryParse(call.GetParameters().FirstOrDefault()?.Trim(), out Guid id)
-                     && config.Profiles.Any(p => toProfile ? p.Id == id : p.Workspaces.Any(w => w.Id == id));
-        return found ? null : $"The {(toProfile ? "profile" : "workspace")} it switches to does not exist any more.";
+        string first = call.GetParameters().FirstOrDefault()?.Trim();
+        if (IdCommands.Contains(call.Name))
+        {
+            bool toProfile = call.Name == IdCommands[0];
+            bool found = Guid.TryParse(first, out Guid id)
+                         && lookup.Config.Profiles.Any(p => toProfile ? p.Id == id : p.Workspaces.Any(w => w.Id == id));
+            return found ? null : $"The {(toProfile ? "profile" : "workspace")} it switches to does not exist any more.";
+        }
+
+        if (TouchPageCommands.Contains(call.Name) || call.Name == "System.GotoRotaryPage")
+        {
+            bool touch = call.Name != "System.GotoRotaryPage";
+            int count = touch ? lookup.Workspace.TouchButtonPages.Count : lookup.Workspace.RotaryButtonPages.Count;
+            return int.TryParse(first, out int page) && page >= 1 && page <= count
+                ? null
+                : $"There is no {(touch ? "touch" : "dial")} page {first}. The workspace has {count}.";
+        }
+
+        if (call.Name == Folders.FolderCommand.OpenName)
+            // An LED button belongs to the profile, so its folder may be one of another workspace.
+            return Folders.FolderCommand.TryParse(call, out Guid folder)
+                   && lookup.Config.Profiles.SelectMany(static p => p.Workspaces).Any(w => w.EnumerateFolders().Any(f => f.Id == folder))
+                ? null
+                : "The folder it opens does not exist any more.";
+
+        if (MacroCommands.Contains(call.Name))
+            return first != null && lookup.Macros.Get(first) != null ? null : $"There is no macro '{first}'.";
+
+        return null;
     }
 
     private static ParameterSummary Describe(ParameterDescriptor parameter, ICommandParameterOptions options) => new(
@@ -931,6 +983,14 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
     private static Task<T> OnUi<T>(Func<T> read) => Dispatcher.UIThread.InvokeAsync(read).GetTask();
 
     private static Task<T> OnUi<T>(Func<Task<T>> edit) => Dispatcher.UIThread.InvokeAsync(edit);
+}
+
+/// <summary>The kinds of controls that have states.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<StatefulControl>))]
+public enum StatefulControl
+{
+    Key,
+    Led
 }
 
 /// <summary>The kinds of controls that take commands.</summary>
@@ -962,14 +1022,17 @@ public sealed record LedSummary(int Button, string Name, string State, string Co
 public sealed record PageSummary(int Page, string Name, bool Shown, IReadOnlyList<KeySummary> Keys, WallpaperSummary Wallpaper,
     WallpaperSummary LeftWallpaper, WallpaperSummary RightWallpaper, WallpaperSummary LandscapeWallpaper);
 
-/// <summary>Layers is only given when there is more than one label and one icon. See edit_layer.</summary>
+/// <summary>Layers is only given when there is more than one label and one icon. See edit_layer. Vibration is only
+/// given for a key that vibrates on a press.</summary>
 public sealed record KeySummary(int Key, string State, LabelSummary Label, IconSummary Icon, string Background,
-    IReadOnlyList<AssignedCommand> Commands, IReadOnlyList<StateSummary> States, IReadOnlyList<LayerSummary> Layers);
+    IReadOnlyList<AssignedCommand> Commands, IReadOnlyList<StateSummary> States, IReadOnlyList<LayerSummary> Layers,
+    string Vibration = null);
 
 /// <summary>One of several looks and commands of a key or LED button. AfterPress is what a press switches to. The look and
 /// commands are given for the states the button itself does not describe already, commands only when they differ; Color is the background or the light.</summary>
 public sealed record StateSummary(string Name, bool Shown, bool Default, string AfterPress, LabelSummary Label = null,
-    IconSummary Icon = null, string Color = null, IReadOnlyList<AssignedCommand> Commands = null, IReadOnlyList<LayerSummary> Layers = null);
+    IconSummary Icon = null, string Color = null, IReadOnlyList<AssignedCommand> Commands = null, IReadOnlyList<LayerSummary> Layers = null,
+    string Vibration = null);
 
 /// <summary>Size in pixels; X and Y from the centre of the key. LayerId is for edit_layer.</summary>
 public sealed record LabelSummary(string Text, string Color, int Size, int X, int Y, string LayerId, string Font = null, bool? Bold = null,

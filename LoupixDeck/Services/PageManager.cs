@@ -615,17 +615,48 @@ public class PageManager : IPageManager
         if (TouchButtonPages.Count == 1)
             return;
 
+        // The startup page is stored by index; keep it on the page it pointed at. It is looked up again
+        // afterwards, since a bound list in the settings may already have moved the index. Deleting that
+        // page leaves the start to the one that took its place.
+        Workspace workspace = _config.ActiveWorkspace;
+        TouchButtonPage startup = workspace == null ? null : TouchButtonPages.ElementAtOrDefault(workspace.StartupTouchPageIndex);
+        int startupIndex = workspace?.StartupTouchPageIndex ?? 0;
+
         TouchButtonPages.RemoveAt(CurrentTouchPageIndex);
         Renumber(TouchButtonPages);
 
+        if (workspace != null)
+        {
+            int now = TouchButtonPages.IndexOf(startup);
+            workspace.StartupTouchPageIndex = now >= 0 ? now : Math.Clamp(startupIndex, 0, TouchButtonPages.Count - 1);
+        }
+
         if (CurrentTouchPageIndex < TouchButtonPages.Count)
         {
-            await ApplyTouchPage(CurrentTouchPageIndex);
+            await ShowTouchPageNowAt(CurrentTouchPageIndex);
         }
         else
         {
             await ApplyTouchPage(TouchButtonPages.Count - 1);
         }
+    }
+
+    /// <summary>
+    /// Shows the page at <paramref name="pageIndex"/> after the list of pages changed. Another page may lie
+    /// at the current index now, which <see cref="ApplyTouchPage"/> would take for the one shown and leave
+    /// the old one on the display.
+    /// </summary>
+    private async Task ShowTouchPageNowAt(int pageIndex)
+    {
+        if (CurrentTouchPageIndex != pageIndex)
+        {
+            await ApplyTouchPage(pageIndex);
+            return;
+        }
+
+        // Folders opened from the page that was here do not belong to the one that is.
+        ClearFolderPath();
+        await ShowCurrentTouchPage(init: false, draw: true);
     }
 
     /// <summary>Rewrites each page's 1-based <see cref="ButtonPageBase.Page"/> number from its position.</summary>
@@ -682,7 +713,7 @@ public class PageManager : IPageManager
         if (_config.ActiveWorkspace is { } workspace && workspace.StartupTouchPageIndex >= insertAt)
             workspace.StartupTouchPageIndex++;
 
-        await ApplyTouchPage(insertAt);
+        await ShowTouchPageNowAt(insertAt);
     }
 
     public void RefreshTouchButtons()

@@ -212,17 +212,26 @@ public sealed partial class DeckTools
 
     [McpServerTool(Name = "list_plugins", ReadOnly = true, OpenWorld = false)]
     [Description("Lists the installed plugins with their state, and the side strips and screensavers they offer. " +
-                 "Their commands are in list_commands and list_actions.")]
+                 "Their commands are in list_commands and list_actions. A plugin is enabled for each deck by the user in the " +
+                 "settings; the commands and actions of one that is not enabled are not offered on this deck.")]
     public Task<IReadOnlyList<PluginSummary>> ListPlugins(
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi<IReadOnlyList<PluginSummary>>(() =>
-    [
-        .. FindDevice(device).Provider.GetRequiredService<IPluginManager>().Plugins.Select(p => new PluginSummary(
-            p.Manifest?.Id, p.Manifest?.Name, p.Manifest?.Version, p.Status.ToString(), p.FailureReason,
-            [.. p.SideStripProviders.Select(static s => new OfferSummary(s.Id, s.Title))],
-            [.. p.ScreensaverProviders.Select(static s => new OfferSummary(s.Id, s.Title))]))
-    ]);
+    {
+        DeviceHost host = FindDevice(device);
+        return
+        [
+            .. host.Provider.GetRequiredService<IPluginManager>().Plugins.Select(p => new PluginSummary(
+                p.Manifest?.Id, p.Manifest?.Name, p.Manifest?.Version, p.Status.ToString(), IsEnabled(host, p.Manifest?.Id), p.FailureReason,
+                [.. p.SideStripProviders.Select(static s => new OfferSummary(s.Id, s.Title))],
+                [.. p.ScreensaverProviders.Select(static s => new OfferSummary(s.Id, s.Title))]))
+        ];
+    });
 
     // ───────── Helpers ─────────
+
+    /// <summary>Plugins are loaded once for all decks; each deck uses the ones enabled for it.</summary>
+    private static bool IsEnabled(DeviceHost host, string pluginId) =>
+        host.Controller.Config.EnabledPlugins?.Any(id => string.Equals(id, pluginId, StringComparison.OrdinalIgnoreCase)) == true;
 
     /// <summary>The pattern of that name; null when none is asked for.</summary>
     private static byte? VibrationOf(DeviceHost host, string name)
@@ -355,7 +364,8 @@ public sealed record DeckSettings
     };
 }
 
-public sealed record PluginSummary(string Id, string Name, string Version, string Status, string Problem,
+/// <summary>Enabled says whether this deck offers the commands of the plugin.</summary>
+public sealed record PluginSummary(string Id, string Name, string Version, string Status, bool Enabled, string Problem,
     IReadOnlyList<OfferSummary> Strips, IReadOnlyList<OfferSummary> Screensavers);
 
 public sealed record OfferSummary(string Id, string Title);

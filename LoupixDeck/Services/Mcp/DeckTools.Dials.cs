@@ -124,7 +124,7 @@ public sealed partial class DeckTools
         target.StepsPerDetent = stepsPerClick ?? target.StepsPerDetent;
         target.Accelerate = accelerate ?? target.Accelerate;
         await Save(deck);
-        return Describe(dial, target, LookupOf(host), onStrip);
+        return Describe(dial, target, LookupOf(deck), onStrip);
 
         CommandBinding With(CommandBinding existing) => append ? new CommandBinding((existing ?? CommandBinding.Empty).Concat(binding)) : binding;
     });
@@ -189,7 +189,7 @@ public sealed partial class DeckTools
         [Description("Path from list_actions, instead of command.")] string action = null,
         [Description("Text on the zone.")] string label = null,
         [Description("Text colour.")] string textColor = null,
-        [Description("Icon colour.")] string iconColor = null,
+        [Description("Icon colour. Without effect on a command that brings no icon.")] string iconColor = null,
         [Description("Empty the zone; then give no command.")] bool clear = false,
         [Description("Dial page of that side. Omit for the page shown.")] int? page = null,
         [Description(WorkspaceHint)] string workspace = null,
@@ -244,7 +244,7 @@ public sealed partial class DeckTools
         canvas.RewireLayerHandlers();
         target.StripMode = StripMode.FreeDraw;
         await Save(deck);
-        return DescribeZones(target, LookupOf(host));
+        return DescribeZones(target, LookupOf(deck));
     });
 
     [McpServerTool(Name = "set_led_button", Destructive = true, OpenWorld = false)]
@@ -298,7 +298,7 @@ public sealed partial class DeckTools
             edited = target.ActiveState;
         edited.LedColor = light ?? edited.LedColor;
         await Save(deck);
-        return Describe(target, button, LookupOf(host), edited);
+        return Describe(target, button, LookupOf(deck), edited);
     });
 
     // ───────── Finding them ─────────

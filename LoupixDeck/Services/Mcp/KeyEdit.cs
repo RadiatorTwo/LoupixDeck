@@ -89,5 +89,5 @@ public sealed record KeyEdit
     internal static Color? ParseColor(string text) =>
         text == null ? null
         : Color.TryParse(text, out Color color) ? color
-        : throw new McpException($"'{text}' is not a colour. Use a form like #FFC107.");
+        : throw new McpException($"'{text}' is not a colour. Use a form like #FFC107, or #80FFC107 for a half transparent one.");
 }

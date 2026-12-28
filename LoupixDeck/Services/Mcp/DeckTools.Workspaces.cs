@@ -22,12 +22,18 @@ public sealed partial class DeckTools
         /// <summary>Goes before a place in a question to the user, who does not see that place on the deck.</summary>
         public string Prefix => IsShown ? string.Empty : $"{Profile.Name} / {Workspace.Name} / ";
 
-        /// <summary>The page shown, or the one that will be when the workspace is activated.</summary>
+        /// <summary>
+        /// The page shown, or the one that will be when the workspace is activated. With a folder open it is the
+        /// page behind the folder, which is the one the deck takes the wallpaper from.
+        /// </summary>
         public TouchButtonPage CurrentPage => IsShown
-            ? Workspace.CurrentTouchButtonPage
+            ? Workspace.CurrentPageLayout
             : Workspace.TouchButtonPages.ElementAtOrDefault(Workspace.StartupTouchPageIndex) ?? Workspace.TouchButtonPages.FirstOrDefault();
 
-        public IWheelModeHost WheelHost => Workspace.IndependentWheelPages ? Workspace.WheelPages : CurrentPage;
+        /// <summary>The layout on the deck: a page of the open folder, or else <see cref="CurrentPage"/>.</summary>
+        public TouchButtonPage ShownLayout => IsShown ? Workspace.CurrentTouchButtonPage : CurrentPage;
+
+        public IWheelModeHost WheelHost => Workspace.IndependentWheelPages ? Workspace.WheelPages : ShownLayout;
 
         public ObservableCollection<RotaryButtonPage> DialPages(RotarySide side) => side switch
         {

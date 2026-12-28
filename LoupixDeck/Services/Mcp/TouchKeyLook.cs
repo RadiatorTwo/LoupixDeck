@@ -76,6 +76,11 @@ public sealed record TouchKeyLook
         TextLayer caption = CaptionOf(key);
         SymbolLayer icon = IconOf(key);
 
+        // An icon is named after the label, or after its symbol without one. Any other name was given on
+        // purpose, for instance with a copied look, and stays.
+        bool ownName = icon != null && !string.IsNullOrEmpty(icon.Name) && icon.Name != icon.SymbolId
+                       && icon.Name != caption?.Text && icon.Name != caption?.Name;
+
         // Taking a part away leaves the other one where it is.
         if (Label is { Length: 0 } && caption != null)
         {
@@ -97,7 +102,12 @@ public sealed record TouchKeyLook
         if (caption != null)
         {
             if (Label != null)
+            {
                 caption.Name = caption.Text = Label;
+                // A layer that shows a live value would go on drawing that instead.
+                if (caption.IsDynamicText)
+                    caption.TextSource = TextSource.Static;
+            }
             if (TextColor is { } textColor)
                 caption.TextColor = textColor;
             if (TextSize is { } textSize)
@@ -114,9 +124,6 @@ public sealed record TouchKeyLook
 
         if (icon != null)
         {
-            // An icon is named after the label, so without one, or with the name of the old icon, it needs a name.
-            if (string.IsNullOrEmpty(icon.Name) || (Icon != null && icon.Name == icon.SymbolId))
-                icon.Name = Icon ?? icon.SymbolId;
             if (Icon != null && (icon.IsImageIcon || icon.SymbolId != Icon))
             {
                 double size = Math.Max(icon.EffectiveScaleX, icon.EffectiveScaleY);
@@ -125,6 +132,10 @@ public sealed record TouchKeyLook
                 icon.SymbolId = Icon;
                 icon.FitScaleToGlyph(size);
             }
+
+            // An icon from an icon pack has no symbol to be named after.
+            if (!ownName && (!icon.IsImageIcon || caption is { Text.Length: > 0 }))
+                icon.Name = caption is { Text.Length: > 0 } ? caption.Text : icon.SymbolId;
 
             if (IconColor is { } iconColor)
             {
@@ -150,7 +161,8 @@ public sealed record TouchKeyLook
     }
 
     /// <summary>A caption or icon comes or goes, so both are laid out anew, the way the app does it for
-    /// a new command. What stays keeps its content and colour.</summary>
+    /// a new command. What stays keeps its content and colour; an icon that stays keeps its layer, and
+    /// with it the gradient, shadow and rotation.</summary>
     private (TextLayer, SymbolLayer) Rebuild(ButtonState key, TextLayer caption, SymbolLayer icon, int keySize)
     {
         string label = Label ?? caption?.Text ?? string.Empty;
@@ -169,14 +181,17 @@ public sealed record TouchKeyLook
             (newCaption.Outlined, newCaption.OutlineColor) = (caption.Outlined, caption.OutlineColor);
         }
 
-        if (newIcon != null && icon != null && !keepIcon)
-        {
-            (newIcon.Id, newIcon.Tint) = (icon.Id, icon.Tint);
-            (newIcon.Outlined, newIcon.OutlineColor, newIcon.OutlineWidth) = (icon.Outlined, icon.OutlineColor, icon.OutlineWidth);
-        }
-
         if (newCaption == null && newIcon != null && !keepIcon)
             newIcon.PositionY = 0;
+
+        // Only the place of an icon that stays is new. ApplyTo gives it another symbol.
+        if (newIcon != null && icon != null && !keepIcon)
+        {
+            (icon.Scale, icon.ScaleY) = (newIcon.Scale, newIcon.ScaleY);
+            (icon.PositionX, icon.PositionY) = (newIcon.PositionX, newIcon.PositionY);
+            newIcon = icon;
+            keepIcon = true;
+        }
 
         if (caption != null)
             key.Layers.Remove(caption);
