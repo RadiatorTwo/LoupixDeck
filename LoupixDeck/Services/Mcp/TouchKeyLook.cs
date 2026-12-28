@@ -104,8 +104,8 @@ public sealed record TouchKeyLook
             if (Label != null)
             {
                 caption.Name = caption.Text = Label;
-                // A layer that shows a live value would go on drawing that instead.
-                if (caption.IsDynamicText)
+                // A layer that shows a live value or the text of a command would go on drawing that instead.
+                if (caption.TextSource != TextSource.Static)
                     caption.TextSource = TextSource.Static;
             }
             if (TextColor is { } textColor)
@@ -179,6 +179,8 @@ public sealed record TouchKeyLook
             (newCaption.Id, newCaption.TextColor, newCaption.FontFamily) = (caption.Id, caption.TextColor, caption.FontFamily);
             (newCaption.Bold, newCaption.Italic) = (caption.Bold, caption.Italic);
             (newCaption.Outlined, newCaption.OutlineColor) = (caption.Outlined, caption.OutlineColor);
+            // A caption that shows a live value goes on showing it.
+            (newCaption.TextSource, newCaption.TextCommand, newCaption.LiveText) = (caption.TextSource, caption.TextCommand, caption.LiveText);
         }
 
         if (newCaption == null && newIcon != null && !keepIcon)

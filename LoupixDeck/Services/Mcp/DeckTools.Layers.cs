@@ -49,6 +49,9 @@ public sealed partial class DeckTools
         [Description("Rotation in degrees.")] double? rotation = null,
         [Description("False hides the layer without deleting it.")] bool? visible = null,
         [Description("Name of the layer in the editor. Omit to have it named after its content.")] string name = null,
+        [Description("For an animated image on a key: play it only after a touch, and show its first frame otherwise. False plays it all the time.")] bool? playOnTouch = null,
+        [Description("How often a touch plays the animation, 1 to 999.")] int? loops = null,
+        [Description("Where a text comes from: Static for its own text, DialValue for the value the command of the key or of the dial beside the strip reports, ValueDetail for the second line of that value, on a strip also DialLabel for the name of the dial. Anything but Static shows nothing while there is no value.")] string textSource = null,
         [Description("Page number, for a strip the dial page. Omit for the page shown.")] int? page = null,
         [Description("Folder of a key, by name or id.")] string folder = null,
         [Description("Name of the state to edit, when there are several. Omit for the state shown; * for all.")] string state = null,
@@ -61,7 +64,8 @@ public sealed partial class DeckTools
             Operation = operation, Key = key, Strip = strip, Layer = layer, LayerId = layerId, To = to, Image = image, Icon = icon, Text = text,
             Color = color, Outline = outline, Font = font, Bold = bold, Italic = italic, Size = size, X = x, Y = y, Rotation = rotation,
             Visible = visible, State = state, OutlineWidth = outlineWidth, GradientTo = gradientTo, GradientAngle = gradientAngle,
-            Shadow = shadow, ShadowBlur = shadowBlur, ShadowX = shadowX, ShadowY = shadowY, Name = name
+            Shadow = shadow, ShadowBlur = shadowBlur, ShadowX = shadowX, ShadowY = shadowY, Name = name,
+            PlayOnTouch = playOnTouch, Loops = loops, TextSource = textSource
         };
         List<EditedLayer> edited = ApplyLayerEdits(deck, [edit], strip == null ? page : null, folder, strip == null ? null : page);
         await Save(deck);
@@ -106,15 +110,18 @@ public sealed partial class DeckTools
         [Description("Folder of the key to copy from, by name or id.")] string folder = null,
         [Description("Folder of the keys to change. Omit for the same folder; empty for a touch page.")] string toFolder = null,
         [Description(WorkspaceHint)] string workspace = null,
+        [Description(ToWorkspaceHint)] string toWorkspace = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
     {
         if (toKeys is not { Count: > 0 })
             throw new McpException("Give at least one key to change.");
 
-        Deck deck = OpenForEditing(device, workspace);
-        TouchButtonPage fromPage = FindPage(deck, page, folder, forEditing: false);
-        TouchButtonPage otherPage = toPage == null && toFolder == null && folder == null ? fromPage : FindPage(deck, toPage ?? (toFolder == null ? page : null), toFolder ?? folder);
-        ButtonState source = StateOf(FindKey(deck, fromPage, key), state);
+        Deck from = OpenForEditing(device, workspace);
+        Deck deck = OpenTarget(from, device, toWorkspace);
+        TouchButtonPage fromPage = FindPage(from, page, folder, forEditing: false);
+        TouchButtonPage otherPage = deck != from ? FindPage(deck, toPage, toFolder)
+            : toPage == null && toFolder == null && folder == null ? fromPage : FindPage(deck, toPage ?? (toFolder == null ? page : null), toFolder ?? folder);
+        ButtonState source = StateOf(FindKey(from, fromPage, key), state);
         List<ButtonState> targets = [.. toKeys.Distinct().SelectMany(k => StatesOf(FindKey(deck, otherPage, k), toState)).Where(s => s != source)];
         if (targets.Count == 0)
             throw new McpException("The key would only get its own look.");
@@ -206,7 +213,7 @@ public sealed partial class DeckTools
                       || edit.Bold != null || edit.Italic != null || edit.Size != null || edit.X != null || edit.Y != null
                       || edit.Rotation != null || edit.Visible != null || edit.OutlineWidth != null || edit.GradientTo != null
                       || edit.GradientAngle != null || edit.Shadow != null || edit.ShadowBlur != null || edit.ShadowX != null || edit.ShadowY != null
-                      || edit.Name != null;
+                      || edit.Name != null || edit.PlayOnTouch != null || edit.Loops != null || edit.TextSource != null;
         if (edit.Operation is LayerOperation.Move or LayerOperation.Delete ? styles : !styles)
             throw new McpException(styles ? $"{edit.Operation} does not take a new look." : "Nothing to change was given.");
         if (edit.Operation != LayerOperation.Move && edit.To != null)
@@ -234,6 +241,8 @@ public sealed partial class DeckTools
                     throw new McpException("Give one of image, icon and text.");
                 chosen = edit.Image != null ? new ImageLayer() : edit.Icon != null ? new SymbolLayer()
                     : new TextLayer { BoxWidth = width, FontFamily = TextFontSettings.DefaultFamily };
+                // The defaults may turn on the gradient, shadow or outline that the edit only adjusts.
+                LayerDefaults.ApplyIconStyle(chosen as SymbolLayer);
                 CheckLook(chosen);
                 switch (chosen)
                 {
@@ -311,6 +320,22 @@ public sealed partial class DeckTools
                 ParseColor(edit.GradientTo);
             if (!string.IsNullOrEmpty(edit.Shadow))
                 ParseColor(edit.Shadow);
+            if ((edit.PlayOnTouch != null || edit.Loops != null) && (subject is not ImageLayer { IsAnimated: true } || edit.Image != null))
+                throw new McpException("Only animated images play on a touch.");
+            if (edit.Loops != null && !(edit.PlayOnTouch ?? (subject as ImageLayer)?.PlayOnTouch == true))
+                throw new McpException("loops is for an image that plays on a touch. Give playOnTouch.");
+            EnsureRange(edit.Loops, 1, 999, "loops");
+            if (edit.TextSource != null && subject is not TextLayer)
+                throw new McpException("Only texts have a textSource.");
+            if (edit.TextSource != null)
+            {
+                TextSource source = Parse<TextSource>(edit.TextSource, "textSource");
+                // A command as the source is put there by the command of the key.
+                if (source == TextSource.Command)
+                    throw new McpException("Command cannot be set. Put a command of the group Dynamic Text on the key instead; see list_commands.");
+                if (source == TextSource.DialLabel && edit.Strip == null)
+                    throw new McpException("DialLabel is for a strip. A key has no dial.");
+            }
             EnsureRange(edit.OutlineWidth, 0.5, 20, "outlineWidth");
             EnsureRange(edit.GradientAngle, 0, 360, "gradientAngle");
             EnsureRange(edit.ShadowBlur, 0, 20, "shadowBlur");
@@ -375,6 +400,8 @@ public sealed partial class DeckTools
                 case TextLayer caption:
                     if (edit.Text != null)
                         (caption.TextSource, caption.Text) = (TextSource.Static, edit.Text);
+                    if (edit.TextSource != null)
+                        caption.TextSource = Parse<TextSource>(edit.TextSource, "textSource");
                     caption.TextColor = ParseColor(edit.Color) ?? caption.TextColor;
                     if (edit.Outline != null)
                         (caption.Outlined, caption.OutlineColor) = (edit.Outline.Length > 0, edit.Outline.Length > 0 ? ParseColor(edit.Outline).Value : caption.OutlineColor);
@@ -397,6 +424,9 @@ public sealed partial class DeckTools
                 double factor = percent / 100.0 / Math.Max(subject.EffectiveScaleX, subject.EffectiveScaleY);
                 (subject.Scale, subject.ScaleY) = (subject.EffectiveScaleX * factor, subject.EffectiveScaleY * factor);
             }
+
+            if (subject is ImageLayer moving)
+                (moving.PlayOnTouch, moving.TouchLoopCount) = (edit.PlayOnTouch ?? moving.PlayOnTouch, edit.Loops ?? moving.TouchLoopCount);
 
             subject.PositionX = edit.X ?? subject.PositionX;
             subject.PositionY = edit.Y ?? subject.PositionY;
@@ -450,7 +480,11 @@ public sealed partial class DeckTools
             Shadow = l is SymbolLayer { Shadow: true } lit ? lit.ShadowColor.ToString() : null,
             ShadowBlur = l is SymbolLayer { Shadow: true } soft ? soft.ShadowBlur : null,
             ShadowX = l is SymbolLayer { Shadow: true } right ? right.ShadowOffsetX : null,
-            ShadowY = l is SymbolLayer { Shadow: true } below ? below.ShadowOffsetY : null
+            ShadowY = l is SymbolLayer { Shadow: true } below ? below.ShadowOffsetY : null,
+            TextSource = l is TextLayer { TextSource: not TextSource.Static } live ? live.TextSource.ToString() : null,
+            Animated = l is ImageLayer { IsAnimated: true } ? true : null,
+            PlayOnTouch = l is ImageLayer { IsAnimated: true, PlayOnTouch: true } ? true : null,
+            Loops = l is ImageLayer { IsAnimated: true, PlayOnTouch: true } played ? played.TouchLoopCount : null
         })
     ];
 
@@ -562,6 +596,15 @@ public sealed record LayerEdit
 
     [Description("Name of the layer in the editor. Omit to have it named after its content.")]
     public string Name { get; init; }
+
+    [Description("For an animated image on a key: play it only after a touch, and show its first frame otherwise. False plays it all the time.")]
+    public bool? PlayOnTouch { get; init; }
+
+    [Description("How often a touch plays the animation, 1 to 999.")]
+    public int? Loops { get; init; }
+
+    [Description("Where a text comes from: Static for its own text, DialValue for the value the command of the key or of the dial beside the strip reports, ValueDetail for the second line of that value, on a strip also DialLabel for the name of the dial. Anything but Static shows nothing while there is no value.")]
+    public string TextSource { get; init; }
 }
 
 /// <summary>The layers of one key or strip that were added or changed.</summary>
@@ -569,7 +612,7 @@ public sealed record LayerEditResult(int? Key, string Strip, string State, IRead
 
 /// <summary>Size in percent of the key, for a text the font size in pixels; X and Y in pixels from the centre.
 /// Id stays the same when layers move. FromCommand marks a layer the command of the key draws. An icon with GradientTo
-/// runs from Color to that colour.</summary>
+/// runs from Color to that colour. A text with a TextSource shows a live value instead of Text. An Animated image plays all the time, or with PlayOnTouch after a touch, Loops times.</summary>
 public sealed record LayerSummary(int Layer, string Id, string Kind, string Name, string Text, string Icon, string Color, int Size, int X, int Y,
     double Rotation, bool Visible, bool FromCommand, string Font = null, bool? Bold = null, bool? Italic = null, string Outline = null)
 {
@@ -580,4 +623,8 @@ public sealed record LayerSummary(int Layer, string Id, string Kind, string Name
     public double? ShadowBlur { get; init; }
     public int? ShadowX { get; init; }
     public int? ShadowY { get; init; }
+    public string TextSource { get; init; }
+    public bool? Animated { get; init; }
+    public bool? PlayOnTouch { get; init; }
+    public int? Loops { get; init; }
 }

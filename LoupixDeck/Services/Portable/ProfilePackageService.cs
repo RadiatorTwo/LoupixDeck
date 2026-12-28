@@ -275,6 +275,26 @@ public sealed class ProfilePackageService(
     }
 
     /// <summary>
+    /// The payload file the manifest names, inside <paramref name="stage"/>. Null when the name
+    /// points outside of it: the manifest is untrusted too, and the payload is read and rewritten
+    /// in place.
+    /// </summary>
+    public static string PayloadPathOf(string stage, ProfilePackageManifest manifest)
+    {
+        string name = string.IsNullOrWhiteSpace(manifest?.PayloadFile) ? ProfilePackageFiles.Payload : manifest.PayloadFile;
+        string stageRoot = Path.GetFullPath(stage) + Path.DirectorySeparatorChar;
+        try
+        {
+            string path = Path.GetFullPath(Path.Combine(stage, name));
+            return path.StartsWith(stageRoot, StringComparison.OrdinalIgnoreCase) ? path : null;
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Extracts the package entry by entry, refusing any entry that would land outside
     /// <paramref name="stage"/>. A package is untrusted input downloaded from the internet, unlike
     /// a config file, so the zip-slip check is made explicitly rather than relying on the runtime.
@@ -333,10 +353,9 @@ public sealed class ProfilePackageService(
             return ProfilePackageAnalysis.Blocked(packagePath, "The package manifest is unreadable.");
         }
 
-        string payloadPath = Path.Combine(stage,
-            string.IsNullOrWhiteSpace(manifest.PayloadFile) ? ProfilePackageFiles.Payload : manifest.PayloadFile);
+        string payloadPath = PayloadPathOf(stage, manifest);
 
-        if (!File.Exists(payloadPath))
+        if (payloadPath == null || !File.Exists(payloadPath))
         {
             TryDeleteDirectory(stage);
             return ProfilePackageAnalysis.Blocked(packagePath, "The package has no payload.", manifest);
@@ -851,12 +870,9 @@ public sealed class ProfilePackageService(
         ProfilePackageImportOptions options, Dictionary<string, string> macroRenames,
         Dictionary<string, string> assetMap)
     {
-        string payloadPath = Path.Combine(analysis.StageDirectory,
-            string.IsNullOrWhiteSpace(analysis.Manifest.PayloadFile)
-                ? ProfilePackageFiles.Payload
-                : analysis.Manifest.PayloadFile);
+        string payloadPath = PayloadPathOf(analysis.StageDirectory, analysis.Manifest);
 
-        if (!File.Exists(payloadPath))
+        if (payloadPath == null || !File.Exists(payloadPath))
             return null;
 
         JObject payloadJson = JObject.Parse(File.ReadAllText(payloadPath));

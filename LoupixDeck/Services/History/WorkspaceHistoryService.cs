@@ -1,5 +1,6 @@
 using LoupixDeck.Controllers;
 using LoupixDeck.Models;
+using LoupixDeck.Models.Layers;
 using LoupixDeck.Utils;
 using Microsoft.Extensions.DependencyInjection;
 using Newtonsoft.Json;
@@ -151,6 +152,12 @@ public sealed class WorkspaceHistoryService(LoupedeckConfig config, IServiceProv
         foreach (JProperty activeState in json.Descendants().OfType<JProperty>()
                      .Where(static p => p.Name == nameof(StatefulButton.ActiveStateId)).ToList())
             activeState.Remove();
+
+        // Nor is the text a command writes into its own layer: a clock would make a step of every tick,
+        // which an undo then takes back in place of the edit before it.
+        foreach (JProperty ownerKey in json.Descendants().OfType<JProperty>()
+                     .Where(static p => p.Name == nameof(LayerBase.OwnerKey) && !string.IsNullOrEmpty((string)p.Value)).ToList())
+            (ownerKey.Parent as JObject)?.Remove(nameof(TextLayer.Text));
 
         return new Snapshot(content, json.ToString(Formatting.None), assets);
     }

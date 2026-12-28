@@ -88,6 +88,24 @@ public sealed partial class DeckTools
         static string WithoutSpaces(string text) => text.Replace(" / ", "/");
     }
 
+    private const string ToWorkspaceHint = "Workspace of the keys to change, written like workspace. Omit for the same one. " +
+                                           "Page and folder of those keys are then looked up there.";
+
+    /// <summary>The workspace an edit goes to when it reads from <paramref name="deck"/>: that one, unless another is named.</summary>
+    private Deck OpenTarget(Deck deck, string device, string toWorkspace)
+    {
+        if (string.IsNullOrWhiteSpace(toWorkspace))
+            return deck;
+
+        Deck other = OpenForEditing(device, toWorkspace);
+        if (ReferenceEquals(other.Workspace, deck.Workspace))
+            return deck;
+
+        McpCalls.ReportWorkspace($"{deck.Profile.Name}/{deck.Workspace.Name} to {other.Profile.Name}/{other.Workspace.Name}" +
+                                 $"{(other.IsShown ? " (shown)" : " (not shown)")}");
+        return other;
+    }
+
     /// <summary>Also makes a workspace that is not shown ready for edits and their undo step.</summary>
     private Deck OpenForEditing(string device, string workspace)
     {

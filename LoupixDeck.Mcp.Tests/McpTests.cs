@@ -342,10 +342,29 @@ public sealed class McpTests : IDisposable
         Assert.Null(Find("System.ActivateProfile", profile.Id));
         Assert.Contains("workspace", Find("System.GotoWorkspace", Guid.NewGuid()));
         Assert.Contains("profile", Find("System.ActivateProfile", workspace.Id));
-        Assert.Null(Find("System.GotoPage", Guid.NewGuid()));
 
-        string Find(string command, Guid id) => DeckTools.FindProblem(((CommandBinding)$"{command}({id})")[0], config);
+        string Find(string command, Guid id) => FindProblem($"{command}({id})", config, workspace);
     }
+
+    [Fact]
+    public void A_command_that_goes_to_a_missing_page_is_reported()
+    {
+        Workspace workspace = new();
+        workspace.TouchButtonPages.Add(new TouchButtonPage(0));
+        LoupedeckConfig config = new() { Profiles = [new Profile { Workspaces = [workspace] }] };
+        Assert.Null(FindProblem("System.GotoPage(1)", config, workspace));
+        Assert.Contains("touch page 2", FindProblem("System.GotoPage(2)", config, workspace));
+        Assert.Contains("dial page 1", FindProblem("System.GotoRotaryPage(1)", config, workspace));
+
+        // A deck with side strips has dial pages for each side only.
+        workspace.LeftRotaryButtonPages.Add(new RotaryButtonPage(0));
+        Assert.Contains("System.GotoRotaryPageLeft", FindProblem("System.GotoRotaryPage(1)", config, workspace));
+        Assert.Null(FindProblem("System.GotoRotaryPageLeft(1)", config, workspace));
+        Assert.Contains("right dial page 1", FindProblem("System.GotoRotaryPageRight(1)", config, workspace));
+    }
+
+    private static string FindProblem(string command, LoupedeckConfig config, Workspace workspace) =>
+        DeckTools.FindProblem(((CommandBinding)command)[0], new DeckTools.Lookup(null, config, workspace, null));
 
     [Fact]
     public async Task A_pause_answers_only_the_questions_it_is_for_and_ends()
