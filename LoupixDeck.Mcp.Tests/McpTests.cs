@@ -222,4 +222,11 @@ public sealed class McpTests : IDisposable
         Assert.False(GuardedCommands.IsShowable(string.Join('\n', Enumerable.Repeat("x", GuardedCommands.MaxLines + 1))));
         Assert.False(GuardedCommands.IsShowable(new string('x', GuardedCommands.MaxLength + 1)));
     }
+
+    [Fact]
+    public void Actions_with_the_same_path_can_be_told_apart()
+    {
+        (string Path, int Entry)[] actions = [("Light", 1), ("Lamp", 2), ("Light", 3), ("Light", 4)];
+        Assert.Equal([("Light", 1), ("Lamp", 2), ("Light (2)", 3), ("Light (3)", 4)], DeckTools.NumberRepeats(actions));
+    }
 }

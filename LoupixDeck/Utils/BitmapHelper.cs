@@ -1983,16 +1983,18 @@ public static class BitmapHelper
     /// keys, without the content of the side strips. The caller owns the bitmap. Unlike
     /// <see cref="RenderTouchButtonContent"/> this leaves <see cref="TouchButton.RenderedImage"/> alone.
     /// </summary>
+    /// <param name="background">The page whose wallpaper to draw, for a folder page, which has none; null for its own.</param>
     public static SKBitmap RenderTouchPage(TouchButtonPage page, LoupedeckConfig config,
-        LoupedeckDevice.Device.LoupedeckDevice device)
+        LoupedeckDevice.Device.LoupedeckDevice device, TouchButtonPage background = null)
     {
         ArgumentNullException.ThrowIfNull(page);
 
         int width = config.Geometry.PanelWidth;
         int height = config.Geometry.PanelHeight;
-        TouchButtonPage source = page.HasOwnBackground() || !config.InheritWallpaperFromPreviousPage
-            ? page
-            : TouchButtonPage.FindWallpaperSource(config.TouchButtonPages, config.TouchButtonPages.IndexOf(page)) ?? page;
+        background ??= page;
+        TouchButtonPage source = background.HasOwnBackground() || !config.InheritWallpaperFromPreviousPage
+            ? background
+            : TouchButtonPage.FindWallpaperSource(config.TouchButtonPages, config.TouchButtonPages.IndexOf(background)) ?? background;
         SKBitmap wallpaper = GetOrBakeSlot(source.MainWallpaper, width, height);
         double opacity = source.MainWallpaper?.Opacity ?? 0;
 

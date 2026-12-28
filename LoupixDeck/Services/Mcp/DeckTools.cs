@@ -161,7 +161,8 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         LoupedeckDevice.Device.LoupedeckDevice hardware = host.Provider.GetRequiredService<IDeviceService>().Device
             ?? throw new McpException("The deck is not connected, so its page cannot be drawn.");
 
-        using SKBitmap bitmap = BitmapHelper.RenderTouchPage(target, config, hardware);
+        using SKBitmap bitmap = BitmapHelper.RenderTouchPage(target, config, hardware,
+            string.IsNullOrWhiteSpace(folder) ? null : config.CurrentTouchButtonPage);
         using SKBitmap whole = WithStrips(bitmap, host);
         using SKData png = whole.Encode(SKEncodedImageFormat.Png, 100);
         return ImageContentBlock.FromBytes(png.ToArray(), "image/png");
@@ -488,6 +489,23 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         return item;
     }
 
+    /// <summary>Two devices of a plugin can have the same name. Their paths get a number, or only the
+    /// first one could ever be chosen.</summary>
+    public static IReadOnlyList<(string Path, T Entry)> NumberRepeats<T>(IEnumerable<(string Path, T Entry)> actions)
+    {
+        HashSet<string> used = [];
+        return
+        [
+            .. actions.Select(a =>
+            {
+                string path = a.Path;
+                for (int i = 2; !used.Add(path); i++)
+                    path = $"{a.Path} ({i})";
+                return (path, a.Entry);
+            })
+        ];
+    }
+
     /// <summary>The commands of the menu, each with its path.</summary>
     private static async Task<IReadOnlyList<(string Path, MenuEntry Entry)>> LoadActions(DeviceHost host, ButtonTargets target)
     {
@@ -503,7 +521,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         List<(string, MenuEntry)> actions = [];
         foreach (MenuEntry group in groups)
             Collect(group, group.Name);
-        return actions;
+        return NumberRepeats(actions);
 
         void Collect(MenuEntry entry, string path)
         {
