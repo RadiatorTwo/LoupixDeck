@@ -93,6 +93,8 @@ public sealed partial class DeckTools
                     pages.RemoveAt(index);
                     for (int i = 0; i < pages.Count; i++)
                         pages[i].Page = i + 1;
+                    // The page shown may have taken its wallpaper from the deleted one.
+                    await host.Controller.RedrawCurrentTouchPage();
                     break;
             }
 
