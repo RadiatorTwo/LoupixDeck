@@ -28,10 +28,11 @@ This manual covers LoupixDeck v1.68.0 for regular users. Plugins release indepen
 22. [Plugins and Integrations](#plugins-and-integrations)
 23. [Device Power and Window Commands](#device-power-and-window-commands)
 24. [Automation and CLI](#automation-and-cli)
-25. [Settings Reference](#settings-reference)
-26. [Files and Backup](#files-and-backup)
-27. [Troubleshooting](#troubleshooting)
-28. [Notes and Limitations](#notes-and-limitations)
+25. [AI Agents (MCP)](#ai-agents-mcp)
+26. [Settings Reference](#settings-reference)
+27. [Files and Backup](#files-and-backup)
+28. [Troubleshooting](#troubleshooting)
+29. [Notes and Limitations](#notes-and-limitations)
 
 ## What LoupixDeck Is
 
@@ -1331,6 +1332,34 @@ Useful runtime update properties:
 
 Underscores in `text` are treated as spaces in the short CLI form.
 
+## AI Agents (MCP)
+
+LoupixDeck can let AI agents on the same computer, such as Claude Code or Codex, read and edit your decks through the Model Context Protocol. You describe what you want, and the agent sets up the keys, dials, folders and pages.
+
+It is off until you turn it on:
+
+1. Open **Settings → AI agents (MCP)** and tick **Allow AI agents**.
+2. For Claude Code, choose **Copy command for Claude Code** and run the command in a terminal. For other agents, add an HTTP MCP server with the copied address and send the token as `Authorization: Bearer <token>`.
+
+The agent can edit any profile and workspace, also one the deck does not show right now, and draw a page to check the result. **Undo** takes back its edits to keys, dials, pages, folders, wallpapers and LED buttons. It does not cover settings, profile rules, macros, companion groups, or adding and deleting whole profiles and workspaces.
+
+LoupixDeck asks you first when an agent wants to:
+
+- assign a command that starts programs, opens a website, types or runs a macro
+- create, change or delete a macro
+- run the command of a control
+- delete a profile or workspace
+- change who belongs to a companion group
+- save a package to a file
+
+While an agent sets up many keys, choose **Allow for 10 min** or **Allow for 60 min** in the question. Until then agents assign commands and save macros without asking, also ones you have not seen, so use it only while you work with an agent you trust. The other questions still come. **Settings → AI agents (MCP) → Ask me again** ends it early, and so does turning access off, a new token or a restart.
+
+Nothing happens if you do not answer within two minutes. While an editor or another dialog of LoupixDeck is open, agents cannot edit.
+
+Agents see everything on your decks, including shortcuts, command lines, macros and the text they type, and send what they read to their AI provider. Do not keep passwords or tokens in them. The token gives full access to your layouts and settings; **New token** locks out every agent that used the old one.
+
+The server only accepts connections from the same computer. After an update of LoupixDeck, reconnect the agent so that it sees new tools.
+
 ## Settings Reference
 
 Settings are still saved when the settings window closes. Use the **Save** button at the bottom of the sidebar to write all current settings immediately without closing the window; a status message confirms the save time.
@@ -1472,6 +1501,10 @@ Current releases give cards, borders, and hint text distinct tones in both Light
 
 Theme is shared across the whole app and remembered across restarts, rather than being chosen independently by each device. Older per-device theme settings migrate automatically.
 
+### AI agents (MCP)
+
+Turn access for AI agents on or off, change the port (47816 by default), and copy the address and token. See [AI Agents (MCP)](#ai-agents-mcp).
+
 ### About
 
 - Version.
@@ -1494,6 +1527,7 @@ LoupixDeck stores configuration as JSON under `.config/LoupixDeck` in your home 
 | `icon-packs.json` | Shared registrations of external icon-pack folders; placed icons are stored separately as assets |
 | `ui-settings.json` | Shared language, theme, default font, startup/window preferences, recent symbols, and update preferences |
 | `layer-defaults.json` | Shared layer appearance and defaults for newly assigned apps |
+| `mcp.json` | Whether AI agents may connect, the port and the access token |
 | `companions.json` | Global master and companion group definitions |
 | Plugin config files | Integration-specific settings |
 

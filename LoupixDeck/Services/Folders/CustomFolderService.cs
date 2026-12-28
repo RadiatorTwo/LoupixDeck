@@ -19,7 +19,8 @@ public interface ICustomFolderService
     event Action StructureChanged;
 
     /// <summary>Adds a folder below <paramref name="parent"/>, or at the top level when it is null.</summary>
-    CustomFolder Create(CustomFolder parent, string name);
+    /// <param name="workspace">Here and below: the workspace of the folder; null for the active one.</param>
+    CustomFolder Create(CustomFolder parent, string name, Workspace workspace = null);
 
     /// <summary>
     /// Adds a copy of a <see cref="FolderSnapshot"/> below <paramref name="parent"/>, or at the top
@@ -36,33 +37,34 @@ public interface ICustomFolderService
     /// </summary>
     void AddTopLevel(CustomFolder folder);
 
-    void Rename(CustomFolder folder, string name);
+    void Rename(CustomFolder folder, string name, Workspace workspace = null);
 
     FolderDeleteImpact GetDeleteImpact(CustomFolder folder);
 
     /// <summary>Removes the folder and its subtree, clears every link to them and closes them if open.</summary>
-    Task Delete(CustomFolder folder);
+    Task Delete(CustomFolder folder, Workspace workspace = null);
 
     /// <summary>True when <paramref name="folder"/> may be moved below <paramref name="newParent"/> (null = top level).</summary>
-    bool CanMove(CustomFolder folder, CustomFolder newParent);
+    bool CanMove(CustomFolder folder, CustomFolder newParent, Workspace workspace = null);
 
     /// <summary>Moves the folder below <paramref name="newParent"/> at <paramref name="index"/> (clamped).</summary>
-    bool Move(CustomFolder folder, CustomFolder newParent, int index);
+    bool Move(CustomFolder folder, CustomFolder newParent, int index, Workspace workspace = null);
 
     /// <summary>
     /// True when a button of the layout currently shown may open <paramref name="folderId"/>: the
     /// folder exists and is neither the open folder nor one it was opened from.
     /// </summary>
-    bool CanLink(Guid folderId);
+    /// <param name="anyWorkspace">Also allows a folder of a workspace that is not shown, for an edit in there.</param>
+    bool CanLink(Guid folderId, bool anyWorkspace = false);
 }
 
 public sealed class CustomFolderService(LoupedeckConfig config, IPageManager pageManager, IDeviceService deviceService) : ICustomFolderService
 {
     public event Action StructureChanged;
 
-    public CustomFolder Create(CustomFolder parent, string name)
+    public CustomFolder Create(CustomFolder parent, string name, Workspace workspace = null)
     {
-        Workspace workspace = config.ActiveWorkspace;
+        workspace ??= config.ActiveWorkspace;
         if (workspace == null) return null;
 
         var target = parent == null ? workspace.Folders : parent.Children;
@@ -119,7 +121,7 @@ public sealed class CustomFolderService(LoupedeckConfig config, IPageManager pag
         StructureChanged?.Invoke();
     }
 
-    public void Rename(CustomFolder folder, string name)
+    public void Rename(CustomFolder folder, string name, Workspace workspace = null)
     {
         if (folder == null) return;
 
@@ -131,7 +133,7 @@ public sealed class CustomFolderService(LoupedeckConfig config, IPageManager pag
 
         // Folder buttons carry the name as a text layer. Follow the rename where that text still
         // is the old name; a label the user rewrote is theirs and stays.
-        Workspace workspace = config.ActiveWorkspace;
+        workspace ??= config.ActiveWorkspace;
         foreach (TouchButtonPage layout in workspace?.EnumerateTouchLayouts() ?? [])
         foreach (TouchButton button in layout.AllKeys())
         foreach (ButtonState state in button.States ?? [])
@@ -170,9 +172,9 @@ public sealed class CustomFolderService(LoupedeckConfig config, IPageManager pag
         return new FolderDeleteImpact(removed.Count - 1, hasContent, links);
     }
 
-    public async Task Delete(CustomFolder folder)
+    public async Task Delete(CustomFolder folder, Workspace workspace = null)
     {
-        Workspace workspace = config.ActiveWorkspace;
+        workspace ??= config.ActiveWorkspace;
         var siblings = FolderTree.SiblingsOf(workspace, folder);
         if (siblings == null) return;
 
@@ -180,27 +182,27 @@ public sealed class CustomFolderService(LoupedeckConfig config, IPageManager pag
 
         // Leave the removed folders first, so the grid never shows a layout that is gone.
         int keep = workspace.FolderPath.TakeWhile(f => !ids.Contains(f.Id)).Count();
-        if (keep < workspace.FolderPath.Count)
+        if (keep < workspace.FolderPath.Count && ReferenceEquals(workspace, config.ActiveWorkspace))
             await pageManager.NavigateFolderDepth(keep);
 
         siblings.Remove(folder);
-        FolderReferenceCleaner.Clean(workspace, ids, config.SimpleButtons);
+        FolderReferenceCleaner.Clean(workspace, ids, config.Profiles.FirstOrDefault(p => p.Workspaces.Contains(workspace))?.SimpleButtons);
         StructureChanged?.Invoke();
     }
 
-    public bool CanMove(CustomFolder folder, CustomFolder newParent)
+    public bool CanMove(CustomFolder folder, CustomFolder newParent, Workspace workspace = null)
     {
-        Workspace workspace = config.ActiveWorkspace;
+        workspace ??= config.ActiveWorkspace;
         if (folder == null || FolderTree.SiblingsOf(workspace, folder) == null) return false;
         return newParent == null || (!FolderTree.IsSelfOrDescendant(folder, newParent) &&
                                      FolderTree.SiblingsOf(workspace, newParent) != null);
     }
 
-    public bool Move(CustomFolder folder, CustomFolder newParent, int index)
+    public bool Move(CustomFolder folder, CustomFolder newParent, int index, Workspace workspace = null)
     {
-        if (!CanMove(folder, newParent)) return false;
+        workspace ??= config.ActiveWorkspace;
+        if (!CanMove(folder, newParent, workspace)) return false;
 
-        Workspace workspace = config.ActiveWorkspace;
         var source = FolderTree.SiblingsOf(workspace, folder);
         var target = newParent == null ? workspace.Folders : newParent.Children;
 
@@ -223,10 +225,11 @@ public sealed class CustomFolderService(LoupedeckConfig config, IPageManager pag
         return true;
     }
 
-    public bool CanLink(Guid folderId)
+    public bool CanLink(Guid folderId, bool anyWorkspace = false)
     {
         Workspace workspace = config.ActiveWorkspace;
-        if (FolderTree.Find(workspace, folderId) == null) return false;
+        if (FolderTree.Find(workspace, folderId) == null)
+            return anyWorkspace && config.Profiles.SelectMany(static p => p.Workspaces).Any(w => FolderTree.Find(w, folderId) != null);
         return workspace.FolderPath.All(f => f.Id != folderId);
     }
 }

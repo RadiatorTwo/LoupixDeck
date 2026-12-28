@@ -29,6 +29,7 @@ Built with [Avalonia](https://avaloniaui.net/) and [.NET 10](https://dotnet.micr
 - **Extensible:** install integrations from the built-in Plugin Store or create your own
 - **Portable:** export and share profiles, workspaces or individual pages as `.loupixprofile` packages
 - **Ready-made profiles:** start with a device-sized template for everyday controls, a feature tour, media, OBS, Resolve or Home Assistant
+- **AI agents:** let an agent such as Claude Code or Codex edit your layouts through a built-in MCP server ([guide](docs/USER_MANUAL.md#ai-agents-mcp))
 - **Multilingual:** English, German and Spanish interfaces
 
 ## Supported devices

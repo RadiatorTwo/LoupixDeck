@@ -249,8 +249,11 @@ public partial class SettingsViewModel : DialogViewModelBase<DialogResult>
         LinuxDiagnosticsViewModel diagnostics,
         IDisplayStateService displayState,
         ISessionLockService sessionLock,
-        IButtonClipboardService clipboard)
+        IButtonClipboardService clipboard,
+        Services.Mcp.IMcpServerService mcpServer)
     {
+        Mcp = new Mcp.McpViewModel(mcpServer);
+        _ = DialogResult.Task.ContinueWith(_ => Mcp.Dispose(), TaskScheduler.Default);
         _clipboard = clipboard;
         IsDisplayStateSupported = displayState.IsSupported;
         IsSessionLockSupported = sessionLock.IsSupported;
@@ -1584,6 +1587,9 @@ public partial class SettingsViewModel : DialogViewModelBase<DialogResult>
     // ───────── About ─────────
 
     public string Version { get; }
+
+    /// <summary>The page of the MCP server for AI agents.</summary>
+    public Mcp.McpViewModel Mcp { get; }
 
     // ───────── View navigation ─────────
 

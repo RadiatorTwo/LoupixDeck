@@ -1,0 +1,53 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="using:LoupixDeck.Localization"
+        xmlns:vm="using:LoupixDeck.ViewModels.Mcp"
+        x:Class="LoupixDeck.Views.McpSettingsView"
+        x:DataType="vm:McpViewModel">
+
+    <StackPanel>
+        <TextBlock Classes="page-title" Text="{loc:Tr Mcp_Title}" />
+
+        <Border Classes="card">
+            <StackPanel Spacing="10">
+                <TextBlock Classes="hint" TextWrapping="Wrap" Text="{loc:Tr Mcp_Intro}" />
+                <TextBlock TextWrapping="Wrap" Foreground="#E6A23C" Text="{loc:Tr Mcp_Warning}" />
+                <Grid ColumnDefinitions="*,Auto">
+                    <CheckBox Content="{loc:Tr Mcp_Enable}" IsChecked="{Binding IsAllowed, Mode=TwoWay}" />
+                    <Border Grid.Column="1" Classes="pill" VerticalAlignment="Center"
+                            Classes.ok="{Binding IsRunning}" Classes.error="{Binding IsFailed}">
+                        <TextBlock Text="{Binding StateText}" />
+                    </Border>
+                </Grid>
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <TextBlock Classes="label" Text="{loc:Tr RemoteDecks_Port}" VerticalAlignment="Center" />
+                    <TextBox Width="90" MaxLength="5" Text="{Binding PortText, Mode=TwoWay}" />
+                    <Button Content="{loc:Tr RemoteDecks_Apply}" Command="{Binding ApplyPortCommand}" />
+                </StackPanel>
+                <TextBlock Classes="hint" TextWrapping="Wrap" Foreground="#E6A23C"
+                           IsVisible="{Binding IsPortInvalid}" Text="{loc:Tr RemoteDecks_PortInvalid}" />
+                <TextBlock TextWrapping="Wrap" Foreground="#E6A23C"
+                           IsVisible="{Binding IsFailed}" Text="{Binding ErrorText}" />
+                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsPaused}">
+                    <TextBlock TextWrapping="Wrap" Foreground="#E6A23C" VerticalAlignment="Center" Text="{Binding PausedText}" />
+                    <Button Grid.Column="1" Margin="10,0,0,0" Content="{loc:Tr Mcp_AskAgain}" Command="{Binding EndPauseCommand}" />
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <Border Classes="card" IsVisible="{Binding IsRunning}">
+            <StackPanel Spacing="10">
+                <TextBlock Classes="card-title" Text="{loc:Tr Mcp_Connect}" />
+                <SelectableTextBlock Classes="value" TextWrapping="Wrap" Text="{Binding Address}" />
+                <TextBlock Classes="hint" TextWrapping="Wrap" Text="{loc:Tr Mcp_ConnectHint}" />
+                <WrapPanel ItemSpacing="10" LineSpacing="10">
+                    <Button Classes="accent" Content="{loc:Tr Mcp_CopyClaude}" Command="{Binding CopyClaudeCommandCommand}" />
+                    <Button Content="{loc:Tr Mcp_CopyAddress}" Command="{Binding CopyAddressCommand}" />
+                    <Button Content="{loc:Tr Mcp_CopyToken}" Command="{Binding CopyTokenCommand}" />
+                    <Button Content="{loc:Tr Mcp_RenewToken}" Command="{Binding RenewTokenCommand}" />
+                </WrapPanel>
+                <TextBlock Classes="hint" TextWrapping="Wrap" Text="{Binding Status}" />
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

@@ -112,7 +112,7 @@ public sealed class PanelAssignmentService(
             // A custom folder (issue #249) opens on a key or an LED button, unless it is the folder
             // shown right now or one it was opened through, which would make a cycle.
             ViewModels.FolderPanel.FolderNodeViewModel folder =>
-                kind is ButtonTargets.TouchButton or ButtonTargets.SimpleButton && folders.CanLink(folder.Folder.Id),
+                kind is ButtonTargets.TouchButton or ButtonTargets.SimpleButton && folders.CanLink(folder.Folder.Id, anyWorkspace: true),
             ActionPanelItemViewModel action => Supports(action, kind.Value),
             _ => false
         };

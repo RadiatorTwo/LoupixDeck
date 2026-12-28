@@ -90,10 +90,19 @@
     </ul>
     <p>This traffic runs directly between your computer and the device. No cloud service or relay is involved.</p>
 
+    <h2 id="ai-agents">AI agents (MCP)</h2>
+    <p>LoupixDeck can let AI agents on the same computer read and edit your layouts. The feature is off until you turn it on under <strong>Settings → AI agents (MCP)</strong>. While it is on:</p>
+    <ul>
+      <li>LoupixDeck accepts connections on one port (47816 unless you change it), only from the same computer, and only with an access token that is stored in the configuration folder</li>
+      <li>a connected agent can read your layouts, settings and macros, including command lines and the text they type</li>
+    </ul>
+    <p>LoupixDeck itself sends nothing to an AI provider. The agent you connect usually does, and its provider's privacy policy applies to that.</p>
+
     <h2 id="turn-off">Turning off automatic network requests</h2>
     <ul>
       <li><strong>Settings → Check for updates automatically</strong> stops the update check for the app and the background check for plugin updates. It is on by default.</li>
       <li>With that setting off, one automatic request remains: at startup LoupixDeck loads the plugin catalogue if it has no cached copy of it yet.</li>
+      <li>Access for AI agents stays off unless you turn it on, and you can turn it off again at any time.</li>
       <li>Remote decks stay off unless you turn them on, and you can turn them off again at any time.</li>
       <li>A plugin stops connecting when you remove it.</li>
     </ul>

@@ -1979,6 +1979,50 @@ public static class BitmapHelper
     }
 
     /// <summary>
+    /// Renders the panel of a touch page of the active workspace, shown or not: its wallpaper and its
+    /// keys, without the content of the side strips. The caller owns the bitmap. Unlike
+    /// <see cref="RenderTouchButtonContent"/> this leaves <see cref="TouchButton.RenderedImage"/> alone.
+    /// </summary>
+    /// <param name="background">The page whose wallpaper to draw, for a folder page, which has none; null for its own.</param>
+    public static SKBitmap RenderTouchPage(TouchButtonPage page, LoupedeckConfig config,
+        LoupedeckDevice.Device.LoupedeckDevice device, TouchButtonPage background = null)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+
+        int width = config.Geometry.PanelWidth;
+        int height = config.Geometry.PanelHeight;
+        background ??= page;
+        TouchButtonPage source = background.HasOwnBackground() || !config.InheritWallpaperFromPreviousPage
+            ? background
+            : TouchButtonPage.FindWallpaperSource(config.TouchButtonPages, config.TouchButtonPages.IndexOf(background)) ?? background;
+        SKBitmap wallpaper = GetOrBakeSlot(source.MainWallpaper, width, height);
+        double opacity = source.MainWallpaper?.Opacity ?? 0;
+
+        lock (SkiaRenderGate.Sync)
+        {
+            SKBitmap bitmap = new(width, height);
+            using SKCanvas canvas = new(bitmap);
+            canvas.Clear(SKColors.Black);
+
+            foreach (TouchButton key in page.TouchButtons.Where(k => k.Index < config.Geometry.GridSlots))
+            {
+                using SKBitmap keyBitmap = new(device.KeySize, device.KeySize);
+                using (SKCanvas keyCanvas = new(keyBitmap))
+                {
+                    DrawTouchButtonContent(keyCanvas, key, wallpaper, opacity, device.GetWallpaperKeyRect(key.Index),
+                        device.KeySize, device.KeySize, ShowsFolderBadges(config), key.ValueContext,
+                        DialLabelGeometry.KeyInsetFor(config, key, device.KeySize));
+                }
+
+                SKRectI place = device.GetWallpaperKeyRect(key.Index);
+                canvas.DrawBitmap(keyBitmap, place.Left, place.Top);
+            }
+
+            return bitmap;
+        }
+    }
+
+    /// <summary>
     /// Renders a Live S dial label (<see cref="RotaryButton.DialLabel"/>) on a transparent
     /// <paramref name="width"/>×<paramref name="height"/> bitmap: its background colour when enabled,
     /// whose alpha lets the key below show through, then its layers. Publishes the result to the
