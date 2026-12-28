@@ -318,17 +318,17 @@
       "minSdkVersion": "1.26.0",
       "commandPrefixes": [ "HomeAssistant." ],
       "release": {
-        "version": "0.1.0",
-        "tag": "v0.1.0",
-        "publishedAt": "2026-09-26T11:24:37Z",
-        "sdkVersion": "1.26.0",
-        "releaseNotesUrl": "https://github.com/Vencite/LoupixDeck.Plugin.HomeAssistant/releases/tag/v0.1.0",
+        "version": "1.0.0",
+        "tag": "v1.0.0",
+        "publishedAt": "2026-12-28T10:43:21Z",
+        "sdkVersion": "1.39.0",
+        "releaseNotesUrl": "https://github.com/Vencite/LoupixDeck.Plugin.HomeAssistant/releases/tag/v1.0.0",
         "packages": [
           {
             "platform": "any",
-            "fileName": "homeassistant-0.1.0-any.zip",
-            "downloadUrl": "https://github.com/Vencite/LoupixDeck.Plugin.HomeAssistant/releases/download/v0.1.0/homeassistant-0.1.0-any.zip",
-            "sha256": "092765a1612388dae9ac8f3b18198e099d7f950972b64439595a23e3c4cc2590"
+            "fileName": "homeassistant-1.0.0-any.zip",
+            "downloadUrl": "https://github.com/Vencite/LoupixDeck.Plugin.HomeAssistant/releases/download/v1.0.0/homeassistant-1.0.0-any.zip",
+            "sha256": "5f6ff9a425af80da4fc91c8ed1ce0965ecb8653f648cb7a002ae288cfdcf4594"
           }
         ]
       }
@@ -692,17 +692,17 @@
       "minSdkVersion": "1.26.0",
       "commandPrefixes": [ "PowerToys." ],
       "release": {
-        "version": "0.2.1",
-        "tag": "v0.2.1",
-        "publishedAt": "2026-09-29T06:22:08Z",
-        "sdkVersion": "1.26.0",
-        "releaseNotesUrl": "https://github.com/Vencite/LoupixDeck.Plugin.PowerToys/releases/tag/v0.2.1",
+        "version": "1.0.0",
+        "tag": "v1.0.0",
+        "publishedAt": "2026-12-28T10:43:44Z",
+        "sdkVersion": "1.39.0",
+        "releaseNotesUrl": "https://github.com/Vencite/LoupixDeck.Plugin.PowerToys/releases/tag/v1.0.0",
         "packages": [
           {
             "platform": "windows",
-            "fileName": "powertoys-0.2.1-windows.zip",
-            "downloadUrl": "https://github.com/Vencite/LoupixDeck.Plugin.PowerToys/releases/download/v0.2.1/powertoys-0.2.1-windows.zip",
-            "sha256": "af91759d007929931f57822de9445046a12e65d54d2b9e854ccfa7b7b6cea29e"
+            "fileName": "powertoys-1.0.0-windows.zip",
+            "downloadUrl": "https://github.com/Vencite/LoupixDeck.Plugin.PowerToys/releases/download/v1.0.0/powertoys-1.0.0-windows.zip",
+            "sha256": "b4aa91f058d52a8bdc0def40439d83c807dd986ea1b214cba07e03fb07dca8d4"
           }
         ]
       }
@@ -904,17 +904,17 @@
         "MediaSession."
       ],
       "release": {
-        "version": "0.1.0",
-        "tag": "v0.1.0",
-        "publishedAt": "2026-09-29T06:32:12Z",
-        "sdkVersion": "1.26.0",
-        "releaseNotesUrl": "https://github.com/Vencite/LoupixDeck.Plugin.MediaSession/releases/tag/v0.1.0",
+        "version": "1.0.0",
+        "tag": "v1.0.0",
+        "publishedAt": "2026-12-28T10:43:22Z",
+        "sdkVersion": "1.39.0",
+        "releaseNotesUrl": "https://github.com/Vencite/LoupixDeck.Plugin.MediaSession/releases/tag/v1.0.0",
         "packages": [
           {
             "platform": "windows",
-            "fileName": "mediasession-0.1.0-windows.zip",
-            "downloadUrl": "https://github.com/Vencite/LoupixDeck.Plugin.MediaSession/releases/download/v0.1.0/mediasession-0.1.0-windows.zip",
-            "sha256": "1d62404f164a7df8eeecdbcc4cdbf61c3dee6756954789232d28d8a32033218f"
+            "fileName": "mediasession-1.0.0-windows.zip",
+            "downloadUrl": "https://github.com/Vencite/LoupixDeck.Plugin.MediaSession/releases/download/v1.0.0/mediasession-1.0.0-windows.zip",
+            "sha256": "e914888a8bfe32d52032851a20d7738bf814e42e4b00df4dcfa5f7e6e5c9c20d"
           }
         ]
       }
