@@ -11,6 +11,7 @@ using LoupixDeck.Models.Layers;
 using LoupixDeck.PluginSdk;
 using LoupixDeck.Services.Actions;
 using LoupixDeck.Services.Animation;
+using LoupixDeck.Services.AppLauncher;
 using LoupixDeck.Services.Commands;
 using LoupixDeck.Services.Companion;
 using LoupixDeck.Services.History;
@@ -140,21 +141,27 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
             return found;
 
         // Single lights or scenes are only among the actions, and agents tend to stop at this list.
-        int actions = (await LoadActions(host, TargetOf(control))).Count(a => Matches(search, a.Path));
+        int actions = (await LoadActions(host, TargetOf(control))).Count(a => Matches(search, a.Path))
+                      + (await LoadApps(host)).Count(a => Matches(search, a.Path));
         return actions == 0 ? found : found with { Hint = $"No command found, but list_actions has {actions} for this search." };
     });
 
     [McpServerTool(Name = "list_actions", ReadOnly = true, OpenWorld = false)]
     [Description("Lists ready-made actions from the command menu, including what plugins offer right now, for example each " +
-                 "Home Assistant light or OBS scene. Pass a path as action. On a dial, an action without a command fills turn left, turn right and press at once.")]
+                 "Home Assistant light or OBS scene, and the programs installed on the computer, under Applications. Pass a path as action. " +
+                 "On a dial, an action without a command fills turn left, turn right and press at once. A program on a key brings its icon.")]
     public Task<SearchResult<ActionSummary>> ListActions(
         [Description("Words to look for in the path. Omit for all.")] string search = null,
         [Description("The kind of control the action is for.")] ControlKind control = ControlKind.Key,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
     {
-        IReadOnlyList<(string Path, MenuEntry Entry)> actions = await LoadActions(FindDevice(device), TargetOf(control));
+        DeviceHost host = FindDevice(device);
+        IReadOnlyList<(string Path, MenuEntry Entry)> actions = await LoadActions(host, TargetOf(control));
+        IReadOnlyList<(string Path, InstalledApp App)> apps = await LoadApps(host);
         return Limit(actions.Where(a => Matches(search, a.Path))
-            .Select(a => new ActionSummary(a.Path, a.Entry.IsCommandGroup ? null : a.Entry.Command, a.Entry.Description)), MaxResults);
+            .Select(a => new ActionSummary(a.Path, a.Entry.IsCommandGroup ? null : a.Entry.Command, a.Entry.Description))
+            .Concat(apps.Where(a => Matches(search, a.Path))
+                .Select(a => new ActionSummary(a.Path, LaunchAppCommand.CommandName, $"Starts {a.App.Target}"))), MaxResults);
     });
 
     [McpServerTool(Name = "search_icons", ReadOnly = true, OpenWorld = false)]
@@ -492,7 +499,12 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
     /// <summary>What goes on a control: the row the action panel would assign, and the value of a command
     /// that asks for it (a shell command line or a web address).</summary>
     /// <param name="Folder">The folder a key opens; Item is then only its command.</param>
-    private sealed record Assignment(ActionPanelItemViewModel Item, string Value, CustomFolder Folder = null);
+    /// <param name="App">The program a control starts; Item is then only its command and name.</param>
+    private sealed record Assignment(ActionPanelItemViewModel Item, string Value, CustomFolder Folder = null, InstalledApp App = null)
+    {
+        /// <summary>What the action panel would drag onto a control.</summary>
+        public PanelItemViewModel Row => App != null ? new AppPanelItemViewModel(App) : Item;
+    }
 
     private static ButtonTargets TargetOf(ControlKind control) => control switch
     {
@@ -510,7 +522,9 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         if (command == null && parameters is { Count: > 0 })
             throw new McpException("parameters need a command.");
         if (action != null)
-            return new Assignment(await FindAction(host, action, target), null);
+            return await FindApp(host, action) is { } app
+                ? new Assignment(new ActionPanelItemViewModel(new MenuEntry(app.Name, LaunchAppCommand.CommandName)), null, App: app)
+                : new Assignment(await FindAction(host, action, target), null);
         if (command == null)
             return null;
 
@@ -523,7 +537,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
             ? service.AssignAsync(new FolderNodeViewModel(assignment.Folder, null), target)
         : assignment.Value != null
             ? service.AssignAsync(assignment.Item, target, assignment.Value)
-            : service.AssignAsync(assignment.Item, target);
+            : service.AssignAsync(assignment.Row, target);
 
     private const string AllStates = "*";
 
@@ -549,7 +563,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
 
             bool added = assignment.Folder != null
                 ? await service.AppendAsync(new FolderNodeViewModel(assignment.Folder, null), button)
-                : await service.AppendAsync(assignment.Item, button, assignment.Value);
+                : await service.AppendAsync(assignment.Row, button, assignment.Value);
             if (added)
                 host.Provider.GetRequiredService<ICommandStateMaterializer>().Reconcile(button);
             return added;
@@ -567,7 +581,9 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
     private static CommandBinding BindingOf(DeviceHost host, Assignment assignment)
     {
         CommandBinding binding;
-        if (assignment.Value == null)
+        if (assignment.App != null)
+            binding = AppAssignment.BuildLaunchCommand(assignment.App);
+        else if (assignment.Value == null)
             binding = CommandBinding.Of(host.Provider.GetRequiredService<ICommandBuilder>().CreateCallFromMenuEntry(assignment.Item.Entry));
         else if (PanelParameterPrompts.TryBuild(assignment.Item.Entry.Command, assignment.Value, out string built, out _))
             binding = built;
@@ -664,6 +680,24 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         return item;
     }
 
+    private const string AppsGroup = "Applications";
+
+    /// <summary>The programs of the application picker, each with its path among the actions.</summary>
+    private static async Task<IReadOnlyList<(string Path, InstalledApp App)>> LoadApps(DeviceHost host)
+    {
+        IReadOnlyList<InstalledApp> found = await host.Provider.GetRequiredService<IAppDiscoveryService>().GetAppsAsync(McpCalls.Cancellation);
+        return NumberRepeats(host.Provider.GetRequiredService<ICustomAppStore>().Apps.Concat(found)
+            .Where(static a => !string.IsNullOrWhiteSpace(a.Name) && !string.IsNullOrWhiteSpace(a.Target))
+            .DistinctBy(static a => a.Identity).OrderBy(static a => a.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(static a => (AppsGroup + PathSeparator + a.Name, a)));
+    }
+
+    /// <summary>The program an action path stands for, or null when it is not one.</summary>
+    private static async Task<InstalledApp> FindApp(DeviceHost host, string path) =>
+        path.StartsWith(AppsGroup + PathSeparator, StringComparison.Ordinal)
+            ? (await LoadApps(host)).FirstOrDefault(a => a.Path == path).App
+            : null;
+
     /// <summary>Two devices of a plugin can have the same name. Their paths get a number, or only the
     /// first one could ever be chosen.</summary>
     public static IReadOnlyList<(string Path, T Entry)> NumberRepeats<T>(IEnumerable<(string Path, T Entry)> actions)
@@ -722,7 +756,10 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         if (guarded.Count == 0)
             return;
 
-        IEnumerable<string> shown = assignment.Value != null
+        // The stored target is escaped and hard to read.
+        IEnumerable<string> shown = assignment.App != null
+            ? [$"{assignment.Item.Entry.Command}: {assignment.App.Name}", assignment.App.Target]
+            : assignment.Value != null
             ? [$"{assignment.Item.Entry.Command}: {assignment.Value}"]
             : guarded.Select(static c => c.ToLegacyString());
         await Ask(Loc.Tr("Mcp_ApprovalTitle"), "Mcp_ApprovalMessage", shown, NameOf(host), place);

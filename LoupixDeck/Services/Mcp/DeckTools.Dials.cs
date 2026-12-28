@@ -224,7 +224,7 @@ public sealed partial class DeckTools
         {
             HashSet<LayerBase> before = [.. canvas.Layers];
             if (!await host.Provider.GetRequiredService<IPanelAssignmentService>()
-                    .AssignToStripSegmentAsync(assignment.Item, target, zone - 1, assignment.Value))
+                    .AssignToStripSegmentAsync(assignment.Row, target, zone - 1, assignment.Value))
                 throw new McpException("The command cannot be put on a strip.");
             foreach (LayerBase layer in canvas.Layers.Where(l => !before.Contains(l)))
             {
