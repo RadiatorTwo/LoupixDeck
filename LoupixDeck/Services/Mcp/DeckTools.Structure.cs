@@ -565,9 +565,10 @@ public sealed partial class DeckTools
             Dictionary<string, string> renames = new(StringComparer.OrdinalIgnoreCase);
             foreach (PackageMacroStatus macro in analysis.ConflictingMacros)
             {
-                string renamed = macro.Name;
+                // Brackets are not allowed in the name of a macro, so the names are those of the import dialog.
+                string renamed = MacroManager.ImportedName(macro.Name);
                 for (int i = 2; macros.Get(renamed) != null || renames.ContainsValue(renamed); i++)
-                    renamed = $"{macro.Name} ({i})";
+                    renamed = MacroManager.ImportedName(macro.Name, i);
                 renames[macro.Name] = renamed;
             }
 
