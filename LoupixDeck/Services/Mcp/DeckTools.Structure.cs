@@ -485,7 +485,7 @@ public sealed partial class DeckTools
             throw new McpException("The file already exists, or its folder does not.");
         Profile profile = deck.Profile;
         TouchButtonPage touchPage = kind == PackageKind.TouchPage ? FindPage(deck, page) : null;
-        await Ask(Loc.Tr("Mcp_ExportTitle"), "Mcp_ExportMessage", file,
+        await Ask(Loc.Tr("Mcp_ExportTitle"), "Mcp_ExportMessage", [file],
             kind switch { PackageKind.Profile => profile.Name, PackageKind.Workspace => deck.Workspace.Name, _ => touchPage.PageName });
 
         IProfilePackageService packages = host.Provider.GetRequiredService<IProfilePackageService>();
@@ -510,8 +510,8 @@ public sealed partial class DeckTools
 
     private async Task AskToDelete(DeviceHost host, string what, IReadOnlyList<CompanionLossEntry> losses)
     {
-        string shown = losses.Count == 0 ? what
-            : $"{what}\n{Loc.Tr("Confirm_CompanionPagesLost")}\n{CompanionImpact.Describe(losses).ReplaceLineEndings("\n")}";
+        IEnumerable<string> shown = losses.Count == 0 ? [what]
+            : [what, Loc.Tr("Confirm_CompanionPagesLost"), .. losses.Select(static l => CompanionImpact.Describe([l]))];
         await Ask(Loc.Tr("Mcp_DeleteTitle"), "Mcp_DeleteMessage", shown, NameOf(host));
         EnsureNoDialog();
         EnsureRunning(host);

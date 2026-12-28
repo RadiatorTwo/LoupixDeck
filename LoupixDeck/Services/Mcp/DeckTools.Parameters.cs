@@ -101,7 +101,7 @@ public sealed partial class DeckTools
         CommandBinding after = new(before.Select((c, i) => i == command - 1 ? segment.Call : c));
         ICommandRegistry registry = host.Provider.GetRequiredService<ICommandRegistry>();
         if (GuardedCommands.Contains(registry, segment.Call.Name))
-            await Ask(Loc.Tr("Mcp_ApprovalTitle"), "Mcp_ApprovalMessage", segment.Call.ToLegacyString(), NameOf(host), slot.Place);
+            await Ask(Loc.Tr("Mcp_ApprovalTitle"), "Mcp_ApprovalMessage", [segment.Call.ToLegacyString()], NameOf(host), slot.Place);
 
         // The plugin or the user may have taken a while.
         EnsureNoDialog();

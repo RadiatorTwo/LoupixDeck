@@ -252,6 +252,9 @@ public sealed partial class DeckTools
         EnsureLocalPath(path);
         if (!File.Exists(path) || !VideoExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
             throw new McpException($"There is no such video file. It has to be one of: {string.Join(' ', VideoExtensions)}.");
+        // Linux allows it in names, but the path goes to ffmpeg in quotes.
+        if (path.Contains('"'))
+            throw new McpException("The path of a video must not contain quotation marks.");
         if (!FfmpegDetector.IsAvailable())
             throw new McpException("Videos need ffmpeg. The user can install it in LoupixDeck under Settings, Screensaver.");
     }

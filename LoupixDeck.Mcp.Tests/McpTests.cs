@@ -3,10 +3,12 @@ using System.Net.Http.Headers;
 using System.Net.Sockets;
 using System.Text;
 using Avalonia.Media;
+using LoupixDeck.Commands.Base;
 using LoupixDeck.Models;
 using LoupixDeck.Models.Layers;
 using LoupixDeck.Models.Macros;
 using LoupixDeck.Services;
+using LoupixDeck.Services.Commands;
 using LoupixDeck.Services.Macros;
 using LoupixDeck.Services.Mcp;
 using ModelContextProtocol;
@@ -23,7 +25,7 @@ public sealed class McpTests : IDisposable
 
     private sealed class NoApproval : IMcpApproval
     {
-        public Task<bool> AskAsync(string title, string message, bool mayPause = false) => Task.FromResult(false);
+        public Task<bool> AskAsync(string title, string message, bool mayPause = false, CancellationToken cancellation = default) => Task.FromResult(false);
         public DateTimeOffset? PausedUntil { get; private set; } = DateTimeOffset.MaxValue;
         public void EndPause() => PausedUntil = null;
         public event Action PauseChanged { add { } remove { } }
@@ -164,15 +166,42 @@ public sealed class McpTests : IDisposable
 
     [Theory]
     [InlineData("System.Shell: notepad", true)]
-    [InlineData("System.PasteText(a\nb)", true)]
+    [InlineData("Page 1\n\nIt only shows the time.", false)]
     [InlineData("a\u202Eb", false)]
     [InlineData("a\u0007b", false)]
-    public void Only_commands_the_dialog_can_show_are_asked_about(string command, bool showable) =>
-        Assert.Equal(showable, GuardedCommands.IsShowable(command));
+    [InlineData("a\U000E0041b", false)]
+    public void Names_and_values_in_a_question_have_to_be_plain(string text, bool plain) =>
+        Assert.Equal(plain, GuardedCommands.IsPlain(text));
 
     [Fact]
-    public void A_very_long_command_is_not_asked_about() =>
-        Assert.False(GuardedCommands.IsShowable(new string('a', GuardedCommands.MaxLength + 1)));
+    public void A_line_break_in_a_command_is_shown_as_a_sign() =>
+        Assert.Equal("System.PasteText(a ↵ b ↵ c)", GuardedCommands.OnOneLine("System.PasteText(a\nb\r\nc)"));
+
+    private sealed class FixedCommands(params string[] names) : ICommandProvider
+    {
+        public IEnumerable<RegisteredCommand> GetCommands() => names.Select(static n =>
+            new RegisteredCommand { CommandName = n, Info = new CommandInfo { CommandName = n, Group = "Device Control" } });
+    }
+
+    [Fact]
+    public void Playing_a_video_needs_approval_but_other_device_commands_do_not()
+    {
+        CommandRegistry registry = new([new FixedCommands("System.PlayVideo", "System.NextPage")], null);
+        registry.Initialize();
+        Assert.True(GuardedCommands.Contains(registry, "System.PlayVideo"));
+        Assert.False(GuardedCommands.Contains(registry, "System.NextPage"));
+        Assert.True(GuardedCommands.Contains(registry, "unknown"));
+    }
+
+    [Fact]
+    public async Task A_question_is_not_asked_once_the_access_is_gone()
+    {
+        McpApproval approval = new();
+        approval.Pause(TimeSpan.FromMinutes(10));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            approval.AskAsync("title", "message", mayPause: true, new CancellationToken(true)));
+        Assert.True(await approval.AskAsync("title", "message", mayPause: true));
+    }
 
     [Fact]
     public void A_restyled_key_keeps_the_state_it_shows()
@@ -198,7 +227,7 @@ public sealed class McpTests : IDisposable
              {"StepType":"PasteText","Text":"b","PasteKeys":"Win+R"},
              {"StepType":"Prompt","Message":"m","DefaultValue":"secret"}]
             """);
-        string[] lines = MacroSteps.Describe(macro).Split('\n');
+        string[] lines = [.. MacroSteps.Describe(macro).Select(GuardedCommands.OnOneLine)];
 
         Assert.Equal(3, lines.Length);
         Assert.Contains("a ↵ 2. Delay", lines[0]);
@@ -222,9 +251,12 @@ public sealed class McpTests : IDisposable
     [Fact]
     public void An_approval_text_has_to_fit_the_dialog()
     {
-        Assert.True(GuardedCommands.IsShowable(string.Join('\n', Enumerable.Repeat("1. Delay: 5 ms", GuardedCommands.MaxLines))));
-        Assert.False(GuardedCommands.IsShowable(string.Join('\n', Enumerable.Repeat("x", GuardedCommands.MaxLines + 1))));
-        Assert.False(GuardedCommands.IsShowable(new string('x', GuardedCommands.MaxLength + 1)));
+        Assert.True(GuardedCommands.Fits(string.Join('\n', Enumerable.Repeat("1. Delay: 5 ms", GuardedCommands.MaxLines))));
+        Assert.False(GuardedCommands.Fits(string.Join('\n', Enumerable.Repeat("x", GuardedCommands.MaxLines + 1))));
+        int room = GuardedCommands.MaxLines * GuardedCommands.LineLength;
+        Assert.True(GuardedCommands.Fits(new string('x', room - 1)));
+        Assert.False(GuardedCommands.Fits(new string('x', room)));
+        Assert.False(GuardedCommands.Fits(new string('W', room / 2)));
     }
 
     [Fact]

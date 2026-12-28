@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -11,6 +13,7 @@ public static class McpCalls
     private sealed class CallInfo
     {
         public string Workspace { get; set; }
+        public CancellationToken Cancellation { get; init; }
     }
 
     private static readonly AsyncLocal<CallInfo> Current = new();
@@ -24,13 +27,19 @@ public static class McpCalls
             && FindUnknown(tool.ProtocolTool.InputSchema, JsonSerializer.SerializeToElement(arguments, McpJsonUtilities.DefaultOptions)) is { } unknown)
             return new CallToolResult { IsError = true, Content = [new TextContentBlock { Text = unknown + " Nothing was changed." }] };
 
-        CallInfo call = new();
+        // Stopping comes first when the user turns the server off or renews the token; the request itself ends later.
+        using CancellationTokenSource revoked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken,
+            context.Services?.GetService<IHostApplicationLifetime>()?.ApplicationStopping ?? CancellationToken.None);
+        CallInfo call = new() { Cancellation = revoked.Token };
         Current.Value = call;
-        CallToolResult result = await next(context, cancellationToken);
+        CallToolResult result = await next(context, revoked.Token);
         if (call.Workspace != null)
             result.Content = [.. result.Content, new TextContentBlock { Text = $"Workspace: {call.Workspace}" }];
         return result;
     };
+
+    /// <summary>Cancelled when the agent of the running call gives up or loses its access. It must not change anything from then on.</summary>
+    public static CancellationToken Cancellation => Current.Value?.Cancellation ?? CancellationToken.None;
 
     /// <summary>Notes the workspace a running call works on, as Profile/Workspace.</summary>
     public static void ReportWorkspace(string name)

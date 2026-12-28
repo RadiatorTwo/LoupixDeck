@@ -129,7 +129,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         ICommandParameterOptions options = services.GetRequiredService<ICommandParameterOptions>();
         ICommandRegistry registry = services.GetRequiredService<ICommandRegistry>();
         SearchResult<CommandSummary> found = Limit(registry.GetAll()
-            .Where(c => c.Info != null && (IdCommands.Contains(c.CommandName) || (!c.HiddenFromMenu && !c.Info.Hidden)) && WorksOn(host, c, TargetOf(control))
+            .Where(c => c.Info != null && IsOffered(c) && WorksOn(host, c, TargetOf(control))
                         && Matches(search, c.CommandName, c.Info.DisplayName, c.Info.Group, c.Info.Description))
             .Select(c => new CommandSummary(c.CommandName, c.Info.DisplayName, c.Info.Group, c.Info.Description,
                 c.Info.OwnerPluginId, GuardedCommands.Contains(registry, c.CommandName),
@@ -560,6 +560,10 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
             : binding;
     }
 
+    /// <summary>Hidden commands are for tests, or the menu offers them filled in; those are among the actions.</summary>
+    private static bool IsOffered(RegisteredCommand command) =>
+        IdCommands.Contains(command.CommandName) || (!command.HiddenFromMenu && !command.Info.Hidden);
+
     /// <summary>The panel row for a command, and the value of one that asks for it.</summary>
     private static (ActionPanelItemViewModel Item, string Value) BuildCommand(DeviceHost host, string name,
         Dictionary<string, string> given, string label, ButtonTargets target)
@@ -568,6 +572,8 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         // Never pass an unknown name on: the command service would run it through the shell.
         if (registry.Get(name) is not { Info: { } info } registered)
             throw new McpException($"There is no command '{name}'. Use list_commands.");
+        if (!IsOffered(registered))
+            throw new McpException($"'{name}' cannot be assigned by name. See if list_actions has it.");
         if (!WorksOn(host, registered, target))
             throw new McpException($"'{name}' does not work on this control of this deck.");
 
@@ -688,9 +694,9 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         if (guarded.Count == 0)
             return;
 
-        string shown = assignment.Value != null
-            ? $"{assignment.Item.Entry.Command}: {assignment.Value}"
-            : string.Join('\n', guarded.Select(static c => c.ToLegacyString()));
+        IEnumerable<string> shown = assignment.Value != null
+            ? [$"{assignment.Item.Entry.Command}: {assignment.Value}"]
+            : guarded.Select(static c => c.ToLegacyString());
         await Ask(Loc.Tr("Mcp_ApprovalTitle"), "Mcp_ApprovalMessage", shown, NameOf(host), place);
     }
 
@@ -698,14 +704,19 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
     /// something is always asked.</summary>
     private static readonly string[] PausableQuestions = ["Mcp_ApprovalMessage", "Mcp_MacroCreateMessage", "Mcp_MacroReplaceMessage"];
 
-    /// <summary>Asks the user; throws unless they allow it. <paramref name="shown"/> is the last argument of
-    /// the message and has to fit the dialog as it is, so nothing in it stays unseen.</summary>
-    private async Task Ask(string title, string messageKey, string shown, params string[] arguments)
+    /// <summary>Asks the user; throws unless they allow it. <paramref name="shown"/> is the last argument of the message, line by line.
+    /// Everything has to be visible as it is: a name or value must neither look like text of the question nor push the rest off the screen.</summary>
+    private async Task Ask(string title, string messageKey, IEnumerable<string> shown, params string[] arguments)
     {
-        if (!GuardedCommands.IsShowable(shown) || !arguments.All(GuardedCommands.IsShowable))
-            throw new McpException($"This cannot be shown to the user for approval. Keep it under {GuardedCommands.MaxLength} characters " +
-                                   $"and {GuardedCommands.MaxLines} lines, without control characters.");
-        if (!await approval.AskAsync(title, Loc.Tr(messageKey, [.. arguments, shown]), PausableQuestions.Contains(messageKey)))
+        string[] lines = [.. shown.Select(GuardedCommands.OnOneLine)];
+        if (!lines.Concat(arguments).All(GuardedCommands.IsPlain))
+            throw new McpException("This cannot be shown to the user for approval: a name or value in it has line breaks or other control " +
+                                   "characters. It may be the name of the page, profile, workspace or folder. Nothing was changed.");
+        string message = Loc.Tr(messageKey, [.. arguments, string.Join('\n', lines)]);
+        if (!GuardedCommands.Fits(message))
+            throw new McpException("This is too long to be shown to the user for approval. The whole question may have " +
+                                   $"{GuardedCommands.MaxLines} lines of about {GuardedCommands.LineLength} characters. Nothing was changed.");
+        if (!await approval.AskAsync(title, message, PausableQuestions.Contains(messageKey), McpCalls.Cancellation))
             throw new McpException("The user did not allow this. Nothing was changed.");
     }
 
@@ -800,9 +811,11 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
             throw new McpException(FormattableString.Invariant($"{parameter} has to be between {min} and {max}."));
     }
 
-    /// <summary>An open editor holds the same key and would mix its changes with the agent's.</summary>
+    /// <summary>An open editor holds the same key and would mix its changes with the agent's. Also stops a call whose access was taken
+    /// back while it waited.</summary>
     private static void EnsureNoDialog()
     {
+        McpCalls.Cancellation.ThrowIfCancellationRequested();
         if (WindowHelper.GetMainWindow()?.OwnedWindows.FirstOrDefault(static w => w is { IsVisible: true, IsDialog: true }) is { } dialog)
             throw new McpException($"The window '{dialog.Title}' is open in LoupixDeck and blocks edits. Ask the user to close it, then try again.");
     }

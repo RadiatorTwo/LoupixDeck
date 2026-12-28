@@ -192,13 +192,13 @@ public sealed partial class DeckTools
             string deckName = operation == CompanionOperation.DeleteGroup ? null
                 : companions.GetKnownDevices().FirstOrDefault(d => d.Key == deck)?.DisplayName
                   ?? throw new McpException($"There is no deck '{deck}'. Use get_companions.");
-            await Ask(Loc.Tr("Mcp_CompanionTitle"), "Mcp_CompanionMessage", operation switch
+            await Ask(Loc.Tr("Mcp_CompanionTitle"), "Mcp_CompanionMessage", [operation switch
             {
                 CompanionOperation.SetMaster => Loc.Tr("Mcp_CompanionSetMaster", deckName),
                 CompanionOperation.AddCompanion => Loc.Tr("Mcp_CompanionAdd", deckName),
                 CompanionOperation.RemoveCompanion => Loc.Tr("Mcp_CompanionRemove", deckName),
                 _ => Loc.Tr("Mcp_CompanionDelete")
-            }, target.Name);
+            }], target.Name);
             EnsureNoDialog();
         }
 
@@ -261,7 +261,7 @@ public sealed partial class DeckTools
 
     [McpServerTool(Name = "set_macro", Destructive = true, OpenWorld = false)]
     [Description("Creates a macro, or replaces all steps of the one with that name, after the user has approved the steps. To run it " +
-                 "from a control, assign the command System.Macro with the name of the macro. Undo does not cover macros.")]
+                 "from a control, assign its action from list_actions. Undo does not cover macros.")]
     public Task<string> SetMacro(
         [Description("Name of the macro, without ( ) , and &.")] string name,
         [Description("""
@@ -309,7 +309,7 @@ public sealed partial class DeckTools
         IMacroManager macros = Macros();
         EnsureNoDialog();
         Macro target = macros.Get(name) ?? throw new McpException($"There is no macro '{name}'. Use list_macros.");
-        await Ask(Loc.Tr("Mcp_DeleteTitle"), "Mcp_DeleteMacroMessage", target.Name);
+        await Ask(Loc.Tr("Mcp_DeleteTitle"), "Mcp_DeleteMacroMessage", [target.Name]);
         EnsureNoDialog();
         macros.ReplaceAll(macros.Macros.Where(m => m != target));
         return "Deleted.";
@@ -333,7 +333,7 @@ public sealed partial class DeckTools
         Deck deck = FindDeck(device, null);
         DeviceHost host = deck.Host;
         CommandSlot slot = FindCommands(deck, control, number, gesture, page, folder);
-        await Ask(Loc.Tr("Mcp_PressTitle"), "Mcp_PressMessage", slot.Commands.ToLegacyString(), NameOf(host), slot.Place);
+        await Ask(Loc.Tr("Mcp_PressTitle"), "Mcp_PressMessage", [slot.Commands.ToLegacyString()], NameOf(host), slot.Place);
         EnsureRunning(host);
 
         // Off the UI thread, like a real press: a command may wait for the deck or for this thread.
@@ -389,7 +389,7 @@ public static class MacroSteps
         (JArray)JObject.Parse(macros.SerializeSubset([macro]))["Macros"][0]["Steps"];
 
     /// <summary>Every step on its own line, with everything it types or runs: the user decides by this text.</summary>
-    public static string Describe(Macro macro) => string.Join('\n', macro.Steps.Select((s, i) =>
+    public static IEnumerable<string> Describe(Macro macro) => macro.Steps.Select((s, i) =>
     {
         string extra = s switch
         {
@@ -398,9 +398,8 @@ public static class MacroSteps
                 .Where(static t => !string.IsNullOrEmpty(t))) is { Length: > 0 } values => $" ({values})",
             _ => string.Empty
         };
-        // A line break inside a value could pass for another step.
-        return $"{i + 1}. {s.TypeText}: {s.ValueText}{extra}".ReplaceLineEndings(" ↵ ");
-    }));
+        return $"{i + 1}. {s.TypeText}: {s.ValueText}{extra}";
+    });
 
     private static string FindUnknown(JObject given, JObject read)
     {
