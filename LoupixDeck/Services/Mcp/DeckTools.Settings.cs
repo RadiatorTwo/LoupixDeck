@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Text.Json.Serialization;
 using Avalonia.Media;
 using LoupixDeck.Commands.Base;
+using LoupixDeck.Localization;
 using LoupixDeck.Models;
 using LoupixDeck.Models.Converter;
 using LoupixDeck.PluginSdk;
@@ -212,22 +213,58 @@ public sealed partial class DeckTools
 
     [McpServerTool(Name = "list_plugins", ReadOnly = true, OpenWorld = false)]
     [Description("Lists the installed plugins with their state, and the side strips and screensavers they offer. " +
-                 "Their commands are in list_commands and list_actions. A plugin is enabled for each deck by the user in the " +
-                 "settings; the commands and actions of one that is not enabled are not offered on this deck.")]
+                 "Their commands are in list_commands and list_actions. A plugin is enabled for each deck, in the settings or with " +
+                 "enable_plugin; the commands and actions of one that is not enabled are not offered on this deck.")]
     public Task<IReadOnlyList<PluginSummary>> ListPlugins(
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi<IReadOnlyList<PluginSummary>>(() =>
     {
         DeviceHost host = FindDevice(device);
-        return
-        [
-            .. host.Provider.GetRequiredService<IPluginManager>().Plugins.Select(p => new PluginSummary(
-                p.Manifest?.Id, p.Manifest?.Name, p.Manifest?.Version, p.Status.ToString(), IsEnabled(host, p.Manifest?.Id), p.FailureReason,
-                [.. p.SideStripProviders.Select(static s => new OfferSummary(s.Id, s.Title))],
-                [.. p.ScreensaverProviders.Select(static s => new OfferSummary(s.Id, s.Title))]))
-        ];
+        return [.. host.Provider.GetRequiredService<IPluginManager>().Plugins.Select(p => Describe(host, p))];
+    });
+
+    [McpServerTool(Name = "enable_plugin", Destructive = true, Idempotent = true, OpenWorld = false)]
+    [Description("Enables or disables an installed plugin for one deck, which needs the user's approval. An enabled plugin offers its " +
+                 "commands and actions on that deck. Controls that use a disabled one do nothing until it is enabled again. " +
+                 "Plugins are installed and removed by the user.")]
+    public Task<PluginSummary> EnablePlugin(
+        [Description("Plugin id from list_plugins.")] string plugin,
+        [Description("False disables it.")] bool enabled = true,
+        [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
+    {
+        DeviceHost host = FindDevice(device);
+        EnsureNoDialog();
+        if (string.IsNullOrWhiteSpace(plugin))
+            throw new McpException("Give the id of the plugin from list_plugins.");
+        LoadedPlugin found = Find();
+        string id = found.Manifest.Id;
+        if (IsEnabled(host, id) == enabled)
+            return Describe(host, found);
+
+        await Ask(Loc.Tr("Mcp_PluginTitle"), enabled ? "Mcp_PluginEnableMessage" : "Mcp_PluginDisableMessage",
+            [$"{found.Manifest.Name} {found.Manifest.Version}", id], NameOf(host));
+        EnsureNoDialog();
+        EnsureRunning(host);
+
+        IPluginReloadService reload = host.Provider.GetRequiredService<IPluginReloadService>();
+        PluginActionResult result = enabled ? await reload.EnableAsync(id) : await reload.DisableAsync(id);
+        if (!result.Success)
+            throw new McpException(result.Message);
+        return Describe(host, Find());
+
+        // Loading and unloading replaces the entry.
+        LoadedPlugin Find() =>
+            host.Provider.GetRequiredService<IPluginManager>().Plugins
+                .FirstOrDefault(p => string.Equals(p.Manifest?.Id, plugin?.Trim(), StringComparison.OrdinalIgnoreCase))
+            ?? throw new McpException($"There is no plugin '{plugin}'. Use list_plugins; a plugin that is missing there has to be installed by the user.");
     });
 
     // ───────── Helpers ─────────
+
+    private static PluginSummary Describe(DeviceHost host, LoadedPlugin plugin) => new(
+        plugin.Manifest?.Id, plugin.Manifest?.Name, plugin.Manifest?.Version, plugin.Status.ToString(), IsEnabled(host, plugin.Manifest?.Id),
+        plugin.FailureReason,
+        [.. plugin.SideStripProviders.Select(static s => new OfferSummary(s.Id, s.Title))],
+        [.. plugin.ScreensaverProviders.Select(static s => new OfferSummary(s.Id, s.Title))]);
 
     /// <summary>Plugins are loaded once for all decks; each deck uses the ones enabled for it.</summary>
     private static bool IsEnabled(DeviceHost host, string pluginId) =>

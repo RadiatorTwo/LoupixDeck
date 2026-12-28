@@ -40,7 +40,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         "parameters of an assigned command with get_parameters and set_parameters. Change several keys " +
         "with one set_buttons call, which is one undo step, and several layers with one edit_layers call. copy_look gives other keys the same look. Check the result with render_page. " +
         "Colours are written #RRGGBB, or #AARRGGBB with AA for how opaque they are. Shell, launch and macro commands, " +
-        "macros and deleting a profile or workspace need the user's approval, so such a call may take up to two minutes.";
+        "macros, enabling a plugin and deleting a profile or workspace need the user's approval, so such a call may take up to two minutes.";
 
     /// <summary>The menu offers these with the profile or workspace filled in, so they are hidden there.</summary>
     private static readonly string[] IdCommands = ["System.ActivateProfile", "System.GotoWorkspace"];
