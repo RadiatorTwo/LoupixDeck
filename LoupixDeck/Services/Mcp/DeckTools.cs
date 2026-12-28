@@ -14,6 +14,7 @@ using LoupixDeck.Services.Animation;
 using LoupixDeck.Services.Commands;
 using LoupixDeck.Services.Companion;
 using LoupixDeck.Services.History;
+using LoupixDeck.Services.Macros;
 using LoupixDeck.Utils;
 using LoupixDeck.ViewModels.ActionPanel;
 using LoupixDeck.ViewModels.FolderPanel;
@@ -80,7 +81,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         Deck deck = FindDeck(device, workspace);
         DeviceHost host = deck.Host;
         LoupedeckConfig config = host.Controller.Config;
-        Lookup lookup = LookupOf(host);
+        Lookup lookup = LookupOf(deck);
         Workspace shown = deck.Workspace;
         bool part = page != null || key != null || folder != null;
         CustomFolder only = string.IsNullOrWhiteSpace(folder) ? null : FindFolder(deck, folder);
@@ -382,7 +383,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         }
 
         await Save(deck);
-        Lookup lookup = LookupOf(host);
+        Lookup lookup = LookupOf(deck);
         return [.. changed.DistinctBy(static c => c.Key).Select(c => Describe(c.Key, lookup, c.State, brief: true) with { Commands = c.Assigned ? Describe(c.State.Command, lookup) : null })];
     });
 
@@ -891,22 +892,47 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
 
     private static AssignedCommand Describe(CommandCall call, Lookup lookup) =>
         !lookup.Registry.Contains(call.Name) ? new AssignedCommand(ShellCommand.CommandName, [call.ToLegacyString()])
-        : new AssignedCommand(call.Name, call.GetParameters(lookup.Registry.Get(call.Name).Info), FindProblem(call, lookup.Config));
+        : new AssignedCommand(call.Name, call.GetParameters(lookup.Registry.Get(call.Name).Info), FindProblem(call, lookup));
 
-    /// <summary>What describing a command needs.</summary>
-    private sealed record Lookup(ICommandRegistry Registry, LoupedeckConfig Config);
+    /// <summary>What describing a command needs. Page numbers are those of <paramref name="Workspace"/>.</summary>
+    private sealed record Lookup(ICommandRegistry Registry, LoupedeckConfig Config, Workspace Workspace, IMacroManager Macros);
 
-    private static Lookup LookupOf(DeviceHost host) => new(host.Provider.GetRequiredService<ICommandRegistry>(), host.Controller.Config);
+    private static Lookup LookupOf(Deck deck) => new(deck.Host.Provider.GetRequiredService<ICommandRegistry>(),
+        deck.Host.Controller.Config, deck.Workspace, deck.Host.Provider.GetRequiredService<IMacroManager>());
 
-    /// <summary>Why a press would do nothing: the profile or workspace it switches to was deleted. Null when all is well.</summary>
-    public static string FindProblem(CommandCall call, LoupedeckConfig config)
+    private static readonly string[] TouchPageCommands = ["System.GotoPage", "System.TogglePage"];
+    private static readonly string[] MacroCommands = ["System.Macro", "System.StopMacro"];
+
+    /// <summary>Why a press would do nothing: what it switches to, opens or runs is not there. Null when all is well.</summary>
+    private static string FindProblem(CommandCall call, Lookup lookup)
     {
-        if (!IdCommands.Contains(call.Name))
-            return null;
-        bool toProfile = call.Name == IdCommands[0];
-        bool found = Guid.TryParse(call.GetParameters().FirstOrDefault()?.Trim(), out Guid id)
-                     && config.Profiles.Any(p => toProfile ? p.Id == id : p.Workspaces.Any(w => w.Id == id));
-        return found ? null : $"The {(toProfile ? "profile" : "workspace")} it switches to does not exist any more.";
+        string first = call.GetParameters().FirstOrDefault()?.Trim();
+        if (IdCommands.Contains(call.Name))
+        {
+            bool toProfile = call.Name == IdCommands[0];
+            bool found = Guid.TryParse(first, out Guid id)
+                         && lookup.Config.Profiles.Any(p => toProfile ? p.Id == id : p.Workspaces.Any(w => w.Id == id));
+            return found ? null : $"The {(toProfile ? "profile" : "workspace")} it switches to does not exist any more.";
+        }
+
+        if (TouchPageCommands.Contains(call.Name) || call.Name == "System.GotoRotaryPage")
+        {
+            bool touch = call.Name != "System.GotoRotaryPage";
+            int count = touch ? lookup.Workspace.TouchButtonPages.Count : lookup.Workspace.RotaryButtonPages.Count;
+            return int.TryParse(first, out int page) && page >= 1 && page <= count
+                ? null
+                : $"There is no {(touch ? "touch" : "dial")} page {first}. The workspace has {count}.";
+        }
+
+        if (call.Name == Folders.FolderCommand.OpenName)
+            return Folders.FolderCommand.TryParse(call, out Guid folder) && lookup.Workspace.EnumerateFolders().Any(f => f.Id == folder)
+                ? null
+                : "The folder it opens does not exist any more.";
+
+        if (MacroCommands.Contains(call.Name))
+            return first != null && lookup.Macros.Get(first) != null ? null : $"There is no macro '{first}'.";
+
+        return null;
     }
 
     private static ParameterSummary Describe(ParameterDescriptor parameter, ICommandParameterOptions options) => new(
