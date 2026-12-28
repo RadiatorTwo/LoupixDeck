@@ -133,7 +133,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         SearchResult<CommandSummary> found = Limit(registry.GetAll()
             .Where(c => c.Info != null && IsOffered(c) && WorksOn(host, c, TargetOf(control))
                         && Matches(search, c.CommandName, c.Info.DisplayName, c.Info.Group, c.Info.Description))
-            .Select(c => new CommandSummary(c.CommandName, c.Info.DisplayName, c.Info.Group, c.Info.Description,
+            .Select(c => new CommandSummary(c.CommandName, c.Info.DisplayName, c.Info.Group, WithHint(c.CommandName, c.Info.Description),
                 c.Info.OwnerPluginId, GuardedCommands.Contains(registry, c.CommandName),
                 [.. c.Info.Parameters.Select(p => Describe(p, options))])), MaxResults);
         if (found.Total > 0)
@@ -570,6 +570,15 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
             ? throw new McpException("The command cannot be used, or a value is not usable. Nothing was changed.")
             : binding;
     }
+
+    /// <summary>What the app shows next to a parameter rather than in the description of its command.</summary>
+    private static readonly Dictionary<string, string> ParameterHints = new()
+    {
+        ["DynamicText.Clock"] = "Format is a .NET date and time format, such as HH:mm or dd.MM.yyyy."
+    };
+
+    private static string WithHint(string command, string description) => !ParameterHints.TryGetValue(command, out string hint) ? description
+        : string.IsNullOrEmpty(description) ? hint : $"{description}. {hint}";
 
     /// <summary>Hidden commands are for tests, or the menu offers them filled in; those are among the actions.</summary>
     private static bool IsOffered(RegisteredCommand command) =>
