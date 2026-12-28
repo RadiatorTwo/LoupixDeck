@@ -862,12 +862,17 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
                     .. key.States.Select(s => brief || s == described ? Describe(key, s) : Describe(key, s) with
                     {
                         Label = DescribeLabel(s), Icon = DescribeIcon(s), Color = s.BackgroundEnabled ? s.BackColor.ToString() : null,
-                        Commands = OtherCommands(s, described, lookup), Layers = DescribeOtherLayers(s)
+                        Commands = OtherCommands(s, described, lookup), Layers = DescribeOtherLayers(s), Vibration = VibrationOf(s)
                     })
                 ]
                 : null,
-            DescribeOtherLayers(described));
+            DescribeOtherLayers(described), VibrationOf(described));
     }
+
+    /// <summary>The name of the vibration of a press, or null without one.</summary>
+    private static string VibrationOf(ButtonState state) => !state.VibrationEnabled
+        ? null
+        : Models.Converter.VibrationPatternCatalog.All.FirstOrDefault(p => p.Value == state.VibrationPattern)?.Name ?? state.VibrationPattern.ToString();
 
     private static LabelSummary DescribeLabel(ButtonState state) => TouchKeyLook.CaptionOf(state) is { } label
         ? new LabelSummary(label.Text, label.TextColor.ToString(), label.TextSize, label.PositionX, label.PositionY, IdOf(label),
@@ -988,14 +993,17 @@ public sealed record LedSummary(int Button, string Name, string State, string Co
 public sealed record PageSummary(int Page, string Name, bool Shown, IReadOnlyList<KeySummary> Keys, WallpaperSummary Wallpaper,
     WallpaperSummary LeftWallpaper, WallpaperSummary RightWallpaper, WallpaperSummary LandscapeWallpaper);
 
-/// <summary>Layers is only given when there is more than one label and one icon. See edit_layer.</summary>
+/// <summary>Layers is only given when there is more than one label and one icon. See edit_layer. Vibration is only
+/// given for a key that vibrates on a press.</summary>
 public sealed record KeySummary(int Key, string State, LabelSummary Label, IconSummary Icon, string Background,
-    IReadOnlyList<AssignedCommand> Commands, IReadOnlyList<StateSummary> States, IReadOnlyList<LayerSummary> Layers);
+    IReadOnlyList<AssignedCommand> Commands, IReadOnlyList<StateSummary> States, IReadOnlyList<LayerSummary> Layers,
+    string Vibration = null);
 
 /// <summary>One of several looks and commands of a key or LED button. AfterPress is what a press switches to. The look and
 /// commands are given for the states the button itself does not describe already, commands only when they differ; Color is the background or the light.</summary>
 public sealed record StateSummary(string Name, bool Shown, bool Default, string AfterPress, LabelSummary Label = null,
-    IconSummary Icon = null, string Color = null, IReadOnlyList<AssignedCommand> Commands = null, IReadOnlyList<LayerSummary> Layers = null);
+    IconSummary Icon = null, string Color = null, IReadOnlyList<AssignedCommand> Commands = null, IReadOnlyList<LayerSummary> Layers = null,
+    string Vibration = null);
 
 /// <summary>Size in pixels; X and Y from the centre of the key. LayerId is for edit_layer.</summary>
 public sealed record LabelSummary(string Text, string Color, int Size, int X, int Y, string LayerId, string Font = null, bool? Bold = null,
