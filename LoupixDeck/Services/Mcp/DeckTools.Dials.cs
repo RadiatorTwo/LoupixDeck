@@ -267,7 +267,8 @@ public sealed partial class DeckTools
             throw new McpException("clear removes every state, so do not give one.");
         if (append && command == null && action == null)
             throw new McpException("append needs a command.");
-        StateOf(target, state);
+        // Fixed before anything is awaited: a press may switch the state.
+        ButtonState edited = StateOf(target, state);
         Assignment assignment = await Resolve(host, command, parameters, action, null, ButtonTargets.SimpleButton);
         if (assignment == null && light == null && !clear)
             throw new McpException("Nothing to change was given.");
@@ -281,9 +282,14 @@ public sealed partial class DeckTools
         EnsureRunning(host);
         if (!deck.Exists || !ReferenceEquals(FindLed(deck, button), target))
             throw new McpException("The button is gone. Nothing was changed.");
+        if (!target.States.Contains(edited))
+            throw new McpException("The button was changed meanwhile. Nothing was changed.");
         if (clear)
+        {
             ButtonContentReset.ClearSimpleContent(target);
-        ButtonState edited = StateOf(target, state);
+            edited = target.ActiveState;
+        }
+
         if (assignment != null && !await AssignTo(host, assignment, target, edited, append))
             throw new McpException("The command cannot be put on this button.");
         if (!target.States.Contains(edited))

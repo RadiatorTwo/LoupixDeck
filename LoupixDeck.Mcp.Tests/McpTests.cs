@@ -272,4 +272,28 @@ public sealed class McpTests : IDisposable
         Assert.Equal(problem, McpCalls.FindUnknown(System.Text.Json.JsonDocument.Parse(schema).RootElement,
             System.Text.Json.JsonDocument.Parse(arguments).RootElement));
     }
+
+    [Fact]
+    public void Network_paths_are_refused_with_any_slashes()
+    {
+        foreach (string path in (string[])[@"\\server\a.png", "//server/a.png", @"\/server/a.png", @"/\server\a.png", "a.png", ""])
+            Assert.False(DeckTools.IsLocalPath(path), path);
+        Assert.True(DeckTools.IsLocalPath(Path.GetFullPath("a.png")));
+    }
+
+    [Fact]
+    public void A_folder_of_another_workspace_can_only_be_linked_on_purpose()
+    {
+        CustomFolder folder = new() { Name = "Elsewhere" };
+        Workspace shown = new(), other = new() { Folders = [folder] };
+        LoupedeckConfig config = new() { Profiles = [new Profile { Workspaces = [shown, other] }] };
+        config.ActiveProfileId = config.Profiles[0].Id;
+        config.ActiveWorkspaceId = shown.Id;
+        LoupixDeck.Services.Folders.CustomFolderService folders = new(config, null, null);
+
+        // Pasting a key relies on this to drop links to folders the workspace does not have.
+        Assert.False(folders.CanLink(folder.Id));
+        Assert.True(folders.CanLink(folder.Id, anyWorkspace: true));
+        Assert.False(folders.CanLink(Guid.NewGuid(), anyWorkspace: true));
+    }
 }

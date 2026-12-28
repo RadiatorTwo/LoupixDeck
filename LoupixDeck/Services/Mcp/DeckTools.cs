@@ -249,30 +249,31 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         TouchButtonPage targetPage = FindPage(deck, page, folder);
         string place = PlaceOf(deck, targetPage);
 
-        List<(KeyEdit Edit, TouchButton Key, TouchKeyLook Look, Assignment Assignment)> planned = [];
+        List<(KeyEdit Edit, TouchButton Key, ButtonState State, TouchKeyLook Look, Assignment Assignment)> planned = [];
         foreach (KeyEdit edit in edits)
         {
             TouchButton target = FindKey(deck, targetPage, edit.Key);
             TouchKeyLook look = edit.ToLook();
             if (look.FindError(keySize) is { } error)
                 throw new McpException($"Key {edit.Key}: {error}");
-            StateOf(target, edit.State);
+            // Fixed as well: a press may switch the state in the meantime.
+            ButtonState state = StateOf(target, edit.State);
             if (edit.Append && !edit.Assigns)
                 throw new McpException($"Key {edit.Key}: append needs a command.");
             byte? vibration = VibrationOf(host, edit.Vibration);
             if (!edit.Assigns && vibration == null && look == new TouchKeyLook())
                 throw new McpException($"Key {edit.Key}: nothing to change was given.");
             // A new command brings its own look, so only a restyled key can be checked beforehand.
-            if (!edit.Assigns && look.FindMissingPart(StateOf(target, edit.State)) is { } missing)
+            if (!edit.Assigns && look.FindMissingPart(state) is { } missing)
                 throw new McpException($"Key {edit.Key} has no {missing} of its own to style. If a plugin draws the key, change the " +
                                        "parameters of its command instead.");
 
-            planned.Add((edit, target, look, edit.OpenFolder != null
+            planned.Add((edit, target, state, look, edit.OpenFolder != null
                 ? LinkTo(deck, targetPage, edit)
                 : await Resolve(host, edit.Command, edit.Parameters, edit.Action, edit.Label, ButtonTargets.TouchButton)));
         }
 
-        foreach ((KeyEdit edit, _, _, Assignment assignment) in planned.Where(static p => p.Assignment != null))
+        foreach ((KeyEdit edit, _, _, _, Assignment assignment) in planned.Where(static p => p.Assignment != null))
             await Approve(host, Loc.Tr("Mcp_PlaceKey", place, edit.Key), assignment);
 
         // Plugins and questions may have taken a while.
@@ -280,6 +281,8 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         EnsureRunning(host);
         if (!deck.Exists || !deck.Workspace.EnumerateTouchLayouts().Contains(targetPage))
             throw new McpException("The page is gone. Nothing was changed.");
+        if (planned.Any(static p => !p.Key.States.Contains(p.State)))
+            throw new McpException("A key was changed meanwhile. Nothing was changed.");
 
         // A folder that is open refuses links to itself.
         Folders.ICustomFolderService folders = host.Provider.GetRequiredService<Folders.ICustomFolderService>();
@@ -287,9 +290,9 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
             await host.Controller.PageManager.CloseFolders();
 
         List<(TouchButton Key, ButtonState State)> changed = [];
-        foreach ((KeyEdit edit, TouchButton target, TouchKeyLook look, Assignment assignment) in planned)
+        foreach ((KeyEdit edit, TouchButton target, ButtonState planState, TouchKeyLook look, Assignment assignment) in planned)
         {
-            ButtonState state = StateOf(target, edit.State);
+            ButtonState state = planState;
             if (assignment != null && !await AssignTo(host, assignment, target, state, edit.Append))
             {
                 await Save(deck);

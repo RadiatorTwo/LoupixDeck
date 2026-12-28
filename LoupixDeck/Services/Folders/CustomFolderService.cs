@@ -54,7 +54,8 @@ public interface ICustomFolderService
     /// True when a button of the layout currently shown may open <paramref name="folderId"/>: the
     /// folder exists and is neither the open folder nor one it was opened from.
     /// </summary>
-    bool CanLink(Guid folderId);
+    /// <param name="anyWorkspace">Also allows a folder of a workspace that is not shown, for an edit in there.</param>
+    bool CanLink(Guid folderId, bool anyWorkspace = false);
 }
 
 public sealed class CustomFolderService(LoupedeckConfig config, IPageManager pageManager, IDeviceService deviceService) : ICustomFolderService
@@ -224,12 +225,11 @@ public sealed class CustomFolderService(LoupedeckConfig config, IPageManager pag
         return true;
     }
 
-    public bool CanLink(Guid folderId)
+    public bool CanLink(Guid folderId, bool anyWorkspace = false)
     {
         Workspace workspace = config.ActiveWorkspace;
-        // A folder of a workspace that is not shown can only be linked by an edit in there.
         if (FolderTree.Find(workspace, folderId) == null)
-            return config.Profiles.SelectMany(static p => p.Workspaces).Any(w => FolderTree.Find(w, folderId) != null);
+            return anyWorkspace && config.Profiles.SelectMany(static p => p.Workspaces).Any(w => FolderTree.Find(w, folderId) != null);
         return workspace.FolderPath.All(f => f.Id != folderId);
     }
 }

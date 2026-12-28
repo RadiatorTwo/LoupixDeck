@@ -145,6 +145,8 @@ public sealed partial class DeckTools
                 case PageOperation.Duplicate:
                     edited = clone(edited);
                     pages.Insert(index + 1, edited);
+                    if (kind == PageKind.Touch && deck.Workspace.StartupTouchPageIndex > index)
+                        deck.Workspace.StartupTouchPageIndex++;
                     break;
                 case PageOperation.Move:
                     MovePage(pages, index, position.Value, shownIndex);
@@ -439,11 +441,11 @@ public sealed partial class DeckTools
                     break;
                 case StateOperation.AfterPress:
                     ButtonState next = target.States.FirstOrDefault(s => string.Equals(s.Name, afterPress, StringComparison.OrdinalIgnoreCase));
-                    chosen.Transition ??= new StateTransition();
-                    chosen.Transition.Kind = next != null ? StateTransitionKind.Specific : Parse<StateTransitionKind>(afterPress, "afterPress");
-                    chosen.Transition.TargetStateId = next?.Id;
-                    if (next == null && chosen.Transition.Kind == StateTransitionKind.Specific)
+                    StateTransitionKind kind = next != null ? StateTransitionKind.Specific : Parse<StateTransitionKind>(afterPress, "afterPress");
+                    if (next == null && kind == StateTransitionKind.Specific)
                         throw new McpException("Give the name of the state instead of Specific.");
+                    chosen.Transition ??= new StateTransition();
+                    (chosen.Transition.Kind, chosen.Transition.TargetStateId) = (kind, next?.Id);
                     break;
                 case StateOperation.Delete:
                     if (target.States.Count <= 1)
@@ -549,10 +551,13 @@ public sealed partial class DeckTools
     /// credentials to that server.</summary>
     private static void EnsureLocalPath(string path)
     {
-        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path)
-            || path.StartsWith(@"\\", StringComparison.Ordinal) || path.StartsWith("//", StringComparison.Ordinal))
+        if (!IsLocalPath(path))
             throw new McpException("Give a full path on the computer LoupixDeck runs on, not a network path.");
     }
+
+    /// <summary>Windows takes both slashes, also mixed, so two of any kind start a network path.</summary>
+    public static bool IsLocalPath(string path) => !string.IsNullOrWhiteSpace(path) && Path.IsPathFullyQualified(path)
+        && !(path.Length > 1 && path[0] is '\\' or '/' && path[1] is '\\' or '/');
 
     /// <summary>What makes a key open a folder.</summary>
     private static Assignment LinkTo(Deck deck, TouchButtonPage page, KeyEdit edit)

@@ -65,6 +65,9 @@ public sealed partial class DeckTools
         CommandSlot slot = FindCommands(deck, control, number, gesture, page, folder, state);
         if (control == ControlKind.Key)
             EnsureEditableKey(deck, page, folder);
+        // Fixed before anything is awaited: a press may switch the state.
+        if (slot.Owner is StatefulButton stateful)
+            state = StateOf(stateful, state).Id.ToString();
         EnsureRange(command, 1, slot.Commands.Count, "command");
         CommandBinding before = slot.Commands;
         CommandSegment segment = await OpenSegment(host, before[command - 1]);
