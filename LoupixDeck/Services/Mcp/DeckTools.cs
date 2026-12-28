@@ -193,7 +193,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
 
         TouchButtonPage background = deck.WallpaperPageOf(string.IsNullOrWhiteSpace(folder) ? target : deck.CurrentPage);
         // Only the page shown is kept up to date.
-        if (states is { Count: > 0 } || !deck.IsShown || !ReferenceEquals(target, deck.CurrentPage))
+        if (states is { Count: > 0 } || !deck.IsShown || !ReferenceEquals(target, deck.ShownLayout))
             target = await PreviewOf(deck, target, states ?? []);
 
         List<(RotarySide Side, RotaryButtonPage Dials)> strips = StripsOf(deck, leftDialPage, rightDialPage);
