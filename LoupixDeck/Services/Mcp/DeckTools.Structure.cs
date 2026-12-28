@@ -6,8 +6,10 @@ using LoupixDeck.Localization;
 using LoupixDeck.Models;
 using LoupixDeck.Models.Portable;
 using LoupixDeck.PluginSdk;
+using LoupixDeck.Services.Commands;
 using LoupixDeck.Services.Companion;
 using LoupixDeck.Services.Folders;
+using LoupixDeck.Services.Macros;
 using LoupixDeck.Services.Portable;
 using LoupixDeck.Utils;
 using LoupixDeck.ViewModels.ActionPanel;
@@ -530,7 +532,110 @@ public sealed partial class DeckTools
         return result.Success ? string.Join('\n', [file, .. result.Warnings]) : throw new McpException(result.Message);
     });
 
+    [McpServerTool(Name = "import_package", Destructive = true, OpenWorld = false)]
+    [Description("Adds what a file from export_package or from the export of LoupixDeck holds: a profile to the deck, a workspace to a " +
+                 "profile, or a page to a workspace. Nothing is replaced. The file brings its own commands and macros, so it needs the " +
+                 "user's approval. A macro whose name another macro already has comes in under a new name. Plugins it needs are not " +
+                 "enabled; see list_plugins.")]
+    public Task<string> ImportPackage(
+        [Description("Full path of the file on the computer LoupixDeck runs on.")] string path,
+        [Description("Name of the new profile, workspace or page. Omit for the one in the file.")] string name = null,
+        [Description("Where a workspace or page goes: " + WorkspaceHint)] string workspace = null,
+        [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
+    {
+        Deck deck = OpenForEditing(device, workspace);
+        DeviceHost host = deck.Host;
+        EnsureLocalPath(path);
+        if (!File.Exists(path))
+            throw new McpException("There is no such file.");
+
+        IProfilePackageService packages = host.Provider.GetRequiredService<IProfilePackageService>();
+        ProfilePackageAnalysis analysis = await packages.InspectAsync(path);
+        bool imported = false;
+        try
+        {
+            if (!analysis.IsImportable)
+                throw new McpException(analysis.BlockReason ?? "The file cannot be imported.");
+            Models.Portable.PackageKind kind = analysis.Manifest.Kind;
+            if (kind is Models.Portable.PackageKind.Profile or Models.Portable.PackageKind.Workspace)
+                EnsureNotCompanion(host);
+
+            // A different macro of the same name stays; the one of the file gets a name of its own.
+            IMacroManager macros = host.Provider.GetRequiredService<IMacroManager>();
+            Dictionary<string, string> renames = new(StringComparer.OrdinalIgnoreCase);
+            foreach (PackageMacroStatus macro in analysis.ConflictingMacros)
+            {
+                string renamed = macro.Name;
+                for (int i = 2; macros.Get(renamed) != null || renames.ContainsValue(renamed); i++)
+                    renamed = $"{macro.Name} ({i})";
+                renames[macro.Name] = renamed;
+            }
+
+            await Ask(Loc.Tr("Mcp_ImportTitle"), "Mcp_ImportMessage", [path, $"{kind}: {name ?? analysis.Manifest.Name}", .. GuardedContentOf(host, analysis)],
+                NameOf(host));
+            EnsureNoDialog();
+            EnsureRunning(host);
+            if (!deck.Exists)
+                throw new McpException("The workspace is gone. Nothing was changed.");
+
+            imported = true;
+            ProfilePackageResult result = await packages.ImportAsync(analysis, new ProfilePackageImportOptions
+            {
+                Mode = PackageImportMode.AddAsCopy,
+                NewName = name,
+                TargetProfileId = deck.Profile.Id,
+                TargetWorkspaceId = deck.Workspace.Id,
+                MacroResolutions = renames.Keys.ToDictionary(static k => k, static _ => MacroConflictResolution.Rename, StringComparer.OrdinalIgnoreCase),
+                MacroRenames = renames
+            });
+            if (!result.Success)
+                throw new McpException(string.Join('\n', [result.Message, .. result.Warnings]));
+            // A page went into a workspace that has an undo history.
+            if (kind is Models.Portable.PackageKind.TouchPage or Models.Portable.PackageKind.RotaryPage)
+                await Save(deck);
+            return string.Join('\n', [result.Message, .. result.Warnings, .. renames.Select(static r => $"The macro '{r.Key}' of the file is now '{r.Value}'.")]);
+        }
+        finally
+        {
+            // The import itself removes what the file was unpacked to.
+            if (!imported)
+                packages.DiscardAnalysis(analysis);
+        }
+    });
+
     // ───────── Helpers ─────────
+
+    private const int MaxImportLines = 6;
+    private const int MaxImportLineLength = 60;
+
+    /// <summary>What the user has to know of a file before it is imported: its commands that start programs, type or
+    /// run macros, and its macros. Shortened, as a profile can hold hundreds.</summary>
+    private static IReadOnlyList<string> GuardedContentOf(DeviceHost host, ProfilePackageAnalysis analysis)
+    {
+        ICommandRegistry registry = host.Provider.GetRequiredService<ICommandRegistry>();
+        List<string> guarded = [];
+        try
+        {
+            string file = Path.GetFileName(string.IsNullOrWhiteSpace(analysis.Manifest.PayloadFile) ? ProfilePackageFiles.Payload : analysis.Manifest.PayloadFile);
+            guarded =
+            [
+                .. PortableCommandScanner.HarvestCommands(Newtonsoft.Json.Linq.JToken.Parse(File.ReadAllText(Path.Combine(analysis.StageDirectory, file))))
+                    .SelectMany(static b => b).Where(c => GuardedCommands.Contains(registry, c.Name)).Select(static c => c.ToLegacyString()).Distinct()
+            ];
+        }
+        catch (Exception ex) when (ex is IOException or Newtonsoft.Json.JsonException or UnauthorizedAccessException)
+        {
+            guarded = ["?"];
+        }
+
+        List<string> lines = [.. guarded.Take(MaxImportLines).Select(static c => c.Length > MaxImportLineLength ? c[..MaxImportLineLength] + "…" : c)];
+        if (guarded.Count > MaxImportLines)
+            lines.Add($"… +{guarded.Count - MaxImportLines}");
+        if (analysis.Macros.Count > 0)
+            lines.Add($"{Loc.Tr("Mcp_ImportMacros")}: {string.Join(", ", analysis.Macros.Take(MaxImportLines).Select(static m => m.Name))}" +
+                      $"{(analysis.Macros.Count > MaxImportLines ? $" … +{analysis.Macros.Count - MaxImportLines}" : "")}");
+        return lines;
+    }
 
     private static ICompanionCoordinator Companions(DeviceHost host) => host.Provider.GetRequiredService<ICompanionCoordinator>();
 
