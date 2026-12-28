@@ -2,6 +2,9 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Sockets;
 using System.Text;
+using Avalonia.Media;
+using LoupixDeck.Models;
+using LoupixDeck.Models.Layers;
 using LoupixDeck.Services;
 using LoupixDeck.Services.Mcp;
 
@@ -109,6 +112,43 @@ public sealed class McpTests : IDisposable
 
         await server.SetEnabledAsync(false);
         await Assert.ThrowsAsync<HttpRequestException>(() => ListTools(server, server.Token));
+    }
+
+    [Fact]
+    public void A_look_resizes_and_moves_only_what_it_names()
+    {
+        TouchButton key = new(0);
+        new TouchKeyLook { Label = "Light", Icon = "lightbulb", IconColor = Colors.Red }.ApplyTo(key, 90);
+        SymbolLayer icon = TouchKeyLook.IconOf(key);
+        TextLayer label = TouchKeyLook.CaptionOf(key);
+        double ratio = icon.EffectiveScaleX / icon.EffectiveScaleY;
+        int labelY = label.PositionY;
+
+        new TouchKeyLook { IconSize = 80, IconY = -5, TextSize = 30 }.ApplyTo(key, 90);
+
+        Assert.Same(icon, TouchKeyLook.IconOf(key));
+        Assert.Equal(80, TouchKeyLook.SizeOf(icon));
+        Assert.Equal(ratio, icon.EffectiveScaleX / icon.EffectiveScaleY, 6);
+        Assert.Equal(-5, icon.PositionY);
+        Assert.Equal(Colors.Red, icon.Tint);
+        Assert.Equal(30, label.TextSize);
+        Assert.True(label.BoxHeight >= 30);
+        Assert.Equal(labelY, label.PositionY);
+        Assert.Equal("Light", label.Text);
+    }
+
+    [Fact]
+    public void A_look_refuses_impossible_sizes_and_missing_parts()
+    {
+        Assert.NotNull(new TouchKeyLook { IconSize = 0 }.FindError(90));
+        Assert.NotNull(new TouchKeyLook { TextSize = 91 }.FindError(90));
+        Assert.NotNull(new TouchKeyLook { TextX = -91 }.FindError(90));
+        Assert.Null(new TouchKeyLook { IconSize = 60, IconX = 10, TextSize = 14, TextY = 30 }.FindError(90));
+
+        TouchButton empty = new(0);
+        Assert.Equal("icon", new TouchKeyLook { IconSize = 60 }.FindMissingPart(empty));
+        Assert.Equal("label", new TouchKeyLook { TextSize = 14 }.FindMissingPart(empty));
+        Assert.Null(new TouchKeyLook { Icon = "lightbulb", IconSize = 60 }.FindMissingPart(empty));
     }
 
     [Theory]

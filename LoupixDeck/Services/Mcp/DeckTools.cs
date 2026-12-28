@@ -56,7 +56,8 @@ public sealed class DeckTools(IDeviceHostRegistry devices, IMcpApproval approval
 
     [McpServerTool(Name = "get_layout", ReadOnly = true, OpenWorld = false)]
     [Description("Returns the profiles and workspaces of a deck, and the touch pages of the active workspace with their " +
-                 "assigned keys. Keys that are not listed are empty. Values of shell, launch and macro commands are hidden.")]
+                 "assigned keys. Keys that are not listed are empty. Values of shell, launch and macro commands are hidden. " +
+                 "Icon sizes are percent of the key, label sizes pixels, x and y pixels from the centre of the key.")]
     public Task<DeckLayout> GetLayout(
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(() =>
     {
@@ -156,22 +157,48 @@ public sealed class DeckTools(IDeviceHostRegistry devices, IMcpApproval approval
         [Description("Text colour, such as #FFFFFF.")] string textColor = null,
         [Description("Icon colour, such as #FFC107.")] string iconColor = null,
         [Description("Background colour, such as #202020.")] string backgroundColor = null,
+        [Description("Longer side of the icon in percent of the key, for example 60.")] int? iconSize = null,
+        [Description("Pixels the icon sits right of the centre of the key; negative is left.")] int? iconX = null,
+        [Description("Pixels the icon sits below the centre of the key; negative is above.")] int? iconY = null,
+        [Description("Font size of the label in pixels.")] int? textSize = null,
+        [Description("Pixels the label sits right of the centre of the key; negative is left.")] int? textX = null,
+        [Description("Pixels the label sits below the centre of the key; negative is above.")] int? textY = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
     {
-        TouchKeyLook look = new(label, icon, ParseColor(textColor), ParseColor(iconColor), ParseColor(backgroundColor));
+        TouchKeyLook look = new()
+        {
+            Label = label,
+            Icon = icon,
+            TextColor = ParseColor(textColor),
+            IconColor = ParseColor(iconColor),
+            BackColor = ParseColor(backgroundColor),
+            IconSize = iconSize,
+            IconX = iconX,
+            IconY = iconY,
+            TextSize = textSize,
+            TextX = textX,
+            TextY = textY
+        };
         if (!string.IsNullOrEmpty(icon) && !TouchKeyLook.IsKnownIcon(icon))
             throw new McpException($"There is no icon '{icon}'. Use search_icons.");
         if (command != null && action != null)
             throw new McpException("Give either command or action, not both.");
         if (command == null && parameters is { Count: > 0 })
             throw new McpException("parameters need a command.");
-        if (command == null && action == null && look == new TouchKeyLook(null, null, null, null, null))
+        if (command == null && action == null && look == new TouchKeyLook())
             throw new McpException("Nothing to change was given.");
 
         DeviceHost host = FindDevice(device);
         // Fixed before anything is awaited: the user may turn the page while a plugin or a question is pending.
         TouchButtonPage targetPage = FindPage(host, page);
         TouchButton target = FindKey(host, targetPage, key);
+        int keySize = host.Controller.Config.Geometry.KeySize;
+        if (look.FindError(keySize) is { } error)
+            throw new McpException(error);
+        // A new command brings its own look, so only a restyled key can be checked beforehand.
+        if (command == null && action == null && look.FindMissingPart(target) is { } missing)
+            throw new McpException($"Key {key} has no {missing} of its own to style. If a plugin draws the key, change the " +
+                                   "parameters of its command instead.");
         EnsureNoDialog();
 
         if (command != null || action != null)
@@ -194,7 +221,7 @@ public sealed class DeckTools(IDeviceHostRegistry devices, IMcpApproval approval
                 throw new McpException("The command cannot be put on this key, or a value is not usable. Nothing was changed.");
         }
 
-        look.ApplyTo(target, host.Controller.Config.Geometry.KeySize);
+        look.ApplyTo(target, keySize);
         await Save(host);
         return Describe(target, host.Provider.GetRequiredService<ICommandRegistry>());
     });
@@ -384,7 +411,11 @@ public sealed class DeckTools(IDeviceHostRegistry devices, IMcpApproval approval
         CommandBinding.IsNullOrEmpty(key.Command) && key.Layers is not { Count: > 0 } && !key.BackgroundEnabled;
 
     private static KeySummary Describe(TouchButton key, ICommandRegistry registry) => new(key.Index + 1,
-        TouchKeyLook.CaptionOf(key)?.Text, TouchKeyLook.IconOf(key) is { IsImageIcon: false } icon ? icon.SymbolId : null,
+        TouchKeyLook.CaptionOf(key) is { } label
+            ? new LabelSummary(label.Text, label.TextColor.ToString(), label.TextSize, label.PositionX, label.PositionY) : null,
+        TouchKeyLook.IconOf(key) is { } icon
+            ? new IconSummary(icon.IsImageIcon ? null : icon.SymbolId, icon.IsTintable ? icon.Tint.ToString() : null,
+                TouchKeyLook.SizeOf(icon), icon.PositionX, icon.PositionY) : null,
         key.BackgroundEnabled ? key.BackColor.ToString() : null,
         [.. (key.Command ?? CommandBinding.Empty).Select(c => Describe(c, registry))]);
 
@@ -432,7 +463,14 @@ public sealed record WorkspaceSummary(string Name, bool Active);
 
 public sealed record PageSummary(int Page, string Name, bool Shown, IReadOnlyList<KeySummary> Keys);
 
-public sealed record KeySummary(int Key, string Label, string Icon, string Background, IReadOnlyList<AssignedCommand> Commands);
+public sealed record KeySummary(int Key, LabelSummary Label, IconSummary Icon, string Background,
+    IReadOnlyList<AssignedCommand> Commands);
+
+/// <summary>Size in pixels; X and Y from the centre of the key.</summary>
+public sealed record LabelSummary(string Text, string Color, int Size, int X, int Y);
+
+/// <summary>Size in percent of the key; X and Y in pixels from its centre. No id for a picture from an icon pack.</summary>
+public sealed record IconSummary(string Id, string Color, int Size, int X, int Y);
 
 public sealed record AssignedCommand(string Name, IReadOnlyList<string> Values);
 

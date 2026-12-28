@@ -8,8 +8,61 @@ namespace LoupixDeck.Services.Mcp;
 
 /// <summary>What an agent wants a touch key to look like. Null leaves a part as it is; an empty label
 /// or icon removes it.</summary>
-public sealed record TouchKeyLook(string Label, string Icon, Color? TextColor, Color? IconColor, Color? BackColor)
+public sealed record TouchKeyLook
 {
+    public const int MinIconSize = 5;
+    public const int MaxIconSize = 200;
+    public const int MinTextSize = 6;
+    private const double LineHeight = 1.4;
+
+    public string Label { get; init; }
+    public string Icon { get; init; }
+    public Color? TextColor { get; init; }
+    public Color? IconColor { get; init; }
+    public Color? BackColor { get; init; }
+
+    /// <summary>Longer side of the icon in percent of the key.</summary>
+    public int? IconSize { get; init; }
+
+    /// <summary>Distance of the icon from the centre of the key in pixels.</summary>
+    public int? IconX { get; init; }
+    public int? IconY { get; init; }
+
+    /// <summary>Font size in pixels.</summary>
+    public int? TextSize { get; init; }
+
+    /// <summary>Distance of the label from the centre of the key in pixels.</summary>
+    public int? TextX { get; init; }
+    public int? TextY { get; init; }
+
+    /// <summary>What is wrong with the sizes and positions on a key of <paramref name="keySize"/>, or null.</summary>
+    public string FindError(int keySize)
+    {
+        if (IconSize is < MinIconSize or > MaxIconSize)
+            return $"iconSize has to be between {MinIconSize} and {MaxIconSize} percent.";
+        if (TextSize is { } textSize && (textSize < MinTextSize || textSize > keySize))
+            return $"textSize has to be between {MinTextSize} and {keySize} pixels.";
+        if (((int?[])[IconX, IconY, TextX, TextY]).Any(v => v < -keySize || v > keySize))
+            return $"Positions have to be between {-keySize} and {keySize} pixels from the centre.";
+        return null;
+    }
+
+    /// <summary>The part this wants to style although <paramref name="key"/> has none, or null.</summary>
+    public string FindMissingPart(TouchButton key)
+    {
+        if ((IconColor != null || IconSize != null || IconX != null || IconY != null)
+            && string.IsNullOrEmpty(Icon) && (Icon != null || IconOf(key) == null))
+            return "icon";
+        if ((TextColor != null || TextSize != null || TextX != null || TextY != null)
+            && string.IsNullOrEmpty(Label) && (Label != null || CaptionOf(key) == null))
+            return "label";
+        return null;
+    }
+
+    /// <summary>Longer side of <paramref name="icon"/> in percent of the key.</summary>
+    public static int SizeOf(SymbolLayer icon) =>
+        (int)Math.Round(100 * Math.Max(icon.EffectiveScaleX, icon.EffectiveScaleY));
+
     /// <summary>The caption of <paramref name="key"/> that is its own, not one a command keeps up to date.</summary>
     public static TextLayer CaptionOf(TouchButton key) =>
         key.Layers?.OfType<TextLayer>().FirstOrDefault(static l => !l.IsCommandOwned);
@@ -34,6 +87,16 @@ public sealed record TouchKeyLook(string Label, string Icon, Color? TextColor, C
                 caption.Name = caption.Text = Label;
             if (TextColor is { } textColor)
                 caption.TextColor = textColor;
+            if (TextSize is { } textSize)
+            {
+                caption.TextSize = textSize;
+                // The box cuts off what does not fit. Zero means the whole key.
+                if (caption.BoxHeight > 0)
+                    caption.BoxHeight = Math.Max(caption.BoxHeight, (int)Math.Ceiling(textSize * LineHeight));
+            }
+
+            caption.PositionX = TextX ?? caption.PositionX;
+            caption.PositionY = TextY ?? caption.PositionY;
         }
 
         if (icon != null)
@@ -52,6 +115,15 @@ public sealed record TouchKeyLook(string Label, string Icon, Color? TextColor, C
                 icon.UseGradient = false;
                 icon.Tint = iconColor;
             }
+
+            if (IconSize is { } iconSize)
+            {
+                double factor = iconSize / 100.0 / Math.Max(icon.EffectiveScaleX, icon.EffectiveScaleY);
+                (icon.Scale, icon.ScaleY) = (icon.EffectiveScaleX * factor, icon.EffectiveScaleY * factor);
+            }
+
+            icon.PositionX = IconX ?? icon.PositionX;
+            icon.PositionY = IconY ?? icon.PositionY;
         }
 
         if (BackColor is { } backColor)
