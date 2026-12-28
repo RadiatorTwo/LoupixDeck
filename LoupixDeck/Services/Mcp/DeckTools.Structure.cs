@@ -77,6 +77,8 @@ public sealed partial class DeckTools
                     break;
                 case PageOperation.Move:
                     manager.CurrentTouchPageIndex = MovePage(pages, index, position.Value, manager.CurrentTouchPageIndex);
+                    // The page shown may take its wallpaper from another page now.
+                    await host.Controller.RedrawCurrentTouchPage();
                     break;
                 case PageOperation.Delete:
                     EnsureNotLast(pages.Count);
