@@ -98,7 +98,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
             only != null ? [] : DescribePages(shown.TouchButtonPages, deck.IsShown ? shown.CurrentTouchPageIndex : -1, config, lookup, page, key),
             [
                 .. shown.EnumerateFolders().Where(f => part ? f == only : true).Select(f => new FolderSummary(f.Id.ToString(), f.Name,
-                    Folders.FolderTree.ParentOf(shown, f)?.Name, f.IsMirror, DescribePages([.. f.Pages()], -1, config, lookup, page, key)))
+                    Folders.FolderTree.ParentOf(shown, f)?.Name, f.IsMirror, DescribePages([.. f.Pages()], deck.IsShown && f == shown.OpenFolder ? f.CurrentPageIndex : -1, config, lookup, page, key)))
             ],
             part ? null : DescribeDialPages(deck, lookup), part ? null : DescribeWheel(deck, lookup),
             part ? null : [
