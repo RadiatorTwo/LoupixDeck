@@ -8,7 +8,7 @@
         x:Class="LoupixDeck.Views.DesktopDeckWindow"
         x:DataType="vm:DesktopDeckViewModel"
         Title="{Binding Title}"
-        Topmost="{Binding Topmost}"
+        Topmost="{Binding IsWindowTopmost}"
         WindowStartupLocation="Manual"
         MinWidth="32"
         MinHeight="32"
@@ -76,7 +76,7 @@
                     <MenuItem Header="{loc:Tr DesktopDeck_DockLeft}" ToggleType="Radio" IsChecked="{Binding DockLeft, Mode=TwoWay}" />
                     <MenuItem Header="{loc:Tr DesktopDeck_DockRight}" ToggleType="Radio" IsChecked="{Binding DockRight, Mode=TwoWay}" />
                     <Separator />
-                    <MenuItem Header="{loc:Tr DesktopDeck_DockReserve}" ToggleType="CheckBox" IsChecked="{Binding DockReserves, Mode=TwoWay}" IsEnabled="{Binding IsDocked}" />
+                    <MenuItem Header="{loc:Tr DesktopDeck_DockReserve}" ToggleType="CheckBox" IsChecked="{Binding DockReserves, Mode=TwoWay}" IsEnabled="{Binding IsDocked}" IsVisible="{Binding CanReserve}" />
                     <MenuItem Header="{loc:Tr DesktopDeck_DockAutoHide}" ToggleType="CheckBox" IsChecked="{Binding DockAutoHide, Mode=TwoWay}" IsEnabled="{Binding IsDocked}" />
                 </MenuItem>
                 <Separator />

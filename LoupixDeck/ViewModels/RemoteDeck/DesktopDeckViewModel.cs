@@ -62,6 +62,7 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
     private readonly byte[][] _decodedLayers = new byte[3][];
     private bool _disposed;
     private bool _loaded;
+    private readonly bool _dockIsOnTop;
 
     /// <summary>A key with its margin in the window, before it is scaled.</summary>
     private const double KeyCellSize = 192;
@@ -75,9 +76,16 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
     /// <param name="client">What the deck shows.</param>
     /// <param name="canDock">Whether windows can be docked to an edge of the screen here. Otherwise the deck
     /// is free, and what is stored stays for a session in which they can.</param>
-    public DesktopDeckViewModel(IRemoteDeckService service, string id, DesktopDeckClient client, bool canDock)
+    /// <param name="canReserve">Whether a docked window can make room for itself here. Otherwise it lies over
+    /// other windows, and what is stored stays, too.</param>
+    /// <param name="dockIsOnTop">Whether a docked window is above the others without asking for it, and must not
+    /// ask for it.</param>
+    public DesktopDeckViewModel(IRemoteDeckService service, string id, DesktopDeckClient client, bool canDock, bool canReserve,
+        bool dockIsOnTop)
     {
+        _dockIsOnTop = dockIsOnTop;
         CanDock = canDock;
+        CanReserve = canReserve;
         _service = service;
         _refreshes = new LatestOnly(DecodeChanged);
         Id = id;
@@ -86,7 +94,7 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
         Topmost = window.Topmost;
         Frameless = window.Frameless;
         Dock = canDock ? window.DockEdge : DeckDock.None;
-        DockReserves = window is { DockOverlay: false, DockAutoHide: false };
+        DockReserves = canReserve && window is { DockOverlay: false, DockAutoHide: false };
         DockAutoHide = window.DockAutoHide;
         _loaded = true;
         _service.Changed += OnServiceChanged;
@@ -123,8 +131,13 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     public partial double Dim { get; set; }
 
+    /// <summary>Whether the deck is to stay above other windows.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsWindowTopmost))]
     public partial bool Topmost { get; set; }
+
+    /// <summary>Whether the window has to ask for that.</summary>
+    public bool IsWindowTopmost => Topmost && !(IsDocked && _dockIsOnTop);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Decorations))]
@@ -136,9 +149,11 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
 
     public bool CanDock { get; }
 
+    public bool CanReserve { get; }
+
     /// <summary>The edge of the screen the window is docked to.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsDocked), nameof(Decorations), nameof(DockOff), nameof(DockTop), nameof(DockBottom),
+    [NotifyPropertyChangedFor(nameof(IsDocked), nameof(IsWindowTopmost), nameof(Decorations), nameof(DockOff), nameof(DockTop), nameof(DockBottom),
         nameof(DockLeft), nameof(DockRight))]
     public partial DeckDock Dock { get; set; }
 
@@ -286,7 +301,8 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
         if (!_loaded)
             return;
 
-        _service.SetDesktopWindow(Id, _service.Desktop.WindowOf(Id) with { DockAutoHide = value, DockOverlay = !DockReserves });
+        DesktopWindowState window = _service.Desktop.WindowOf(Id) with { DockAutoHide = value };
+        _service.SetDesktopWindow(Id, CanReserve ? window with { DockOverlay = !DockReserves } : window);
         if (value)
             DockReserves = false;
     }
@@ -302,7 +318,7 @@ public sealed partial class DesktopDeckViewModel : ViewModelBase, IDisposable
         Topmost = window.Topmost;
         Frameless = window.Frameless;
         Dock = CanDock ? window.DockEdge : DeckDock.None;
-        DockReserves = window is { DockOverlay: false, DockAutoHide: false };
+        DockReserves = CanReserve && window is { DockOverlay: false, DockAutoHide: false };
         DockAutoHide = window.DockAutoHide;
         _loaded = true;
     });

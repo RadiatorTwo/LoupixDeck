@@ -38,6 +38,9 @@ public sealed class DeckAutoHide(Control content, ScreenEdgeReservation reservat
     private PixelRect _screen;
     private IReadOnlyList<PixelRect> _screens = [];
     private double _scaling = 1;
+
+    // Where the pointer calls the hidden deck, if it is not known everywhere.
+    private PixelRect? _trap;
     private long _keepUntil;
     private long? _atEdgeSince;
 
@@ -60,6 +63,12 @@ public sealed class DeckAutoHide(Control content, ScreenEdgeReservation reservat
     public void Start(DeckDock edge, PixelRect bar, PixelRect screen, IReadOnlyList<PixelRect> screens, double scaling)
     {
         (_edge, _bar, _screen, _screens, _scaling) = (edge, bar, screen, screens, scaling);
+        PixelRect? trap = reservation.NeedsTrap ? DeckDockLayout.Trap(edge, bar, screen, screens, scaling) : null;
+        // It stays while the deck is shown, which covers it then. Some compositors tell a window that appears
+        // under a resting pointer nothing until the pointer moves, so the deck would go at once.
+        if (trap != _trap)
+            reservation.SetTrap(trap);
+        _trap = trap;
         if (_watch != null)
             return;
 
@@ -80,6 +89,8 @@ public sealed class DeckAutoHide(Control content, ScreenEdgeReservation reservat
         _atEdgeSince = null;
         _isDone = false;
         IsHidden = false;
+        _trap = null;
+        reservation.SetTrap(null);
         MoveContent(0);
     }
 
@@ -96,8 +107,9 @@ public sealed class DeckAutoHide(Control content, ScreenEdgeReservation reservat
         if (reservation.Pointer() is not { } pointer)
             return;
 
-        bool atEdge = DeckDockLayout.IsAtEdge(_edge, _bar, _screen, pointer.Position) ||
-            DeckDockLayout.IsAtSharedEdge(_edge, _bar, _screen, _screens, _scaling, pointer.Position);
+        bool atEdge = _trap?.ContainsExclusive(pointer.Position) ??
+            (DeckDockLayout.IsAtEdge(_edge, _bar, _screen, pointer.Position) ||
+            DeckDockLayout.IsAtSharedEdge(_edge, _bar, _screen, _screens, _scaling, pointer.Position));
         // Calls the deck from there, but does not keep it: something else may be in use on that screen.
         bool onOtherScreen = atEdge && !_screen.ContainsExclusive(pointer.Position);
         _isDone &= onOtherScreen;

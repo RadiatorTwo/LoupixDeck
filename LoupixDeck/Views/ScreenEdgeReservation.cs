@@ -12,10 +12,19 @@ namespace LoupixDeck.Views;
 /// </summary>
 public abstract class ScreenEdgeReservation
 {
-    /// <summary>Whether windows can be docked here: on Windows and in an X11 session. A Wayland compositor
-    /// lets no ordinary window do that, and macOS has no way to do it.</summary>
+    private static readonly string Session = OperatingSystem.IsLinux() ? LinuxSystemFacts.SessionType() : null;
+
+    /// <summary>Whether windows can be docked here: on Windows, in an X11 session, and through XWayland where
+    /// the compositor lets a window choose its place. macOS has no way to do it.</summary>
     public static bool IsSupported { get; } =
-        OperatingSystem.IsWindows() || (OperatingSystem.IsLinux() && LinuxSystemFacts.SessionType() == "x11");
+        OperatingSystem.IsWindows() || Session == "x11" || (Session == "wayland" && WaylandEdgeReservation.IsAvailable);
+
+    /// <summary>Whether a docked window can make room for itself, so that maximized windows end at it.</summary>
+    public static bool CanReserve { get; } = IsSupported && (Session != "wayland" || WaylandEdgeReservation.HonorsStruts);
+
+    /// <summary>Whether a docked window must not ask to be on top. GNOME puts a dock above other windows and
+    /// below full screen ones, but one that also asks for it covers those, too.</summary>
+    public static bool IsOnTopByItself { get; } = Session == "wayland" && WaylandEdgeReservation.HonorsStruts;
 
     /// <summary>The space has to be reserved anew, because something else at the edges changed. Raised
     /// inside a window message, so a handler has to post its work.</summary>
@@ -27,7 +36,10 @@ public abstract class ScreenEdgeReservation
         if (!IsSupported)
             return null;
 
-        return OperatingSystem.IsWindows() ? new WindowsEdgeReservation(window) : new X11EdgeReservation(window);
+        if (OperatingSystem.IsWindows())
+            return new WindowsEdgeReservation(window);
+
+        return Session == "wayland" ? new WaylandEdgeReservation(window) : new X11EdgeReservation(window);
     }
 
     /// <summary>Reserves a bar along an edge of a screen, in place of what was reserved before. On Windows,
@@ -46,6 +58,16 @@ public abstract class ScreenEdgeReservation
     /// <summary>Where the pointer is on the screen and whether one of its buttons is held. Null when that
     /// is unknown.</summary>
     public abstract (PixelPoint Position, bool IsPressed)? Pointer();
+
+    /// <summary>Whether the pointer is only known over windows of X11 apps, so that a hidden deck needs a
+    /// trap to be called back.</summary>
+    public virtual bool NeedsTrap => false;
+
+    /// <summary>Puts out an invisible window that notices the pointer, or takes it away with null. Only
+    /// where <see cref="NeedsTrap"/> is true.</summary>
+    public virtual void SetTrap(PixelRect? place)
+    {
+    }
 
     /// <summary>A full screen app lies over the bar, as far as the system tells.</summary>
     public virtual bool IsCovered => false;
