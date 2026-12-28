@@ -459,7 +459,8 @@ public class PlayVideoCommand(IDeviceService deviceService, IExclusiveModeServic
                 FileName = FfmpegDetector.FfmpegPath,
                 // No -re: the consumer paces playback. -r {fps} gives constant-rate
                 // output, so frame i corresponds to video time i/fps.
-                Arguments = $"-i \"{path}\" -f rawvideo -r {fps} -pix_fmt bgra -vf scale={w}:{h} -",
+                // A list, so that nothing in the path can become an argument of its own.
+                ArgumentList = { "-i", path, "-f", "rawvideo", "-r", $"{fps}", "-pix_fmt", "bgra", "-vf", $"scale={w}:{h}", "-" },
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 UseShellExecute = false,
