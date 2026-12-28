@@ -42,7 +42,6 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
     private const int MaxResults = 200;
     private const int MaxIcons = 50;
     private const string PathSeparator = " / ";
-    private const string HiddenValue = "(hidden)";
 
     /// <summary>A plugin gets five seconds for its menu; see <see cref="MenuTreeBuilder"/>.</summary>
     private static readonly TimeSpan MenuTimeout = TimeSpan.FromSeconds(6);
@@ -64,7 +63,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
 
     [McpServerTool(Name = "get_layout", ReadOnly = true, OpenWorld = false)]
     [Description("Returns the profiles and workspaces of a deck, and the content of the active workspace: touch pages, folders, " +
-                 "dial pages and LED buttons. What is not listed is empty. Values of shell, launch and macro commands are hidden. " +
+                 "dial pages and LED buttons. What is not listed is empty. " +
                  "Icon sizes are percent of the key, label sizes pixels, x and y pixels from the centre of the key.")]
     public Task<DeckLayout> GetLayout(
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(() =>
@@ -685,7 +684,8 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
             ? new IconSummary(icon.IsImageIcon ? null : icon.SymbolId, icon.IsTintable ? icon.Tint.ToString() : null,
                 TouchKeyLook.SizeOf(icon), icon.PositionX, icon.PositionY) : null,
         key.BackgroundEnabled ? key.BackColor.ToString() : null,
-        Describe(key.Command, registry), key.States.Count > 1 ? [.. key.States.Select(s => Describe(key, s))] : null);
+        Describe(key.Command, registry), key.States.Count > 1 ? [.. key.States.Select(s => Describe(key, s))] : null,
+        DescribeOtherLayers(key));
 
     private static StateSummary Describe(StatefulButton button, ButtonState state) => new(state.Name,
         ReferenceEquals(state, button.ActiveState), ReferenceEquals(state, button.DefaultState),
@@ -696,10 +696,8 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
     private static IReadOnlyList<AssignedCommand> Describe(CommandBinding commands, ICommandRegistry registry) =>
         [.. (commands ?? CommandBinding.Empty).Select(c => Describe(c, registry))];
 
-    /// <summary>A command line or a text to type may hold a password, so the values of guarded commands stay here.</summary>
     private static AssignedCommand Describe(CommandCall call, ICommandRegistry registry) =>
-        !registry.Contains(call.Name) ? new AssignedCommand(ShellCommand.CommandName, [HiddenValue])
-        : GuardedCommands.Contains(registry, call.Name) ? new AssignedCommand(call.Name, [HiddenValue])
+        !registry.Contains(call.Name) ? new AssignedCommand(ShellCommand.CommandName, [call.ToLegacyString()])
         : new AssignedCommand(call.Name, call.GetParameters(registry.Get(call.Name).Info));
 
     private static ParameterSummary Describe(ParameterDescriptor parameter, ICommandParameterOptions options) => new(
@@ -755,8 +753,9 @@ public sealed record LedSummary(int Button, string Name, string Color, IReadOnly
 public sealed record PageSummary(int Page, string Name, bool Shown, IReadOnlyList<KeySummary> Keys, WallpaperSummary Wallpaper,
     WallpaperSummary LeftWallpaper, WallpaperSummary RightWallpaper, WallpaperSummary LandscapeWallpaper);
 
+/// <summary>Layers is only given when there is more than one label and one icon. See edit_layer.</summary>
 public sealed record KeySummary(int Key, LabelSummary Label, IconSummary Icon, string Background,
-    IReadOnlyList<AssignedCommand> Commands, IReadOnlyList<StateSummary> States);
+    IReadOnlyList<AssignedCommand> Commands, IReadOnlyList<StateSummary> States, IReadOnlyList<LayerSummary> Layers);
 
 /// <summary>One of several looks and commands of a key. AfterPress is what a press switches to.</summary>
 public sealed record StateSummary(string Name, bool Shown, bool Default, string AfterPress);

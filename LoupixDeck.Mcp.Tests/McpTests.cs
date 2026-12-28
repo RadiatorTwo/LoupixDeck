@@ -100,7 +100,7 @@ public sealed class McpTests : IDisposable
                          "edit_workspace", "edit_button_states", "export_package", "set_wallpaper", "get_settings", "set_settings",
                          "list_plugins", "get_profile_rules", "set_profile_rule", "delete_profile_rule", "set_rule_options",
                          "get_companions", "edit_companions", "list_macros", "set_macro", "delete_macro", "press_control",
-                         "get_parameters", "set_parameters"])
+                         "get_parameters", "set_parameters", "edit_layer"])
                 Assert.Contains($"\"{name}\"", tools);
         }
         finally
@@ -229,5 +229,18 @@ public sealed class McpTests : IDisposable
     {
         (string Path, int Entry)[] actions = [("Light", 1), ("Lamp", 2), ("Light", 3), ("Light", 4)];
         Assert.Equal([("Light", 1), ("Lamp", 2), ("Light (2)", 3), ("Light (3)", 4)], DeckTools.NumberRepeats(actions));
+    }
+
+    [Fact]
+    public void Listed_macro_steps_can_be_given_back_unchanged()
+    {
+        MacroManager macros = new(new MacroGlobalVariables());
+        string steps = MacroSteps.Format(macros, ParseSteps("""
+            [{"StepType":"RepeatStart","Count":2},{"StepType":"KeyCombination","Keys":"Ctrl+C"},{"StepType":"Text","Text":"a\nb"},
+             {"StepType":"RepeatEnd"},{"StepType":"If","Condition":{"Type":"ProcessRunning","Target":"x"}},{"StepType":"EndIf"}]
+            """));
+
+        Assert.Contains("Ctrl+C", steps);
+        Assert.Equal(steps, MacroSteps.Format(macros, ParseSteps(steps)));
     }
 }

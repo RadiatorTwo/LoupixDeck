@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using LoupixDeck.Commands;
 using LoupixDeck.Commands.Base;
 using LoupixDeck.Localization;
 using LoupixDeck.Models;
@@ -31,12 +32,9 @@ public sealed partial class DeckTools
     {
         DeviceHost host = FindDevice(device);
         CommandSlot slot = FindCommands(host, control, number, gesture, page, folder);
-        ICommandRegistry registry = host.Provider.GetRequiredService<ICommandRegistry>();
         List<CommandParameters> commands = [];
         foreach (CommandCall call in slot.Commands)
-            commands.Add(GuardedCommands.Contains(registry, call.Name)
-                ? new CommandParameters(commands.Count + 1, Describe(call, registry).Name, null)
-                : Describe(await OpenSegment(host, call), commands.Count + 1, search));
+            commands.Add(Describe(await OpenSegment(host, call), commands.Count + 1, search));
         return commands;
     });
 
@@ -105,9 +103,7 @@ public sealed partial class DeckTools
         if (slot.Owner is StatefulButton button)
             host.Provider.GetRequiredService<ICommandStateMaterializer>().Reconcile(button);
         await Save(host);
-        return GuardedCommands.Contains(registry, segment.Call.Name)
-            ? new CommandParameters(command, segment.CommandName, null)
-            : Describe(segment, command);
+        return Describe(segment, command);
     });
 
     // ───────── Helpers ─────────
@@ -170,7 +166,8 @@ public sealed partial class DeckTools
         return segment;
     }
 
-    private static CommandParameters Describe(CommandSegment segment, int number, string search = null) => new(number, segment.CommandName,
+    private static CommandParameters Describe(CommandSegment segment, int number, string search = null) => new(number,
+        segment.IsKnown ? segment.CommandName : ShellCommand.CommandName, segment.IsKnown ? null : segment.ShellText,
     [
         .. segment.Parameters.Select(p => new ParameterValue(p.Name, p.IsForm ? "Form" : p.ParameterType.Name, p.IsForm ? null : p.Value,
             p.IsEnum ? [.. p.Options.Select(static o => new ChoiceSummary(o.Value, o.Label))] : null,
@@ -232,8 +229,8 @@ public sealed partial class DeckTools
     }
 }
 
-/// <summary>Parameters is null for a command whose values stay hidden; new values can still be set.</summary>
-public sealed record CommandParameters(int Command, string Name, IReadOnlyList<ParameterValue> Parameters);
+/// <summary>Text is the command line of a shell command, which has no parameters.</summary>
+public sealed record CommandParameters(int Command, string Name, string Text, IReadOnlyList<ParameterValue> Parameters);
 
 public sealed record ParameterValue(string Name, string Type, string Value, IReadOnlyList<ChoiceSummary> Choices, IReadOnlyList<FieldValue> Fields);
 

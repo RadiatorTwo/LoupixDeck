@@ -255,9 +255,9 @@ public sealed partial class DeckTools
     // ───────── Macros ─────────
 
     [McpServerTool(Name = "list_macros", ReadOnly = true, OpenWorld = false)]
-    [Description("Lists the macros with the kinds of their steps. What the steps type or run stays hidden, as it may hold a password.")]
+    [Description("Lists the macros with their steps as the JSON that set_macro takes.")]
     public Task<IReadOnlyList<MacroSummary>> ListMacros() => OnUi<IReadOnlyList<MacroSummary>>(() =>
-        [.. Macros().Macros.Select(static m => new MacroSummary(m.Name, m.ExecutionMode.ToString(), [.. m.Steps.Select(static s => s.StepType.ToString())]))]);
+        [.. Macros().Macros.Select(m => new MacroSummary(m.Name, m.ExecutionMode.ToString(), MacroSteps.Format(Macros(), m)))]);
 
     [McpServerTool(Name = "set_macro", Destructive = true, OpenWorld = false)]
     [Description("Creates a macro, or replaces all steps of the one with that name, after the user has approved the steps. To run it " +
@@ -372,7 +372,7 @@ public static class MacroSteps
         if (macro == null || macro.Steps.Count != given.Count)
             throw new McpException("A step has a value of the wrong kind, such as text for a number or an unknown name for an option.");
 
-        JArray read = (JArray)JObject.Parse(macros.SerializeSubset([macro]))["Macros"][0]["Steps"];
+        JArray read = StepsOf(macros, macro);
         for (int i = 0; i < given.Count; i++)
             if (FindUnknown((JObject)given[i], (JObject)read[i]) is { } unknown)
                 throw new McpException($"Step {i + 1} ({macro.Steps[i].StepType}) has no property '{unknown}'.");
@@ -380,6 +380,12 @@ public static class MacroSteps
             throw new McpException(problem);
         return macro;
     }
+
+    /// <summary>The steps as <see cref="Parse"/> reads them.</summary>
+    public static string Format(IMacroManager macros, Macro macro) => StepsOf(macros, macro).ToString(Formatting.None);
+
+    private static JArray StepsOf(IMacroManager macros, Macro macro) =>
+        (JArray)JObject.Parse(macros.SerializeSubset([macro]))["Macros"][0]["Steps"];
 
     /// <summary>Every step on its own line, with everything it types or runs: the user decides by this text.</summary>
     public static string Describe(Macro macro) => string.Join('\n', macro.Steps.Select((s, i) =>
@@ -459,4 +465,4 @@ public sealed record CompanionGroupSummary(string Id, string Name, string Master
 
 public sealed record CompanionDeckSummary(string Key, string Name, bool Online, string Role, bool CanJoin);
 
-public sealed record MacroSummary(string Name, string Mode, IReadOnlyList<string> Steps);
+public sealed record MacroSummary(string Name, string Mode, string Steps);

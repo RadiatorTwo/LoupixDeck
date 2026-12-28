@@ -1865,6 +1865,7 @@
 
   "Mcp_Title": "AI agents (MCP)",
   "Mcp_Intro": "Lets AI agents on this computer, such as Claude Code or Codex, read and edit your decks through the Model Context Protocol. Only programs that know the token can connect.",
+  "Mcp_Warning": "Agents see everything on your decks, including shortcuts, command lines, macros and the text they type. The agent sends what it reads to its AI provider, so do not keep passwords or tokens in them.",
   "Mcp_Enable": "Allow AI agents",
   "Mcp_StartFailed": "The MCP server could not be started: {0}",
   "Mcp_Connect": "Connect an agent",

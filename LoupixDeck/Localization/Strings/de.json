@@ -1865,6 +1865,7 @@
 
   "Mcp_Title": "KI-Agenten (MCP)",
   "Mcp_Intro": "KI-Agenten auf diesem Computer, etwa Claude Code oder Codex, können über das Model Context Protocol Decks lesen und bearbeiten. Nur Programme, die das Token kennen, können sich verbinden.",
+  "Mcp_Warning": "Agenten sehen alles auf deinen Decks, auch Tastenkürzel, Befehlszeilen, Makros und den Text, den sie tippen. Der Agent sendet, was er liest, an seinen KI-Anbieter. Speichere dort also keine Passwörter oder Token.",
   "Mcp_Enable": "KI-Agenten zulassen",
   "Mcp_StartFailed": "Der MCP-Server konnte nicht gestartet werden: {0}",
   "Mcp_Connect": "Agenten verbinden",

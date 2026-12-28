@@ -1865,6 +1865,7 @@
 
   "Mcp_Title": "Agentes de IA (MCP)",
   "Mcp_Intro": "Permite que agentes de IA de este ordenador, como Claude Code o Codex, lean y editen tus decks mediante el Model Context Protocol. Solo pueden conectarse los programas que conocen el token.",
+  "Mcp_Warning": "Los agentes ven todo lo que hay en tus decks, incluidos atajos, líneas de comandos, macros y el texto que escriben. El agente envía lo que lee a su proveedor de IA, así que no guardes ahí contraseñas ni tokens.",
   "Mcp_Enable": "Permitir agentes de IA",
   "Mcp_StartFailed": "No se pudo iniciar el servidor MCP: {0}",
   "Mcp_Connect": "Conectar un agente",

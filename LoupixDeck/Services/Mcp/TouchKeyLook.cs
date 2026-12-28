@@ -13,7 +13,7 @@ public sealed record TouchKeyLook
     public const int MinIconSize = 5;
     public const int MaxIconSize = 200;
     public const int MinTextSize = 6;
-    private const double LineHeight = 1.4;
+    public const double LineHeight = 1.4;
 
     public string Label { get; init; }
     public string Icon { get; init; }

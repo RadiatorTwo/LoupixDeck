@@ -373,7 +373,8 @@ public sealed partial class DeckTools
                     _ => nameof(StripContent.Dials)
                 },
                 [.. page.RotaryButtons.Select((d, i) => Describe(i + FirstDialOf(host, side), d, registry)).Where(static d => !d.IsEmpty)],
-                side == RotarySide.Both ? null : DescribeZones(page, registry))))
+                side == RotarySide.Both ? null : DescribeZones(page, registry),
+                page.StripCanvas?.Layers is { Count: > 0 } ? DescribeLayers(page.StripCanvas) : null)))
     ];
 
     private static DialSummary DescribeWheel(DeviceHost host, ICommandRegistry registry) =>
@@ -448,7 +449,7 @@ public enum StripContent
 
 /// <summary>Side and Strip are null on a deck without side strips. Zones are what TapZones runs.</summary>
 public sealed record DialPageSummary(string Side, int Page, string Name, bool Shown, string Strip, IReadOnlyList<DialSummary> Dials,
-    IReadOnlyList<ZoneSummary> Zones);
+    IReadOnlyList<ZoneSummary> Zones, IReadOnlyList<LayerSummary> StripLayers);
 
 public sealed record DialSummary(int Dial, string Label, IReadOnlyList<AssignedCommand> Press, IReadOnlyList<AssignedCommand> TurnLeft,
     IReadOnlyList<AssignedCommand> TurnRight, IReadOnlyList<AssignedCommand> StripTap)

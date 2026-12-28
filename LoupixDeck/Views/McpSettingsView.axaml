@@ -11,6 +11,7 @@
         <Border Classes="card">
             <StackPanel Spacing="10">
                 <TextBlock Classes="hint" TextWrapping="Wrap" Text="{loc:Tr Mcp_Intro}" />
+                <TextBlock TextWrapping="Wrap" Foreground="#E6A23C" Text="{loc:Tr Mcp_Warning}" />
                 <Grid ColumnDefinitions="*,Auto">
                     <CheckBox Content="{loc:Tr Mcp_Enable}" IsChecked="{Binding IsAllowed, Mode=TwoWay}" />
                     <Border Grid.Column="1" Classes="pill" VerticalAlignment="Center"
