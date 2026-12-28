@@ -615,16 +615,20 @@ public class PageManager : IPageManager
         if (TouchButtonPages.Count == 1)
             return;
 
+        // The startup page is stored by index; keep it on the page it pointed at. It is looked up again
+        // afterwards, since a bound list in the settings may already have moved the index. Deleting that
+        // page leaves the start to the one that took its place.
+        Workspace workspace = _config.ActiveWorkspace;
+        TouchButtonPage startup = workspace == null ? null : TouchButtonPages.ElementAtOrDefault(workspace.StartupTouchPageIndex);
+        int startupIndex = workspace?.StartupTouchPageIndex ?? 0;
+
         TouchButtonPages.RemoveAt(CurrentTouchPageIndex);
         Renumber(TouchButtonPages);
 
-        // The startup page is stored by index; keep it on the page it pointed at. Deleting that page
-        // leaves the start to the one that took its place.
-        if (_config.ActiveWorkspace is { } workspace)
+        if (workspace != null)
         {
-            if (workspace.StartupTouchPageIndex > CurrentTouchPageIndex)
-                workspace.StartupTouchPageIndex--;
-            workspace.StartupTouchPageIndex = Math.Clamp(workspace.StartupTouchPageIndex, 0, TouchButtonPages.Count - 1);
+            int now = TouchButtonPages.IndexOf(startup);
+            workspace.StartupTouchPageIndex = now >= 0 ? now : Math.Clamp(startupIndex, 0, TouchButtonPages.Count - 1);
         }
 
         if (CurrentTouchPageIndex < TouchButtonPages.Count)
