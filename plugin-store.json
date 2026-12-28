@@ -708,6 +708,36 @@
       }
     },
     {
+      "id": "skydimo",
+      "name": "Skydimo",
+      "description": "Control Skydimo ambient lights: effects, brightness and your own modes.",
+      "author": "Vencite",
+      "repository": "Vencite/LoupixDeck.Plugin.Skydimo",
+      "icon": "https://raw.githubusercontent.com/Vencite/LoupixDeck.Plugin.Skydimo/v1.0.0/icon.png",
+      "platforms": [
+        "Windows"
+      ],
+      "minSdkVersion": "1.39.0",
+      "commandPrefixes": [
+        "Skydimo."
+      ],
+      "release": {
+        "version": "1.0.0",
+        "tag": "v1.0.0",
+        "publishedAt": "2026-12-28T15:21:54Z",
+        "sdkVersion": "1.39.0",
+        "releaseNotesUrl": "https://github.com/Vencite/LoupixDeck.Plugin.Skydimo/releases/tag/v1.0.0",
+        "packages": [
+          {
+            "platform": "windows",
+            "fileName": "skydimo-1.0.0-windows.zip",
+            "downloadUrl": "https://github.com/Vencite/LoupixDeck.Plugin.Skydimo/releases/download/v1.0.0/skydimo-1.0.0-windows.zip",
+            "sha256": "9800a2904c032ae101ea90969eb79b49f5c6b5557f88e0f8f1ad74e076fad9fe"
+          }
+        ]
+      }
+    },
+    {
       "id": "slack",
       "name": "Slack",
       "description": "Slack from the deck: shortcut keys and dials, an unread badge, huddle keys, and status, Do Not Disturb and away keys.",
