@@ -174,7 +174,12 @@ public sealed partial class DeckTools
         catch (Exception ex)
         {
             foreach ((TouchButton target, string content) in before)
+            {
+                Guid shown = target.ActiveStateId;
                 ButtonSnapshot.Apply(content, target);
+                target.SetActiveState(shown);
+            }
+
             if (before.Count > 0)
                 deck.Host.Provider.GetRequiredService<IDynamicTextManager>().Rescan();
             if (edits.Count > 1 && ex is McpException)

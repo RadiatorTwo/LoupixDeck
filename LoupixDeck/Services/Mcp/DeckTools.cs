@@ -175,7 +175,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
     public Task<ImageContentBlock> RenderPage(
         [Description("Page number. Omit for the page shown.")] int? page = null,
         [Description("Folder name or id, to draw a page of that folder. Page then defaults to 1.")] string folder = null,
-        [Description("States to draw instead of the ones shown, as key number and name of the state. The deck does not change.")] Dictionary<string, string> states = null,
+        [Description("States to draw instead of the ones shown, as key number and name of the state. The deck does not change; live values of plugins stay the current ones.")] Dictionary<string, string> states = null,
         [Description("Dial page to draw on the left strip. Omit for the one shown.")] int? leftDialPage = null,
         [Description("Dial page to draw on the right strip. Omit for the one shown.")] int? rightDialPage = null,
         [Description(WorkspaceHint)] string workspace = null,
@@ -219,7 +219,8 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
             ButtonSnapshot.Apply(ButtonSnapshot.Capture(key), copy);
             copy.FolderNavTile = key.FolderNavTile;
             copy.DisplayValue = key.DisplayValue;
-            if (chosen.TryGetValue(key, out ButtonState state))
+            // The snapshot starts on the default state.
+            if ((chosen.GetValueOrDefault(key) ?? key.ActiveState) is { } state)
                 copy.SetActiveState(state.Id);
             preview.TouchButtons.Add(copy);
         }
