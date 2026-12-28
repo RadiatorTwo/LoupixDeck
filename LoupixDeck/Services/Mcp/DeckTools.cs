@@ -925,6 +925,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         deck.Host.Controller.Config, deck.Workspace, deck.Host.Provider.GetRequiredService<IMacroManager>());
 
     private static readonly string[] TouchPageCommands = ["System.GotoPage", "System.TogglePage"];
+    private static readonly string[] DialPageCommands = ["System.GotoRotaryPage", "System.GotoRotaryPageLeft", "System.GotoRotaryPageRight"];
     private static readonly string[] MacroCommands = ["System.Macro", "System.StopMacro"];
 
     /// <summary>Why a press would do nothing: what it switches to, opens or runs is not there. Null when all is well.</summary>
@@ -939,13 +940,25 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
             return found ? null : $"The {(toProfile ? "profile" : "workspace")} it switches to does not exist any more.";
         }
 
-        if (TouchPageCommands.Contains(call.Name) || call.Name == "System.GotoRotaryPage")
+        if (TouchPageCommands.Contains(call.Name) || DialPageCommands.Contains(call.Name))
         {
-            bool touch = call.Name != "System.GotoRotaryPage";
-            int count = touch ? lookup.Workspace.TouchButtonPages.Count : lookup.Workspace.RotaryButtonPages.Count;
-            return int.TryParse(first, out int page) && page >= 1 && page <= count
-                ? null
-                : $"There is no {(touch ? "touch" : "dial")} page {first}. The workspace has {count}.";
+            Workspace workspace = lookup.Workspace;
+            int left = workspace.LeftRotaryButtonPages?.Count ?? 0;
+            int right = workspace.RightRotaryButtonPages?.Count ?? 0;
+            (string kind, int count) = call.Name switch
+            {
+                "System.GotoRotaryPage" => ("dial", workspace.RotaryButtonPages.Count),
+                "System.GotoRotaryPageLeft" => ("left dial", left),
+                "System.GotoRotaryPageRight" => ("right dial", right),
+                _ => ("touch", workspace.TouchButtonPages.Count)
+            };
+            if (int.TryParse(first, out int page) && page >= 1 && page <= count)
+                return null;
+
+            // A deck with side strips pages each side on its own and has no pages for both.
+            return count == 0 && kind == "dial" && left + right > 0
+                ? "On this deck each side has its own dial pages. Use System.GotoRotaryPageLeft or System.GotoRotaryPageRight."
+                : $"There is no {kind} page {first}. The workspace has {count}.";
         }
 
         if (call.Name == Folders.FolderCommand.OpenName)
