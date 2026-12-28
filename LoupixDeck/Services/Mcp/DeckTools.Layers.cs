@@ -19,7 +19,7 @@ public sealed partial class DeckTools
 {
     [McpServerTool(Name = "edit_layer", Destructive = true, OpenWorld = false)]
     [Description("Adds, changes, reorders or deletes one layer of a touch key, or of a side strip that shows tap zones, and saves it. " +
-                 "The command stays. Use it for pictures, fonts, outlines and keys with several icons or texts. Layers are drawn from " +
+                 "The command stays. Use it for pictures, fonts, outlines, gradients, shadows and keys with several icons or texts. Layers are drawn from " +
                  "number 1 up. Returns the layers of the state. For several edits use edit_layers.")]
     public Task<IReadOnlyList<LayerSummary>> EditLayer(
         [Description("Add, Change, Move or Delete.")] LayerOperation operation,
@@ -33,6 +33,13 @@ public sealed partial class DeckTools
         [Description("Text of a text layer.")] string text = null,
         [Description("Colour of an icon or text.")] string color = null,
         [Description("Colour of the outline of an icon or text. Empty removes it.")] string outline = null,
+        [Description("Width of the outline of an icon in pixels, 0.5 to 20.")] double? outlineWidth = null,
+        [Description("Second colour of an icon, which then runs from color to this one. Empty removes the gradient.")] string gradientTo = null,
+        [Description("Direction of the gradient in degrees: 0 runs left to right, 90 top to bottom.")] double? gradientAngle = null,
+        [Description("Colour of the shadow of an icon. Empty removes it. With shadowX and shadowY 0 it is a glow.")] string shadow = null,
+        [Description("How soft the shadow is, 0 to 20. 0 is sharp.")] double? shadowBlur = null,
+        [Description("Pixels the shadow lies to the right, -20 to 20.")] int? shadowX = null,
+        [Description("Pixels the shadow lies below, -20 to 20.")] int? shadowY = null,
         [Description("Font of a text, as installed on the computer LoupixDeck runs on. Empty for the default.")] string font = null,
         [Description("Bold text.")] bool? bold = null,
         [Description("Italic text.")] bool? italic = null,
@@ -52,7 +59,8 @@ public sealed partial class DeckTools
         {
             Operation = operation, Key = key, Strip = strip, Layer = layer, LayerId = layerId, To = to, Image = image, Icon = icon, Text = text,
             Color = color, Outline = outline, Font = font, Bold = bold, Italic = italic, Size = size, X = x, Y = y, Rotation = rotation,
-            Visible = visible, State = state
+            Visible = visible, State = state, OutlineWidth = outlineWidth, GradientTo = gradientTo, GradientAngle = gradientAngle,
+            Shadow = shadow, ShadowBlur = shadowBlur, ShadowX = shadowX, ShadowY = shadowY
         };
         List<EditedLayer> edited = ApplyLayerEdits(deck, [edit], strip == null ? page : null, folder, strip == null ? null : page);
         await Save(deck);
@@ -195,7 +203,8 @@ public sealed partial class DeckTools
         ObservableCollection<LayerBase> layers = edited.Layers;
         bool styles = edit.Image != null || edit.Icon != null || edit.Text != null || edit.Color != null || edit.Outline != null || edit.Font != null
                       || edit.Bold != null || edit.Italic != null || edit.Size != null || edit.X != null || edit.Y != null
-                      || edit.Rotation != null || edit.Visible != null;
+                      || edit.Rotation != null || edit.Visible != null || edit.OutlineWidth != null || edit.GradientTo != null
+                      || edit.GradientAngle != null || edit.Shadow != null || edit.ShadowBlur != null || edit.ShadowX != null || edit.ShadowY != null;
         if (edit.Operation is LayerOperation.Move or LayerOperation.Delete ? styles : !styles)
             throw new McpException(styles ? $"{edit.Operation} does not take a new look." : "Nothing to change was given.");
         if (edit.Operation != LayerOperation.Move && edit.To != null)
@@ -273,9 +282,34 @@ public sealed partial class DeckTools
                 throw new McpException("Only icons and texts have an outline.");
             if ((edit.Font != null || edit.Bold != null || edit.Italic != null) && subject is not TextLayer)
                 throw new McpException("Only texts have a font.");
+            if ((edit.GradientTo != null || edit.GradientAngle != null) && subject is not SymbolLayer { IsTintable: true })
+                throw new McpException("Only icons have a gradient.");
+            if ((edit.Shadow != null || edit.ShadowBlur != null || edit.ShadowX != null || edit.ShadowY != null) && subject is not SymbolLayer)
+                throw new McpException("Only icons have a shadow.");
+            if (edit.OutlineWidth != null && subject is not SymbolLayer)
+                throw new McpException("Only the outline of an icon has a width.");
+            if (subject is SymbolLayer icon)
+            {
+                if (edit.GradientAngle != null && string.IsNullOrEmpty(edit.GradientTo) && (edit.GradientTo != null || edit.Color != null || !icon.UseGradient))
+                    throw new McpException("This icon has no gradient. Give gradientTo.");
+                if ((edit.ShadowBlur ?? edit.ShadowX ?? edit.ShadowY) != null && string.IsNullOrEmpty(edit.Shadow) && (edit.Shadow != null || !icon.Shadow))
+                    throw new McpException("This icon has no shadow. Give shadow, its colour.");
+                if (edit.OutlineWidth != null && string.IsNullOrEmpty(edit.Outline) && (edit.Outline != null || !icon.Outlined))
+                    throw new McpException("This icon has no outline. Give outline, its colour.");
+            }
+
             ParseColor(edit.Color);
             if (!string.IsNullOrEmpty(edit.Outline))
                 ParseColor(edit.Outline);
+            if (!string.IsNullOrEmpty(edit.GradientTo))
+                ParseColor(edit.GradientTo);
+            if (!string.IsNullOrEmpty(edit.Shadow))
+                ParseColor(edit.Shadow);
+            EnsureRange(edit.OutlineWidth, 0.5, 20, "outlineWidth");
+            EnsureRange(edit.GradientAngle, 0, 360, "gradientAngle");
+            EnsureRange(edit.ShadowBlur, 0, 20, "shadowBlur");
+            EnsureRange(edit.ShadowX, -20, 20, "shadowX");
+            EnsureRange(edit.ShadowY, -20, 20, "shadowY");
             EnsureFont(edit.Font);
             if (edit.Icon != null && !TouchKeyLook.IsKnownIcon(edit.Icon))
                 throw new McpException($"There is no icon '{edit.Icon}'. Use search_icons.");
@@ -314,10 +348,23 @@ public sealed partial class DeckTools
                         symbol.FitScaleToGlyph(before);
                     }
 
+                    // The colour the icon has now is where a new gradient starts.
+                    Color start = symbol.UseGradient ? symbol.GradientStartColor : symbol.Tint;
                     if (ParseColor(edit.Color) is { } tint)
-                        (symbol.UseGradient, symbol.Tint) = (false, tint);
+                        (symbol.UseGradient, symbol.Tint, start) = (false, tint, tint);
+                    if (edit.GradientTo is { Length: > 0 })
+                        (symbol.UseGradient, symbol.GradientStartColor, symbol.GradientEndColor) = (true, start, ParseColor(edit.GradientTo).Value);
+                    else if (edit.GradientTo != null)
+                        (symbol.UseGradient, symbol.Tint) = (false, start);
+                    symbol.GradientAngle = edit.GradientAngle ?? symbol.GradientAngle;
                     if (edit.Outline != null)
                         (symbol.Outlined, symbol.OutlineColor) = (edit.Outline.Length > 0, edit.Outline.Length > 0 ? ParseColor(edit.Outline).Value : symbol.OutlineColor);
+                    symbol.OutlineWidth = edit.OutlineWidth ?? symbol.OutlineWidth;
+                    if (edit.Shadow != null)
+                        (symbol.Shadow, symbol.ShadowColor) = (edit.Shadow.Length > 0, edit.Shadow.Length > 0 ? ParseColor(edit.Shadow).Value : symbol.ShadowColor);
+                    symbol.ShadowBlur = edit.ShadowBlur ?? symbol.ShadowBlur;
+                    symbol.ShadowOffsetX = edit.ShadowX ?? symbol.ShadowOffsetX;
+                    symbol.ShadowOffsetY = edit.ShadowY ?? symbol.ShadowOffsetY;
                     break;
                 case TextLayer caption:
                     if (edit.Text != null)
@@ -384,12 +431,21 @@ public sealed partial class DeckTools
             l switch
             {
                 TextLayer caption => caption.TextColor.ToString(),
-                SymbolLayer { IsTintable: true } tinted => tinted.Tint.ToString(),
+                SymbolLayer { IsTintable: true } tinted => (tinted.UseGradient ? tinted.GradientStartColor : tinted.Tint).ToString(),
                 _ => null
             },
             l is TextLayer sized ? sized.TextSize : (int)Math.Round(100 * Math.Max(l.EffectiveScaleX, l.EffectiveScaleY)),
             l.PositionX, l.PositionY, l.Rotation, l.Visible, l.IsOwnedBy(button.Command), FontOf(l), l is TextLayer { Bold: true } ? true : null,
-            l is TextLayer { Italic: true } ? true : null, OutlineOf(l)))
+            l is TextLayer { Italic: true } ? true : null, OutlineOf(l))
+        {
+            OutlineWidth = l is SymbolLayer { Outlined: true, OutlineWidth: > 0 } outlined ? outlined.OutlineWidth : null,
+            GradientTo = l is SymbolLayer { IsTintable: true, UseGradient: true } shaded ? shaded.GradientEndColor.ToString() : null,
+            GradientAngle = l is SymbolLayer { IsTintable: true, UseGradient: true } turned ? turned.GradientAngle : null,
+            Shadow = l is SymbolLayer { Shadow: true } lit ? lit.ShadowColor.ToString() : null,
+            ShadowBlur = l is SymbolLayer { Shadow: true } soft ? soft.ShadowBlur : null,
+            ShadowX = l is SymbolLayer { Shadow: true } right ? right.ShadowOffsetX : null,
+            ShadowY = l is SymbolLayer { Shadow: true } below ? below.ShadowOffsetY : null
+        })
     ];
 
     /// <summary>The layers of a state, or null when its label and icon already tell everything.</summary>
@@ -449,6 +505,27 @@ public sealed record LayerEdit
     [Description("Colour of the outline of an icon or text. Empty removes it.")]
     public string Outline { get; init; }
 
+    [Description("Width of the outline of an icon in pixels, 0.5 to 20.")]
+    public double? OutlineWidth { get; init; }
+
+    [Description("Second colour of an icon, which then runs from color to this one. Empty removes the gradient.")]
+    public string GradientTo { get; init; }
+
+    [Description("Direction of the gradient in degrees: 0 runs left to right, 90 top to bottom.")]
+    public double? GradientAngle { get; init; }
+
+    [Description("Colour of the shadow of an icon. Empty removes it. With shadowX and shadowY 0 it is a glow.")]
+    public string Shadow { get; init; }
+
+    [Description("How soft the shadow is, 0 to 20. 0 is sharp.")]
+    public double? ShadowBlur { get; init; }
+
+    [Description("Pixels the shadow lies to the right, -20 to 20.")]
+    public int? ShadowX { get; init; }
+
+    [Description("Pixels the shadow lies below, -20 to 20.")]
+    public int? ShadowY { get; init; }
+
     [Description("Installed font of a text. Empty for the default.")]
     public string Font { get; init; }
 
@@ -478,6 +555,16 @@ public sealed record LayerEdit
 public sealed record LayerEditResult(int? Key, string Strip, string State, IReadOnlyList<LayerSummary> Layers);
 
 /// <summary>Size in percent of the key, for a text the font size in pixels; X and Y in pixels from the centre.
-/// Id stays the same when layers move. FromCommand marks a layer the command of the key draws.</summary>
+/// Id stays the same when layers move. FromCommand marks a layer the command of the key draws. An icon with GradientTo
+/// runs from Color to that colour.</summary>
 public sealed record LayerSummary(int Layer, string Id, string Kind, string Name, string Text, string Icon, string Color, int Size, int X, int Y,
-    double Rotation, bool Visible, bool FromCommand, string Font = null, bool? Bold = null, bool? Italic = null, string Outline = null);
+    double Rotation, bool Visible, bool FromCommand, string Font = null, bool? Bold = null, bool? Italic = null, string Outline = null)
+{
+    public double? OutlineWidth { get; init; }
+    public string GradientTo { get; init; }
+    public double? GradientAngle { get; init; }
+    public string Shadow { get; init; }
+    public double? ShadowBlur { get; init; }
+    public int? ShadowX { get; init; }
+    public int? ShadowY { get; init; }
+}
