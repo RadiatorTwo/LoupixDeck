@@ -124,7 +124,7 @@ public sealed partial class DeckTools
         target.StepsPerDetent = stepsPerClick ?? target.StepsPerDetent;
         target.Accelerate = accelerate ?? target.Accelerate;
         await Save(deck);
-        return Describe(dial, target, host.Provider.GetRequiredService<ICommandRegistry>());
+        return Describe(dial, target, LookupOf(host));
 
         CommandBinding With(CommandBinding existing) => append ? new CommandBinding((existing ?? CommandBinding.Empty).Concat(binding)) : binding;
     });
@@ -242,7 +242,7 @@ public sealed partial class DeckTools
         canvas.RewireLayerHandlers();
         target.StripMode = StripMode.FreeDraw;
         await Save(deck);
-        return DescribeZones(target, host.Provider.GetRequiredService<ICommandRegistry>());
+        return DescribeZones(target, LookupOf(host));
     });
 
     [McpServerTool(Name = "set_led_button", Destructive = true, OpenWorld = false)]
@@ -296,7 +296,7 @@ public sealed partial class DeckTools
             edited = target.ActiveState;
         edited.LedColor = light ?? edited.LedColor;
         await Save(deck);
-        return Describe(target, button, host.Provider.GetRequiredService<ICommandRegistry>(), edited);
+        return Describe(target, button, LookupOf(host), edited);
     });
 
     // ───────── Finding them ─────────
@@ -392,7 +392,7 @@ public sealed partial class DeckTools
 
     // ───────── Describing them ─────────
 
-    private static IReadOnlyList<DialPageSummary> DescribeDialPages(Deck deck, ICommandRegistry registry) =>
+    private static IReadOnlyList<DialPageSummary> DescribeDialPages(Deck deck, Lookup lookup) =>
     [
         .. SidesOf(deck.Host).SelectMany(side => deck.DialPages(side).Select((page, index) =>
             new DialPageSummary(side == RotarySide.Both ? null : side.ToString(), index + 1, page.PageName,
@@ -403,53 +403,57 @@ public sealed partial class DeckTools
                     StripMode.PluginOverride => $"{nameof(StripContent.Plugin)} {page.StripPluginId}",
                     _ => nameof(StripContent.Dials)
                 },
-                [.. page.RotaryButtons.Select((d, i) => Describe(i + FirstDialOf(deck.Host, side), d, registry)).Where(static d => !d.IsEmpty)],
-                side == RotarySide.Both ? null : DescribeZones(page, registry),
+                [.. page.RotaryButtons.Select((d, i) => Describe(i + FirstDialOf(deck.Host, side), d, lookup)).Where(static d => !d.IsEmpty)],
+                side == RotarySide.Both ? null : DescribeZones(page, lookup),
                 page.StripCanvas?.Layers is { Count: > 0 } ? DescribeLayers(page.StripCanvas.ActiveState) : null)))
     ];
 
-    private static DialSummary DescribeWheel(Deck deck, ICommandRegistry registry) =>
-        HasWheel(deck.Host) && deck.WheelHost?.Wheel is { } wheel ? Describe(DialCount(deck.Host) + 1, wheel, registry) : null;
+    private static DialSummary DescribeWheel(Deck deck, Lookup lookup) =>
+        HasWheel(deck.Host) && deck.WheelHost?.Wheel is { } wheel ? Describe(DialCount(deck.Host) + 1, wheel, lookup) : null;
 
-    private static DialSummary Describe(int number, RotaryButton dial, ICommandRegistry registry) => new(number, dial.DisplayText,
-        Describe(dial.Command, registry), Describe(dial.RotaryLeftCommand, registry), Describe(dial.RotaryRightCommand, registry),
-        Describe(dial.StripTapCommand, registry));
+    private static DialSummary Describe(int number, RotaryButton dial, Lookup lookup) => new(number, dial.DisplayText,
+        Describe(dial.Command, lookup), Describe(dial.RotaryLeftCommand, lookup), Describe(dial.RotaryRightCommand, lookup),
+        Describe(dial.StripTapCommand, lookup));
 
-    private static IReadOnlyList<ZoneSummary> DescribeZones(RotaryButtonPage page, ICommandRegistry registry) =>
+    private static IReadOnlyList<ZoneSummary> DescribeZones(RotaryButtonPage page, Lookup lookup) =>
     [
         .. Enumerable.Range(0, RotaryButtonPage.StripSegmentCount)
-            .Select(i => new ZoneSummary(i + 1, Describe(page.GetStripSegmentCommand(i), registry))).Where(static z => z.Commands.Count > 0)
+            .Select(i => new ZoneSummary(i + 1, Describe(page.GetStripSegmentCommand(i), lookup))).Where(static z => z.Commands.Count > 0)
     ];
 
-    private static LedSummary Describe(SimpleButton button, int number, ICommandRegistry registry, ButtonState state = null)
+    private static LedSummary Describe(SimpleButton button, int number, Lookup lookup, ButtonState state = null)
     {
         ButtonState described = state ?? button.ActiveState;
         return new LedSummary(number, button.Id.ToString(), button.States.Count > 1 ? described.Name : null, described.LedColor.ToString(),
-            Describe(described.Command, registry), button.States.Count > 1
+            Describe(described.Command, lookup), button.States.Count > 1
                 ? [
                     .. button.States.Select(s => s == described ? Describe(button, s)
-                        : Describe(button, s) with { Color = s.LedColor.ToString(), Commands = Describe(s.Command, registry) })
+                        : Describe(button, s) with { Color = s.LedColor.ToString(), Commands = Describe(s.Command, lookup) })
                 ]
                 : null);
     }
 
-    /// <summary>Draws the strips of the current dial pages into the picture of a touch page, over the wallpapers of
+    /// <summary>Draws the strips of these dial pages, or of the current ones, into the picture of a touch page, over the wallpapers of
     /// <paramref name="wallpaperPage"/>.</summary>
-    private static SKBitmap WithStrips(SKBitmap page, Deck deck, TouchButtonPage wallpaperPage)
+    private static SKBitmap WithStrips(SKBitmap page, Deck deck, TouchButtonPage wallpaperPage, int? leftPage, int? rightPage)
     {
         DeviceHost host = deck.Host;
         LoupedeckConfig config = host.Controller.Config;
-        SKBitmap whole = page.Copy();
         if (!HasStrips(host))
-            return whole;
+            return page.Copy();
+
+        // A workspace that was never shown may have no dial pages yet.
+        // Looked up first: a wrong number throws, and then no picture may be left behind.
+        List<(RotarySide Side, RotaryButtonPage Dials)> strips =
+            [.. SidesOf(host).Where(s => deck.DialPages(s).Count > 0 || (s == RotarySide.Left ? leftPage : rightPage) != null)
+                .Select(s => (s, FindDialPage(deck, s, s == RotarySide.Left ? leftPage : rightPage).Page))];
+        SKBitmap whole = page.Copy();
 
         lock (SkiaRenderGate.Sync)
         {
             using SKCanvas canvas = new(whole);
-            foreach (RotarySide side in SidesOf(host))
+            foreach ((RotarySide side, RotaryButtonPage dials) in strips)
             {
-                if (deck.DialPages(side).ElementAtOrDefault(deck.CurrentDialPage(side)) is not { } dials)
-                    continue;
                 int width = config.Geometry.StripWidth;
                 int height = config.Geometry.PanelHeight;
                 using SKBitmap strip = dials is { StripMode: StripMode.FreeDraw, StripCanvas: { } drawn }

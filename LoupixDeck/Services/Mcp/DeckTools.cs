@@ -66,7 +66,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
 
     [McpServerTool(Name = "get_layout", ReadOnly = true, OpenWorld = false)]
     [Description("Returns the profiles and workspaces of a deck, and the content of one workspace: touch pages, folders, " +
-                 "dial pages and LED buttons. What is not listed is empty. " +
+                 "dial pages and LED buttons. What is not listed is empty. A command with a problem does nothing when pressed. " +
                  "Narrow it down with page, key and folder when you need only a part. " +
                  "Icon sizes are percent of the key, label sizes pixels, x and y pixels from the centre of the key.")]
     public Task<DeckLayout> GetLayout(
@@ -79,7 +79,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         Deck deck = FindDeck(device, workspace);
         DeviceHost host = deck.Host;
         LoupedeckConfig config = host.Controller.Config;
-        ICommandRegistry registry = host.Provider.GetRequiredService<ICommandRegistry>();
+        Lookup lookup = LookupOf(host);
         Workspace shown = deck.Workspace;
         bool part = page != null || key != null || folder != null;
         CustomFolder only = string.IsNullOrWhiteSpace(folder) ? null : FindFolder(deck, folder);
@@ -94,24 +94,24 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
                             w.Id == p.HomeWorkspaceId))
                     ]))
             ],
-            only != null ? [] : DescribePages(shown.TouchButtonPages, deck.IsShown ? shown.CurrentTouchPageIndex : -1, config, registry, page, key),
+            only != null ? [] : DescribePages(shown.TouchButtonPages, deck.IsShown ? shown.CurrentTouchPageIndex : -1, config, lookup, page, key),
             [
                 .. shown.EnumerateFolders().Where(f => part ? f == only : true).Select(f => new FolderSummary(f.Id.ToString(), f.Name,
-                    Folders.FolderTree.ParentOf(shown, f)?.Name, f.IsMirror, DescribePages([.. f.Pages()], -1, config, registry, page, key)))
+                    Folders.FolderTree.ParentOf(shown, f)?.Name, f.IsMirror, DescribePages([.. f.Pages()], -1, config, lookup, page, key)))
             ],
-            part ? null : DescribeDialPages(deck, registry), part ? null : DescribeWheel(deck, registry),
+            part ? null : DescribeDialPages(deck, lookup), part ? null : DescribeWheel(deck, lookup),
             part ? null : [
                 .. (deck.Profile.SimpleButtons ?? []).Select((b, i) => (Button: b, Number: i + 1)).Where(static b => b.Button != null)
-                    .Select(b => Describe(b.Button, b.Number, registry))
+                    .Select(b => Describe(b.Button, b.Number, lookup))
             ]);
     });
 
     private static IReadOnlyList<PageSummary> DescribePages(IReadOnlyList<TouchButtonPage> pages, int shown,
-        LoupedeckConfig config, ICommandRegistry registry, int? onlyPage = null, int? onlyKey = null) =>
+        LoupedeckConfig config, Lookup lookup, int? onlyPage = null, int? onlyKey = null) =>
     [
         .. pages.Select((page, index) => new PageSummary(index + 1, page.PageName, index == shown,
         [
-            .. page.TouchButtons.Where(k => (onlyKey == null || k.Index == onlyKey - 1) && k.Index < config.Geometry.GridSlots && !IsEmpty(k)).Select(k => Describe(k, registry))
+            .. page.TouchButtons.Where(k => (onlyKey == null || k.Index == onlyKey - 1) && k.Index < config.Geometry.GridSlots && !IsEmpty(k)).Select(k => Describe(k, lookup))
         ], Describe(page.MainWallpaper), Describe(page.LeftWallpaper), Describe(page.RightWallpaper), Describe(page.LandscapeWallpaper))).Where(p => onlyPage == null || p.Page == onlyPage)
     ];
 
@@ -163,11 +163,13 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
     }
 
     [McpServerTool(Name = "render_page", ReadOnly = true, OpenWorld = false)]
-    [Description("Returns a picture of a touch page as the deck draws it, with the side strips of the current dial pages on a deck " +
+    [Description("Returns a picture of a touch page as the deck draws it, with its side strips on a deck " +
                  "that has them. Live plugin content may be missing on a page that is not shown.")]
     public Task<ImageContentBlock> RenderPage(
         [Description("Page number. Omit for the page shown.")] int? page = null,
         [Description("Folder name or id, to draw a page of that folder. Page then defaults to 1.")] string folder = null,
+        [Description("Dial page to draw on the left strip. Omit for the one shown.")] int? leftDialPage = null,
+        [Description("Dial page to draw on the right strip. Omit for the one shown.")] int? rightDialPage = null,
         [Description(WorkspaceHint)] string workspace = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(() =>
     {
@@ -175,12 +177,15 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         DeviceHost host = deck.Host;
         LoupedeckConfig config = host.Controller.Config;
         TouchButtonPage target = FindPage(deck, page, folder, forEditing: false);
+        if ((leftDialPage ?? rightDialPage) != null && !HasStrips(host))
+            throw new McpException("This deck has no side strips.");
         LoupedeckDevice.Device.LoupedeckDevice hardware = host.Provider.GetRequiredService<IDeviceService>().Device
             ?? throw new McpException("The deck is not connected, so its page cannot be drawn.");
 
         using SKBitmap bitmap = BitmapHelper.RenderTouchPage(target, config, hardware,
             deck.WallpaperPageOf(string.IsNullOrWhiteSpace(folder) ? target : deck.CurrentPage));
-        using SKBitmap whole = WithStrips(bitmap, deck, deck.WallpaperPageOf(string.IsNullOrWhiteSpace(folder) ? target : deck.CurrentPage));
+        using SKBitmap whole = WithStrips(bitmap, deck, deck.WallpaperPageOf(string.IsNullOrWhiteSpace(folder) ? target : deck.CurrentPage),
+            leftDialPage, rightDialPage);
         using SKData png = whole.Encode(SKEncodedImageFormat.Png, 100);
         return ImageContentBlock.FromBytes(png.ToArray(), "image/png");
     });
@@ -313,8 +318,8 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         }
 
         await Save(deck);
-        ICommandRegistry registry = host.Provider.GetRequiredService<ICommandRegistry>();
-        return [.. changed.Select(c => Describe(c.Key, registry, c.State))];
+        Lookup lookup = LookupOf(host);
+        return [.. changed.Select(c => Describe(c.Key, lookup, c.State))];
     });
 
     [McpServerTool(Name = "clear_button", Destructive = true, Idempotent = true, OpenWorld = false)]
@@ -758,17 +763,17 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         key.States.Count <= 1 && CommandBinding.IsNullOrEmpty(key.Command) && key.Layers is not { Count: > 0 } && !key.BackgroundEnabled;
 
     /// <param name="state">The state to describe; null for the one shown. The others are listed under States.</param>
-    private static KeySummary Describe(TouchButton key, ICommandRegistry registry, ButtonState state = null)
+    private static KeySummary Describe(TouchButton key, Lookup lookup, ButtonState state = null)
     {
         ButtonState described = state ?? key.ActiveState;
         return new KeySummary(key.Index + 1, key.States.Count > 1 ? described.Name : null, DescribeLabel(described), DescribeIcon(described),
-            described.BackgroundEnabled ? described.BackColor.ToString() : null, Describe(described.Command, registry),
+            described.BackgroundEnabled ? described.BackColor.ToString() : null, Describe(described.Command, lookup),
             key.States.Count > 1
                 ? [
                     .. key.States.Select(s => s == described ? Describe(key, s) : Describe(key, s) with
                     {
                         Label = DescribeLabel(s), Icon = DescribeIcon(s), Color = s.BackgroundEnabled ? s.BackColor.ToString() : null,
-                        Commands = Describe(s.Command, registry), Layers = DescribeOtherLayers(s)
+                        Commands = Describe(s.Command, lookup), Layers = DescribeOtherLayers(s)
                     })
                 ]
                 : null,
@@ -788,12 +793,28 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
             ? button.States.FirstOrDefault(s => s.Id == state.Transition.TargetStateId)?.Name
             : state.Transition?.Kind.ToString());
 
-    private static IReadOnlyList<AssignedCommand> Describe(CommandBinding commands, ICommandRegistry registry) =>
-        [.. (commands ?? CommandBinding.Empty).Select(c => Describe(c, registry))];
+    private static IReadOnlyList<AssignedCommand> Describe(CommandBinding commands, Lookup lookup) =>
+        [.. (commands ?? CommandBinding.Empty).Select(c => Describe(c, lookup))];
 
-    private static AssignedCommand Describe(CommandCall call, ICommandRegistry registry) =>
-        !registry.Contains(call.Name) ? new AssignedCommand(ShellCommand.CommandName, [call.ToLegacyString()])
-        : new AssignedCommand(call.Name, call.GetParameters(registry.Get(call.Name).Info));
+    private static AssignedCommand Describe(CommandCall call, Lookup lookup) =>
+        !lookup.Registry.Contains(call.Name) ? new AssignedCommand(ShellCommand.CommandName, [call.ToLegacyString()])
+        : new AssignedCommand(call.Name, call.GetParameters(lookup.Registry.Get(call.Name).Info), FindProblem(call, lookup.Config));
+
+    /// <summary>What describing a command needs.</summary>
+    private sealed record Lookup(ICommandRegistry Registry, LoupedeckConfig Config);
+
+    private static Lookup LookupOf(DeviceHost host) => new(host.Provider.GetRequiredService<ICommandRegistry>(), host.Controller.Config);
+
+    /// <summary>Why a press would do nothing: the profile or workspace it switches to was deleted. Null when all is well.</summary>
+    public static string FindProblem(CommandCall call, LoupedeckConfig config)
+    {
+        if (!IdCommands.Contains(call.Name))
+            return null;
+        bool toProfile = call.Name == IdCommands[0];
+        bool found = Guid.TryParse(call.GetParameters().FirstOrDefault()?.Trim(), out Guid id)
+                     && config.Profiles.Any(p => toProfile ? p.Id == id : p.Workspaces.Any(w => w.Id == id));
+        return found ? null : $"The {(toProfile ? "profile" : "workspace")} it switches to does not exist any more.";
+    }
 
     private static ParameterSummary Describe(ParameterDescriptor parameter, ICommandParameterOptions options) => new(
         parameter.Name, parameter.IsForm ? "json" : parameter.ParameterType.Name, parameter.DefaultValue,
@@ -863,7 +884,8 @@ public sealed record LabelSummary(string Text, string Color, int Size, int X, in
 /// <summary>Size in percent of the key; X and Y in pixels from its centre. No id for a picture from an icon pack.</summary>
 public sealed record IconSummary(string Id, string Color, int Size, int X, int Y);
 
-public sealed record AssignedCommand(string Name, IReadOnlyList<string> Values);
+/// <summary>Problem tells why a press does nothing, when that is known.</summary>
+public sealed record AssignedCommand(string Name, IReadOnlyList<string> Values, string Problem = null);
 
 public sealed record CommandSummary(string Name, string Title, string Group, string Description, string Plugin,
     bool NeedsApproval, IReadOnlyList<ParameterSummary> Parameters);

@@ -95,6 +95,9 @@ public sealed partial class DeckTools
             case LayerOperation.Change:
                 CheckLook(chosen);
                 ApplyLook(chosen);
+                // The old name tells what the old picture was.
+                if (image != null)
+                    chosen.Name = ButtonTemplateService.UniqueLayerName([.. layers.Where(l => l != chosen)], Path.GetFileNameWithoutExtension(image));
                 break;
             case LayerOperation.Move:
                 EnsureRange(to ?? throw new McpException("Give to, the new number."), 1, layers.Count, "to");

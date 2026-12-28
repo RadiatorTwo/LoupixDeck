@@ -296,4 +296,19 @@ public sealed class McpTests : IDisposable
         Assert.True(folders.CanLink(folder.Id, anyWorkspace: true));
         Assert.False(folders.CanLink(Guid.NewGuid(), anyWorkspace: true));
     }
+
+    [Fact]
+    public void A_command_that_switches_to_something_deleted_is_reported()
+    {
+        Workspace workspace = new();
+        Profile profile = new() { Workspaces = [workspace] };
+        LoupedeckConfig config = new() { Profiles = [profile] };
+        Assert.Null(Find("System.GotoWorkspace", workspace.Id));
+        Assert.Null(Find("System.ActivateProfile", profile.Id));
+        Assert.Contains("workspace", Find("System.GotoWorkspace", Guid.NewGuid()));
+        Assert.Contains("profile", Find("System.ActivateProfile", workspace.Id));
+        Assert.Null(Find("System.GotoPage", Guid.NewGuid()));
+
+        string Find(string command, Guid id) => DeckTools.FindProblem(((CommandBinding)$"{command}({id})")[0], config);
+    }
 }
