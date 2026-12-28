@@ -10,6 +10,7 @@
         xmlns:m="clr-namespace:LoupixDeck.Models"
         xmlns:utils="clr-namespace:LoupixDeck.Utils"
         xmlns:ctl="using:LoupixDeck.Views.Controls"
+        xmlns:views="using:LoupixDeck.Views"
         x:Class="LoupixDeck.Views.Settings"
         x:DataType="vm:SettingsViewModel"
         x:Name="SettingsWindow"
@@ -148,6 +149,15 @@
                     </Button>
 
                     <TextBlock Classes="section-header" Text="{loc:Tr Settings_APP}" />
+                    <Button Classes="nav" Classes.active="{Binding CurrentView, Converter={StaticResource EnumToBooleanConverter}, ConverterParameter=Mcp}"
+                            Command="{Binding NavigateCommand}" CommandParameter="{x:Static bs:SettingsView.Mcp}">
+                        <Grid ColumnDefinitions="6,Auto,*">
+                            <Border Grid.Column="0" Classes="nav-accent" />
+                            <!-- mdi-robot-outline -->
+                            <TextBlock Grid.Column="1" Classes="nav-icon" Text="&#xF167A;" Margin="6,0,0,0"/>
+                            <TextBlock Grid.Column="2" Classes="nav-label" Text="{loc:Tr Mcp_Title}" />
+                        </Grid>
+                    </Button>
                     <Button Classes="nav" Classes.active="{Binding CurrentView, Converter={StaticResource EnumToBooleanConverter}, ConverterParameter=About}"
                             Command="{Binding NavigateCommand}" CommandParameter="{x:Static bs:SettingsView.About}">
                         <Grid ColumnDefinitions="6,Auto,*">
@@ -1698,6 +1708,11 @@
                                        Text="{loc:Tr Settings_AppliesImmediatelySomeControlsKeep}" />
                         </StackPanel>
                     </Border>
+                </StackPanel>
+
+                <!-- ====== AI agents (MCP) ====== -->
+                <StackPanel IsVisible="{Binding CurrentView, Converter={StaticResource EnumToBooleanConverter}, ConverterParameter=Mcp}">
+                    <views:McpSettingsView DataContext="{Binding Mcp}" />
                 </StackPanel>
 
                 <!-- ====== About ====== -->

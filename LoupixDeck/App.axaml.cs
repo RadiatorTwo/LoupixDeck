@@ -324,6 +324,9 @@ public partial class App : Application
                 }
             }
 
+            // Agents get in once the decks they could edit are up. Starts in the background.
+            root.GetRequiredService<Services.Mcp.IMcpServerService>().StartIfEnabled();
+
             // Configs that use commands of plugins that are not installed (issue #234): point to the store.
             // Not awaited, so a slow catalog download never holds up the rest of startup.
             _ = shell.PromptForMissingPluginsAsync();

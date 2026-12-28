@@ -37,7 +37,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Kestrel for the remote deck server. Self-contained releases include the framework. -->
+    <!-- Kestrel for the remote deck server and the MCP server. Self-contained releases include the framework. -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
@@ -63,6 +63,8 @@
     <!-- Was previously pulled in transitively via obs-websocket-dotnet, which
          moved into the OBS plugin; the core uses Newtonsoft.Json directly. -->
     <PackageReference Include="Makaretu.Dns.Multicast.New" />
+    <!-- MCP server for AI agents. -->
+    <PackageReference Include="ModelContextProtocol.AspNetCore" />
     <PackageReference Include="Newtonsoft.Json" />
     <!-- Pairing code of the remote decks. -->
     <PackageReference Include="QRCoder" />

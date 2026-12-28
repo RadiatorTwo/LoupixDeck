@@ -1861,5 +1861,22 @@
   "TouchButton_PlayOnTouch": "Al tocar",
   "TouchButton_TouchLoops": "Repeticiones",
   "TouchButton_PlayOnTouchHint": "Reproduce la animación solo al tocar el botón. De lo contrario se reproduce siempre.",
-  "TouchButton_TouchLoopsHint": "Cuántas veces se reproduce la animación por toque."
+  "TouchButton_TouchLoopsHint": "Cuántas veces se reproduce la animación por toque.",
+
+  "Mcp_Title": "Agentes de IA (MCP)",
+  "Mcp_Intro": "Permite que agentes de IA de este ordenador, como Claude Code o Codex, lean y editen tus decks mediante el Model Context Protocol. Solo pueden conectarse los programas que conocen el token.",
+  "Mcp_Enable": "Permitir agentes de IA",
+  "Mcp_StartFailed": "No se pudo iniciar el servidor MCP: {0}",
+  "Mcp_Connect": "Conectar un agente",
+  "Mcp_ConnectHint": "El token da acceso completo a tus diseños, así que no lo compartas. Los comandos que inician programas, escriben texto o ejecutan macros solo se asignan si los permites.",
+  "Mcp_CopyClaude": "Copiar comando para Claude Code",
+  "Mcp_CopyAddress": "Copiar dirección",
+  "Mcp_CopyToken": "Copiar token",
+  "Mcp_RenewToken": "Nuevo token",
+  "Mcp_Copied": "Copiado",
+  "Mcp_TokenRenewed": "El token anterior ya no funciona. Vuelve a conectar tus agentes.",
+  "Mcp_ApprovalTitle": "¿Permitir comando?",
+  "Mcp_ApprovalMessage": "Un agente de IA quiere asignar este comando en «{0}», página/tecla {1}:\n\n{2}\n\nSe ejecuta al pulsar la tecla. Permítelo solo si sabes qué hace.",
+  "Mcp_ApprovalAllow": "Permitir",
+  "Mcp_ApprovalDeny": "Denegar"
 }

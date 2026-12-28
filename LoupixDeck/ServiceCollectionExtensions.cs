@@ -294,6 +294,10 @@ public static class ServiceCollectionExtensions
         collection.AddSingleton<Services.RemoteDeck.IDesktopDeckSwitch, Services.RemoteDeck.DesktopDeckSwitch>();
         collection.AddSingleton<Services.RemoteDeck.DesktopDeckHotkeys>();
 
+        // Lets AI agents on this computer read and edit the decks. Off until the user turns it on.
+        collection.AddSingleton<Services.Mcp.IMcpApproval, Services.Mcp.McpApproval>();
+        collection.AddSingleton<Services.Mcp.IMcpServerService, Services.Mcp.McpServerService>();
+
         // Companion system: the master/companion relationships between devices live in one
         // companions.json (they span devices, so they are not part of any device config), and
         // the coordinator that derives roles and permissions from them is process-wide.
@@ -353,6 +357,7 @@ public static class ServiceCollectionExtensions
         collection.Forward<ILinuxDiagnosticsService>(root);
         collection.Forward<IInteractiveDiagnosticTests>(root);
         collection.Forward<Services.Updates.IUpdateService>(root);
+        collection.Forward<Services.Mcp.IMcpServerService>(root);
         collection.Forward<Services.Updates.IUpdateInstaller>(root);
         collection.Forward<Services.PluginStore.IPluginStoreService>(root);
         collection.Forward<Services.ProfileStore.IProfileStoreService>(root);

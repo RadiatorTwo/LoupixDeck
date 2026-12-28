@@ -1861,5 +1861,22 @@
   "TouchButton_PlayOnTouch": "Play on touch",
   "TouchButton_TouchLoops": "Loops",
   "TouchButton_PlayOnTouchHint": "Plays the animation only when the button is touched. Otherwise it runs all the time.",
-  "TouchButton_TouchLoopsHint": "How often the animation plays per touch."
+  "TouchButton_TouchLoopsHint": "How often the animation plays per touch.",
+
+  "Mcp_Title": "AI agents (MCP)",
+  "Mcp_Intro": "Lets AI agents on this computer, such as Claude Code or Codex, read and edit your decks through the Model Context Protocol. Only programs that know the token can connect.",
+  "Mcp_Enable": "Allow AI agents",
+  "Mcp_StartFailed": "The MCP server could not be started: {0}",
+  "Mcp_Connect": "Connect an agent",
+  "Mcp_ConnectHint": "The token gives full access to your layouts, so do not share it. Commands that start programs, type or run macros are only assigned after you allow them.",
+  "Mcp_CopyClaude": "Copy command for Claude Code",
+  "Mcp_CopyAddress": "Copy address",
+  "Mcp_CopyToken": "Copy token",
+  "Mcp_RenewToken": "New token",
+  "Mcp_Copied": "Copied",
+  "Mcp_TokenRenewed": "The old token no longer works. Connect your agents again.",
+  "Mcp_ApprovalTitle": "Allow command?",
+  "Mcp_ApprovalMessage": "An AI agent wants to assign this command on “{0}”, page/key {1}:\n\n{2}\n\nIt runs when the key is pressed. Only allow it if you know what it does.",
+  "Mcp_ApprovalAllow": "Allow",
+  "Mcp_ApprovalDeny": "Deny"
 }

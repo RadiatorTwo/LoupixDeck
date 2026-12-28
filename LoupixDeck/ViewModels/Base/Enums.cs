@@ -14,5 +14,6 @@ public enum SettingsView
     Companions,
     Diagnostics,
     LayerDefaults,
-    Apps
+    Apps,
+    Mcp
 }

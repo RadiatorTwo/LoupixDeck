@@ -1979,6 +1979,48 @@ public static class BitmapHelper
     }
 
     /// <summary>
+    /// Renders the panel of a touch page of the active workspace, shown or not: its wallpaper and its
+    /// keys, without the content of the side strips. The caller owns the bitmap. Unlike
+    /// <see cref="RenderTouchButtonContent"/> this leaves <see cref="TouchButton.RenderedImage"/> alone.
+    /// </summary>
+    public static SKBitmap RenderTouchPage(TouchButtonPage page, LoupedeckConfig config,
+        LoupedeckDevice.Device.LoupedeckDevice device)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+
+        int width = config.Geometry.PanelWidth;
+        int height = config.Geometry.PanelHeight;
+        TouchButtonPage source = page.HasOwnBackground() || !config.InheritWallpaperFromPreviousPage
+            ? page
+            : TouchButtonPage.FindWallpaperSource(config.TouchButtonPages, config.TouchButtonPages.IndexOf(page)) ?? page;
+        SKBitmap wallpaper = GetOrBakeSlot(source.MainWallpaper, width, height);
+        double opacity = source.MainWallpaper?.Opacity ?? 0;
+
+        lock (SkiaRenderGate.Sync)
+        {
+            SKBitmap bitmap = new(width, height);
+            using SKCanvas canvas = new(bitmap);
+            canvas.Clear(SKColors.Black);
+
+            foreach (TouchButton key in page.TouchButtons.Where(k => k.Index < config.Geometry.GridSlots))
+            {
+                using SKBitmap keyBitmap = new(device.KeySize, device.KeySize);
+                using (SKCanvas keyCanvas = new(keyBitmap))
+                {
+                    DrawTouchButtonContent(keyCanvas, key, wallpaper, opacity, device.GetWallpaperKeyRect(key.Index),
+                        device.KeySize, device.KeySize, ShowsFolderBadges(config), key.ValueContext,
+                        DialLabelGeometry.KeyInsetFor(config, key, device.KeySize));
+                }
+
+                SKRectI place = device.GetWallpaperKeyRect(key.Index);
+                canvas.DrawBitmap(keyBitmap, place.Left, place.Top);
+            }
+
+            return bitmap;
+        }
+    }
+
+    /// <summary>
     /// Renders a Live S dial label (<see cref="RotaryButton.DialLabel"/>) on a transparent
     /// <paramref name="width"/>×<paramref name="height"/> bitmap: its background colour when enabled,
     /// whose alpha lets the key below show through, then its layers. Publishes the result to the

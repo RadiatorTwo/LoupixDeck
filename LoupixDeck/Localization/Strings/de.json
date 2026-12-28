@@ -1861,5 +1861,22 @@
   "TouchButton_PlayOnTouch": "Bei Berührung",
   "TouchButton_TouchLoops": "Durchläufe",
   "TouchButton_PlayOnTouchHint": "Spielt die Animation nur ab, wenn die Taste berührt wird. Sonst läuft sie dauerhaft.",
-  "TouchButton_TouchLoopsHint": "Wie oft die Animation pro Berührung abgespielt wird."
+  "TouchButton_TouchLoopsHint": "Wie oft die Animation pro Berührung abgespielt wird.",
+
+  "Mcp_Title": "KI-Agenten (MCP)",
+  "Mcp_Intro": "KI-Agenten auf diesem Computer, etwa Claude Code oder Codex, können über das Model Context Protocol Decks lesen und bearbeiten. Nur Programme, die das Token kennen, können sich verbinden.",
+  "Mcp_Enable": "KI-Agenten zulassen",
+  "Mcp_StartFailed": "Der MCP-Server konnte nicht gestartet werden: {0}",
+  "Mcp_Connect": "Agenten verbinden",
+  "Mcp_ConnectHint": "Das Token gibt vollen Zugriff auf die Layouts und sollte nicht weitergegeben werden. Befehle, die Programme starten, Text eingeben oder Makros ausführen, werden erst nach einer Bestätigung zugewiesen.",
+  "Mcp_CopyClaude": "Befehl für Claude Code kopieren",
+  "Mcp_CopyAddress": "Adresse kopieren",
+  "Mcp_CopyToken": "Token kopieren",
+  "Mcp_RenewToken": "Neues Token",
+  "Mcp_Copied": "Kopiert",
+  "Mcp_TokenRenewed": "Das alte Token gilt nicht mehr. Die Agenten müssen neu verbunden werden.",
+  "Mcp_ApprovalTitle": "Befehl zulassen?",
+  "Mcp_ApprovalMessage": "Ein KI-Agent möchte diesen Befehl auf „{0}“, Seite/Taste {1}, zuweisen:\n\n{2}\n\nEr wird beim Drücken der Taste ausgeführt. Nur zulassen, wenn klar ist, was er tut.",
+  "Mcp_ApprovalAllow": "Zulassen",
+  "Mcp_ApprovalDeny": "Ablehnen"
 }
