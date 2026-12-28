@@ -291,17 +291,19 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
                 IconX = iconX, IconY = iconY, TextSize = textSize, TextX = textX, TextY = textY, Vibration = vibration,
                 State = state, Append = append
             }
-        ], page, folder, workspace, device))[0];
+        ], page, folder, workspace, device, layers: true))[0];
 
     [McpServerTool(Name = "set_buttons", Destructive = true, OpenWorld = false)]
     [Description("Changes several touch keys of one page like set_button, saved together as one undo step. All edits are checked " +
-                 "before the first one is made. Returns the edited state of each key, with its commands only when they were changed.")]
+                 "before the first one is made. Returns the edited state of each key, with its commands only when they were changed " +
+                 "and its layers only when asked for.")]
     public Task<IReadOnlyList<KeySummary>> SetButtons(
         [Description("The keys to change, each at most once.")] IReadOnlyList<KeyEdit> edits,
         [Description("Page number. Omit for the page shown.")] int? page = null,
         [Description("Folder name or id, to edit keys inside that folder. Page then defaults to 1.")] string folder = null,
         [Description(WorkspaceHint)] string workspace = null,
-        [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi<IReadOnlyList<KeySummary>>(async () =>
+        [Description("Device id from list_devices. Omit for the main deck.")] string device = null,
+        [Description("Also return the layers of keys that have more than a label and an icon.")] bool layers = false) => OnUi<IReadOnlyList<KeySummary>>(async () =>
     {
         if (edits is not { Count: > 0 })
             throw new McpException("Give at least one key to change.");
@@ -385,7 +387,11 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
 
         await Save(deck);
         Lookup lookup = LookupOf(deck);
-        return [.. changed.DistinctBy(static c => c.Key).Select(c => Describe(c.Key, lookup, c.State, brief: true) with { Commands = c.Assigned ? Describe(c.State.Command, lookup) : null })];
+        return [.. changed.DistinctBy(static c => c.Key).Select(c => Describe(c.Key, lookup, c.State, brief: true) with
+        {
+            Commands = c.Assigned ? Describe(c.State.Command, lookup) : null,
+            Layers = layers ? DescribeOtherLayers(c.State) : null
+        })];
     });
 
     [McpServerTool(Name = "clear_button", Destructive = true, Idempotent = true, OpenWorld = false)]
