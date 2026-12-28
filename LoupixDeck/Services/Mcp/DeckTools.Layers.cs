@@ -49,6 +49,8 @@ public sealed partial class DeckTools
         [Description("Rotation in degrees.")] double? rotation = null,
         [Description("False hides the layer without deleting it.")] bool? visible = null,
         [Description("Name of the layer in the editor. Omit to have it named after its content.")] string name = null,
+        [Description("For an animated image on a key: play it only after a touch, and show its first frame otherwise. False plays it all the time.")] bool? playOnTouch = null,
+        [Description("How often a touch plays the animation, 1 to 999.")] int? loops = null,
         [Description("Page number, for a strip the dial page. Omit for the page shown.")] int? page = null,
         [Description("Folder of a key, by name or id.")] string folder = null,
         [Description("Name of the state to edit, when there are several. Omit for the state shown; * for all.")] string state = null,
@@ -61,7 +63,8 @@ public sealed partial class DeckTools
             Operation = operation, Key = key, Strip = strip, Layer = layer, LayerId = layerId, To = to, Image = image, Icon = icon, Text = text,
             Color = color, Outline = outline, Font = font, Bold = bold, Italic = italic, Size = size, X = x, Y = y, Rotation = rotation,
             Visible = visible, State = state, OutlineWidth = outlineWidth, GradientTo = gradientTo, GradientAngle = gradientAngle,
-            Shadow = shadow, ShadowBlur = shadowBlur, ShadowX = shadowX, ShadowY = shadowY, Name = name
+            Shadow = shadow, ShadowBlur = shadowBlur, ShadowX = shadowX, ShadowY = shadowY, Name = name,
+            PlayOnTouch = playOnTouch, Loops = loops
         };
         List<EditedLayer> edited = ApplyLayerEdits(deck, [edit], strip == null ? page : null, folder, strip == null ? null : page);
         await Save(deck);
@@ -209,7 +212,7 @@ public sealed partial class DeckTools
                       || edit.Bold != null || edit.Italic != null || edit.Size != null || edit.X != null || edit.Y != null
                       || edit.Rotation != null || edit.Visible != null || edit.OutlineWidth != null || edit.GradientTo != null
                       || edit.GradientAngle != null || edit.Shadow != null || edit.ShadowBlur != null || edit.ShadowX != null || edit.ShadowY != null
-                      || edit.Name != null;
+                      || edit.Name != null || edit.PlayOnTouch != null || edit.Loops != null;
         if (edit.Operation is LayerOperation.Move or LayerOperation.Delete ? styles : !styles)
             throw new McpException(styles ? $"{edit.Operation} does not take a new look." : "Nothing to change was given.");
         if (edit.Operation != LayerOperation.Move && edit.To != null)
@@ -316,6 +319,11 @@ public sealed partial class DeckTools
                 ParseColor(edit.GradientTo);
             if (!string.IsNullOrEmpty(edit.Shadow))
                 ParseColor(edit.Shadow);
+            if ((edit.PlayOnTouch != null || edit.Loops != null) && (subject is not ImageLayer { IsAnimated: true } || edit.Image != null))
+                throw new McpException("Only animated images play on a touch.");
+            if (edit.Loops != null && !(edit.PlayOnTouch ?? (subject as ImageLayer)?.PlayOnTouch == true))
+                throw new McpException("loops is for an image that plays on a touch. Give playOnTouch.");
+            EnsureRange(edit.Loops, 1, 999, "loops");
             EnsureRange(edit.OutlineWidth, 0.5, 20, "outlineWidth");
             EnsureRange(edit.GradientAngle, 0, 360, "gradientAngle");
             EnsureRange(edit.ShadowBlur, 0, 20, "shadowBlur");
@@ -403,6 +411,9 @@ public sealed partial class DeckTools
                 (subject.Scale, subject.ScaleY) = (subject.EffectiveScaleX * factor, subject.EffectiveScaleY * factor);
             }
 
+            if (subject is ImageLayer moving)
+                (moving.PlayOnTouch, moving.TouchLoopCount) = (edit.PlayOnTouch ?? moving.PlayOnTouch, edit.Loops ?? moving.TouchLoopCount);
+
             subject.PositionX = edit.X ?? subject.PositionX;
             subject.PositionY = edit.Y ?? subject.PositionY;
             subject.Rotation = edit.Rotation ?? subject.Rotation;
@@ -455,7 +466,10 @@ public sealed partial class DeckTools
             Shadow = l is SymbolLayer { Shadow: true } lit ? lit.ShadowColor.ToString() : null,
             ShadowBlur = l is SymbolLayer { Shadow: true } soft ? soft.ShadowBlur : null,
             ShadowX = l is SymbolLayer { Shadow: true } right ? right.ShadowOffsetX : null,
-            ShadowY = l is SymbolLayer { Shadow: true } below ? below.ShadowOffsetY : null
+            ShadowY = l is SymbolLayer { Shadow: true } below ? below.ShadowOffsetY : null,
+            Animated = l is ImageLayer { IsAnimated: true } ? true : null,
+            PlayOnTouch = l is ImageLayer { IsAnimated: true, PlayOnTouch: true } ? true : null,
+            Loops = l is ImageLayer { IsAnimated: true, PlayOnTouch: true } played ? played.TouchLoopCount : null
         })
     ];
 
@@ -567,6 +581,12 @@ public sealed record LayerEdit
 
     [Description("Name of the layer in the editor. Omit to have it named after its content.")]
     public string Name { get; init; }
+
+    [Description("For an animated image on a key: play it only after a touch, and show its first frame otherwise. False plays it all the time.")]
+    public bool? PlayOnTouch { get; init; }
+
+    [Description("How often a touch plays the animation, 1 to 999.")]
+    public int? Loops { get; init; }
 }
 
 /// <summary>The layers of one key or strip that were added or changed.</summary>
@@ -574,7 +594,7 @@ public sealed record LayerEditResult(int? Key, string Strip, string State, IRead
 
 /// <summary>Size in percent of the key, for a text the font size in pixels; X and Y in pixels from the centre.
 /// Id stays the same when layers move. FromCommand marks a layer the command of the key draws. An icon with GradientTo
-/// runs from Color to that colour.</summary>
+/// runs from Color to that colour. An Animated image plays all the time, or with PlayOnTouch after a touch, Loops times.</summary>
 public sealed record LayerSummary(int Layer, string Id, string Kind, string Name, string Text, string Icon, string Color, int Size, int X, int Y,
     double Rotation, bool Visible, bool FromCommand, string Font = null, bool? Bold = null, bool? Italic = null, string Outline = null)
 {
@@ -585,4 +605,7 @@ public sealed record LayerSummary(int Layer, string Id, string Kind, string Name
     public double? ShadowBlur { get; init; }
     public int? ShadowX { get; init; }
     public int? ShadowY { get; init; }
+    public bool? Animated { get; init; }
+    public bool? PlayOnTouch { get; init; }
+    public int? Loops { get; init; }
 }
