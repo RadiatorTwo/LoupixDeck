@@ -76,11 +76,19 @@ public sealed partial class DeckTools
                     break;
                 case PageOperation.Delete:
                     EnsureNotLast(pages.Count);
-                    TouchButtonPage shown = manager.CurrentTouchButtonPage;
-                    manager.CurrentTouchPageIndex = index;
-                    await manager.DeleteTouchButtonPage();
-                    if (pages.IndexOf(shown) is var back and >= 0)
-                        await manager.ApplyTouchPage(back);
+                    if (index == manager.CurrentTouchPageIndex)
+                    {
+                        await manager.DeleteTouchButtonPage();
+                        break;
+                    }
+
+                    // The page shown stays, and so does a folder open on it. The index goes first, so that it
+                    // never points past the end of the list.
+                    if (index < manager.CurrentTouchPageIndex)
+                        manager.CurrentTouchPageIndex--;
+                    pages.RemoveAt(index);
+                    for (int i = 0; i < pages.Count; i++)
+                        pages[i].Page = i + 1;
                     break;
             }
 
