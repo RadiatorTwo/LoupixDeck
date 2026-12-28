@@ -898,7 +898,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
             FontOf(label), label.Bold ? true : null, label.Italic ? true : null, OutlineOf(label)) : null;
 
     private static IconSummary DescribeIcon(ButtonState state) => TouchKeyLook.IconOf(state) is { } icon
-        ? new IconSummary(icon.IsImageIcon ? null : icon.SymbolId, icon.IsTintable ? icon.Tint.ToString() : null,
+        ? new IconSummary(icon.IsImageIcon ? null : icon.SymbolId, icon.IsTintable ? (icon.UseGradient ? icon.GradientStartColor : icon.Tint).ToString() : null,
             TouchKeyLook.SizeOf(icon), icon.PositionX, icon.PositionY, IdOf(icon), OutlineOf(icon)) : null;
 
     private static StateSummary Describe(StatefulButton button, ButtonState state) => new(state.Name,

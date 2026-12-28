@@ -454,12 +454,16 @@ public sealed partial class DeckTools
         })
     ];
 
-    /// <summary>The layers of a state, or null when its label and icon already tell everything.</summary>
+    /// <summary>The layers of a state, or null when its label and icon already tell everything. A gradient or shadow
+    /// of the icon is only told with its layer.</summary>
     private static IReadOnlyList<LayerSummary> DescribeOtherLayers(ButtonState key)
     {
         LayerBase label = TouchKeyLook.CaptionOf(key);
         LayerBase icon = TouchKeyLook.IconOf(key);
-        return key.Layers?.Any(l => !l.Visible || (l != label && l != icon)) == true ? DescribeLayers(key) : null;
+        return key.Layers?.Any(l => !l.Visible || (l != label && l != icon)
+                                    || l is SymbolLayer { Shadow: true } or SymbolLayer { IsTintable: true, UseGradient: true }) == true
+            ? DescribeLayers(key)
+            : null;
     }
 }
 
