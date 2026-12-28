@@ -48,6 +48,7 @@ public sealed partial class DeckTools
         [Description("Pixels below the centre; negative is above.")] int? y = null,
         [Description("Rotation in degrees.")] double? rotation = null,
         [Description("False hides the layer without deleting it.")] bool? visible = null,
+        [Description("Name of the layer in the editor. Omit to have it named after its content.")] string name = null,
         [Description("Page number, for a strip the dial page. Omit for the page shown.")] int? page = null,
         [Description("Folder of a key, by name or id.")] string folder = null,
         [Description("Name of the state to edit, when there are several. Omit for the state shown; * for all.")] string state = null,
@@ -60,7 +61,7 @@ public sealed partial class DeckTools
             Operation = operation, Key = key, Strip = strip, Layer = layer, LayerId = layerId, To = to, Image = image, Icon = icon, Text = text,
             Color = color, Outline = outline, Font = font, Bold = bold, Italic = italic, Size = size, X = x, Y = y, Rotation = rotation,
             Visible = visible, State = state, OutlineWidth = outlineWidth, GradientTo = gradientTo, GradientAngle = gradientAngle,
-            Shadow = shadow, ShadowBlur = shadowBlur, ShadowX = shadowX, ShadowY = shadowY
+            Shadow = shadow, ShadowBlur = shadowBlur, ShadowX = shadowX, ShadowY = shadowY, Name = name
         };
         List<EditedLayer> edited = ApplyLayerEdits(deck, [edit], strip == null ? page : null, folder, strip == null ? null : page);
         await Save(deck);
@@ -204,7 +205,8 @@ public sealed partial class DeckTools
         bool styles = edit.Image != null || edit.Icon != null || edit.Text != null || edit.Color != null || edit.Outline != null || edit.Font != null
                       || edit.Bold != null || edit.Italic != null || edit.Size != null || edit.X != null || edit.Y != null
                       || edit.Rotation != null || edit.Visible != null || edit.OutlineWidth != null || edit.GradientTo != null
-                      || edit.GradientAngle != null || edit.Shadow != null || edit.ShadowBlur != null || edit.ShadowX != null || edit.ShadowY != null;
+                      || edit.GradientAngle != null || edit.Shadow != null || edit.ShadowBlur != null || edit.ShadowX != null || edit.ShadowY != null
+                      || edit.Name != null;
         if (edit.Operation is LayerOperation.Move or LayerOperation.Delete ? styles : !styles)
             throw new McpException(styles ? $"{edit.Operation} does not take a new look." : "Nothing to change was given.");
         if (edit.Operation != LayerOperation.Move && edit.To != null)
@@ -250,6 +252,8 @@ public sealed partial class DeckTools
 
                 chosen.Name = ButtonTemplateService.UniqueLayerName(layers,
                     edit.Image != null ? Path.GetFileNameWithoutExtension(edit.Image) : edit.Icon ?? edit.Text);
+                if (!string.IsNullOrWhiteSpace(edit.Name))
+                    chosen.Name = edit.Name.Trim();
                 ApplyLook(chosen);
                 layers.Insert((layer ?? layers.Count + 1) - 1, chosen);
                 return chosen;
@@ -259,6 +263,8 @@ public sealed partial class DeckTools
                 // The old name tells what the old picture was.
                 if (edit.Image != null)
                     chosen.Name = ButtonTemplateService.UniqueLayerName([.. layers.Where(l => l != chosen)], Path.GetFileNameWithoutExtension(edit.Image));
+                if (!string.IsNullOrWhiteSpace(edit.Name))
+                    chosen.Name = edit.Name.Trim();
                 return chosen;
             case LayerOperation.Move:
                 EnsureRange(edit.To ?? throw new McpException("Give to, the new number."), 1, layers.Count, "to");
@@ -549,6 +555,9 @@ public sealed record LayerEdit
 
     [Description("False hides the layer without deleting it.")]
     public bool? Visible { get; init; }
+
+    [Description("Name of the layer in the editor. Omit to have it named after its content.")]
+    public string Name { get; init; }
 }
 
 /// <summary>The layers of one key or strip that were added or changed.</summary>
