@@ -14,12 +14,25 @@ namespace LoupixDeck.Services.Mcp;
 public interface IMcpApproval
 {
     /// <summary>True when the user allowed it. Call on the UI thread.</summary>
-    Task<bool> AskAsync(string title, string message);
+    /// <param name="mayPause">Also offers to allow everything asked with this for a while.</param>
+    Task<bool> AskAsync(string title, string message, bool mayPause = false);
+
+    /// <summary>Until when such questions are answered with yes on their own; null when the user is asked.</summary>
+    DateTimeOffset? PausedUntil { get; }
+
+    /// <summary>Asks again from now on.</summary>
+    void EndPause();
+
+    /// <summary>A pause began or was ended. Raised on any thread.</summary>
+    event Action PauseChanged;
 }
 
 /// <inheritdoc cref="IMcpApproval"/>
 public sealed class McpApproval : IMcpApproval
 {
+    /// <summary>The pauses the question offers, in minutes.</summary>
+    private static readonly int[] Pauses = [10, 60];
+
     /// <summary>Nobody at the computer means no.</summary>
     private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(2);
 
@@ -27,14 +40,34 @@ public sealed class McpApproval : IMcpApproval
     private static readonly TimeSpan ArmingDelay = TimeSpan.FromSeconds(1.5);
 
     private readonly SemaphoreSlim _oneAtATime = new(1, 1);
+    private DateTimeOffset? _pausedUntil;
 
-    public async Task<bool> AskAsync(string title, string message)
+    public DateTimeOffset? PausedUntil => _pausedUntil > DateTimeOffset.UtcNow ? _pausedUntil : null;
+
+    public event Action PauseChanged;
+
+    public void Pause(TimeSpan duration) => SetPause(DateTimeOffset.UtcNow + duration);
+
+    public void EndPause() => SetPause(null);
+
+    private void SetPause(DateTimeOffset? until)
+    {
+        _pausedUntil = until;
+        PauseChanged?.Invoke();
+    }
+
+    public async Task<bool> AskAsync(string title, string message, bool mayPause = false)
     {
         await _oneAtATime.WaitAsync();
         try
         {
+            // Only now: the question before this one may have started the pause.
+            if (mayPause && PausedUntil != null)
+                return true;
+
             ConfirmDialogViewModel question = new();
-            question.Configure(message, title, Loc.Tr("Mcp_ApprovalAllow"), Loc.Tr("Mcp_ApprovalDeny"));
+            question.Configure(message, title, Loc.Tr("Mcp_ApprovalAllow"), Loc.Tr("Mcp_ApprovalDeny"),
+                alternatives: mayPause ? [.. Pauses.Select(static m => Loc.Tr("Mcp_ApprovalPause", m))] : null);
 
             // No owner: the main window may sit in the tray.
             ConfirmDialog window = new(question)
@@ -56,6 +89,8 @@ public sealed class McpApproval : IMcpApproval
             using IDisposable timeout = DispatcherTimer.RunOnce(window.Close, Timeout);
             window.Show();
             DialogResult result = await question.DialogResult.Task;
+            if (result.IsConfirmed && question.ChosenAlternative >= 0)
+                Pause(TimeSpan.FromMinutes(Pauses[question.ChosenAlternative]));
             return result.IsConfirmed;
         }
         finally

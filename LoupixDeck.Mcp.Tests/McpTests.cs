@@ -23,7 +23,10 @@ public sealed class McpTests : IDisposable
 
     private sealed class NoApproval : IMcpApproval
     {
-        public Task<bool> AskAsync(string title, string message) => Task.FromResult(false);
+        public Task<bool> AskAsync(string title, string message, bool mayPause = false) => Task.FromResult(false);
+        public DateTimeOffset? PausedUntil { get; private set; } = DateTimeOffset.MaxValue;
+        public void EndPause() => PausedUntil = null;
+        public event Action PauseChanged { add { } remove { } }
     }
 
     private async Task<McpServerService> StartServer()
@@ -310,5 +313,30 @@ public sealed class McpTests : IDisposable
         Assert.Null(Find("System.GotoPage", Guid.NewGuid()));
 
         string Find(string command, Guid id) => DeckTools.FindProblem(((CommandBinding)$"{command}({id})")[0], config);
+    }
+
+    [Fact]
+    public async Task A_pause_answers_only_the_questions_it_is_for_and_ends()
+    {
+        McpApproval approval = new();
+        Assert.Null(approval.PausedUntil);
+        approval.Pause(TimeSpan.FromMinutes(10));
+        Assert.True(await approval.AskAsync("title", "message", mayPause: true));
+        // Any other question opens a window, which needs the app.
+        await Assert.ThrowsAnyAsync<Exception>(() => approval.AskAsync("title", "message"));
+
+        approval.EndPause();
+        Assert.Null(approval.PausedUntil);
+        await Assert.ThrowsAnyAsync<Exception>(() => approval.AskAsync("title", "message", mayPause: true));
+        approval.Pause(TimeSpan.Zero);
+        Assert.Null(approval.PausedUntil);
+    }
+
+    [Fact]
+    public async Task Switching_the_server_ends_the_pause()
+    {
+        McpServerService server = await StartServer();
+        Assert.Null(server.PausedUntil);
+        await server.SetEnabledAsync(false);
     }
 }

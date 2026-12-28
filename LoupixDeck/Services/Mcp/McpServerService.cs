@@ -41,7 +41,13 @@ public interface IMcpServerService
     /// <summary>The bearer token an agent has to send; null until the server was turned on once.</summary>
     string Token { get; }
 
-    /// <summary>The state changed. Raised on any thread.</summary>
+    /// <summary>Until when agents may assign commands and save macros without asking; null when they may not.</summary>
+    DateTimeOffset? PausedUntil { get; }
+
+    /// <summary>Asks the user again from now on.</summary>
+    void EndPause();
+
+    /// <summary>The state or the pause changed. Raised on any thread.</summary>
     event Action Changed;
 
     /// <summary>Starts the server in the background if the user turned it on. Never throws.</summary>
@@ -76,6 +82,7 @@ public sealed class McpServerService : IMcpServerService
         _settings = settings;
         _devices = devices;
         _approval = approval;
+        _approval.PauseChanged += () => Changed?.Invoke();
     }
 
     public McpServerState State { get; private set; }
@@ -85,7 +92,11 @@ public sealed class McpServerService : IMcpServerService
     public string Address => $"http://127.0.0.1:{Port}{Path}";
     public string Token => _settings.Token;
 
+    public DateTimeOffset? PausedUntil => _approval.PausedUntil;
+
     public event Action Changed;
+
+    public void EndPause() => _approval.EndPause();
 
     public void StartIfEnabled()
     {
@@ -107,6 +118,8 @@ public sealed class McpServerService : IMcpServerService
         {
             // First, so that turning it off works even when the setting cannot be stored.
             await StopAsync();
+            // Turning it off or a new token takes back what was allowed.
+            _approval.EndPause();
             change?.Invoke();
             if (!_settings.Enabled)
             {

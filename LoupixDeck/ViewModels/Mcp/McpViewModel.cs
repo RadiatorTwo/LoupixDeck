@@ -46,6 +46,13 @@ public sealed partial class McpViewModel : ViewModelBase, IDisposable
         : _service.PortInUse ? Loc.Tr("RemoteDecks_PortInUse", _service.Port)
         : Loc.Tr("Mcp_StartFailed", _service.Error);
 
+    public bool IsPaused => _service.PausedUntil != null;
+
+    public string PausedText => _service.PausedUntil is { } until ? Loc.Tr("Mcp_Paused", until.ToLocalTime().ToString("t", CultureInfo.CurrentCulture)) : null;
+
+    [RelayCommand]
+    private void EndPause() => _service.EndPause();
+
     public string Address => _service.Address;
 
     [ObservableProperty]
@@ -97,6 +104,8 @@ public sealed partial class McpViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(IsFailed));
         OnPropertyChanged(nameof(StateText));
         OnPropertyChanged(nameof(ErrorText));
+        OnPropertyChanged(nameof(IsPaused));
+        OnPropertyChanged(nameof(PausedText));
         OnPropertyChanged(nameof(Address));
         ApplyPortCommand.NotifyCanExecuteChanged();
     });

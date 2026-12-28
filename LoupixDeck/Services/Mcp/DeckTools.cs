@@ -624,6 +624,10 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         await Ask(Loc.Tr("Mcp_ApprovalTitle"), "Mcp_ApprovalMessage", shown, NameOf(host), place);
     }
 
+    /// <summary>The questions that come in large numbers while an agent sets up a deck. What deletes, exports or runs
+    /// something is always asked.</summary>
+    private static readonly string[] PausableQuestions = ["Mcp_ApprovalMessage", "Mcp_MacroCreateMessage", "Mcp_MacroReplaceMessage"];
+
     /// <summary>Asks the user; throws unless they allow it. <paramref name="shown"/> is the last argument of
     /// the message and has to fit the dialog as it is, so nothing in it stays unseen.</summary>
     private async Task Ask(string title, string messageKey, string shown, params string[] arguments)
@@ -631,7 +635,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         if (!GuardedCommands.IsShowable(shown) || !arguments.All(GuardedCommands.IsShowable))
             throw new McpException($"This cannot be shown to the user for approval. Keep it under {GuardedCommands.MaxLength} characters " +
                                    $"and {GuardedCommands.MaxLines} lines, without control characters.");
-        if (!await approval.AskAsync(title, Loc.Tr(messageKey, [.. arguments, shown])))
+        if (!await approval.AskAsync(title, Loc.Tr(messageKey, [.. arguments, shown]), PausableQuestions.Contains(messageKey)))
             throw new McpException("The user did not allow this. Nothing was changed.");
     }
 
