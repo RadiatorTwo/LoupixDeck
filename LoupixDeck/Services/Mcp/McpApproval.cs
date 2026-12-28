@@ -10,14 +10,11 @@ using LoupixDeck.Views;
 
 namespace LoupixDeck.Services.Mcp;
 
-/// <summary>Asks the user before an agent puts a guarded command on a key.</summary>
+/// <summary>Asks the user before an agent does something that needs their approval.</summary>
 public interface IMcpApproval
 {
     /// <summary>True when the user allowed it. Call on the UI thread.</summary>
-    /// <param name="device">Name of the deck.</param>
-    /// <param name="key">Where the command goes, for example "page 1, key 3".</param>
-    /// <param name="command">The complete command.</param>
-    Task<bool> AskAsync(string device, string key, string command);
+    Task<bool> AskAsync(string title, string message);
 }
 
 /// <inheritdoc cref="IMcpApproval"/>
@@ -31,14 +28,13 @@ public sealed class McpApproval : IMcpApproval
 
     private readonly SemaphoreSlim _oneAtATime = new(1, 1);
 
-    public async Task<bool> AskAsync(string device, string key, string command)
+    public async Task<bool> AskAsync(string title, string message)
     {
         await _oneAtATime.WaitAsync();
         try
         {
             ConfirmDialogViewModel question = new();
-            question.Configure(Loc.Tr("Mcp_ApprovalMessage", device, key, command), Loc.Tr("Mcp_ApprovalTitle"),
-                Loc.Tr("Mcp_ApprovalAllow"), Loc.Tr("Mcp_ApprovalDeny"));
+            question.Configure(message, title, Loc.Tr("Mcp_ApprovalAllow"), Loc.Tr("Mcp_ApprovalDeny"));
 
             // No owner: the main window may sit in the tray.
             ConfirmDialog window = new(question)
@@ -72,8 +68,11 @@ public sealed class McpApproval : IMcpApproval
 /// <summary>Which commands an agent may not assign on its own.</summary>
 public static class GuardedCommands
 {
-    public const int MaxLength = 500;
-    private const int MaxLines = 10;
+    public const int MaxLength = 1200;
+    public const int MaxLines = 20;
+
+    /// <summary>Characters that surely fit on one line of the dialog.</summary>
+    private const int LineLength = 45;
 
     /// <summary>The groups of the commands that start programs, type or run macros.</summary>
     private static readonly HashSet<string> Groups = new(StringComparer.Ordinal) { "Shell", "Macros", "User Macros" };
@@ -87,7 +86,7 @@ public static class GuardedCommands
     /// characters that are invisible or reorder the text.</summary>
     public static bool IsShowable(string command) =>
         command.Length <= MaxLength
-        && command.Count(static c => c == '\n') < MaxLines
+        && command.Split('\n').Sum(static l => 1 + (l.Length / LineLength)) <= MaxLines
         && command.All(static c => c == '\n' || char.GetUnicodeCategory(c) is not (UnicodeCategory.Control
             or UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator));
 }

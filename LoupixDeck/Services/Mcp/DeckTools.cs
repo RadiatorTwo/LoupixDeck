@@ -1,9 +1,11 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Text.Json.Serialization;
 using Avalonia.Media;
 using Avalonia.Threading;
 using LoupixDeck.Commands;
 using LoupixDeck.Commands.Base;
+using LoupixDeck.Localization;
 using LoupixDeck.Models;
 using LoupixDeck.Models.Layers;
 using LoupixDeck.PluginSdk;
@@ -14,6 +16,7 @@ using LoupixDeck.Services.Companion;
 using LoupixDeck.Services.History;
 using LoupixDeck.Utils;
 using LoupixDeck.ViewModels.ActionPanel;
+using LoupixDeck.ViewModels.FolderPanel;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
@@ -25,12 +28,15 @@ namespace LoupixDeck.Services.Mcp;
 /// <summary>The tools an AI agent gets. Everything that touches a deck runs on the UI thread, through the
 /// same services as the main window, so edits are saved, drawn and undone the same way.</summary>
 [McpServerToolType]
-public sealed class DeckTools(IDeviceHostRegistry devices, IMcpApproval approval)
+public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval approval)
 {
     public const string Instructions =
-        "Reads and edits the touch keys of a stream deck managed by LoupixDeck. Pages and keys are numbered from 1; " +
-        "keys run left to right, top to bottom. Start with get_layout. Find commands with list_commands and ready-made " +
-        "plugin actions (such as single lights or scenes) with list_actions. Check the result with render_page.";
+        "Reads and edits stream decks managed by LoupixDeck. Decks differ: list_devices tells the key grid and whether a " +
+        "deck has dials, side strips, LED buttons, a wheel or vibration, so check it first. Everything is numbered from 1; keys " +
+        "run left to right, top to bottom, dials top to bottom and left column first. Then read get_layout. Find commands with " +
+        "list_commands and ready-made plugin actions (such as single lights or scenes) with list_actions. Change several keys " +
+        "with one set_buttons call, which is one undo step. Check the result with render_page. Shell, launch and macro commands, " +
+        "macros and deleting a profile or workspace need the user's approval, so such a call may take up to two minutes.";
 
     private const int MaxResults = 200;
     private const int MaxIcons = 50;
@@ -43,20 +49,21 @@ public sealed class DeckTools(IDeviceHostRegistry devices, IMcpApproval approval
     // ───────── Reading ─────────
 
     [McpServerTool(Name = "list_devices", ReadOnly = true, OpenWorld = false)]
-    [Description("Lists the running decks with their key grid.")]
+    [Description("Lists the running decks and what each one has: key grid, dials, side strips, wheel, LED buttons, vibration.")]
     public Task<IReadOnlyList<DeviceSummary>> ListDevices() => OnUi<IReadOnlyList<DeviceSummary>>(() =>
     [
         .. devices.Hosts.Select(h =>
         {
             LoupedeckConfig config = h.Controller.Config;
             return new DeviceSummary(h.Device.ScopeKey, NameOf(h), h.IsPrimary, h.Controller.IsDeviceConnected,
-                config.Geometry.Columns, config.Geometry.Rows);
+                config.Geometry.Columns, config.Geometry.Rows, config.Geometry.KeySize, DialCount(h), HasStrips(h),
+                HasWheel(h), config.SimpleButtons?.Count(static b => b != null) ?? 0, config.Geometry.HasVibration);
         })
     ]);
 
     [McpServerTool(Name = "get_layout", ReadOnly = true, OpenWorld = false)]
-    [Description("Returns the profiles and workspaces of a deck, and the touch pages of the active workspace with their " +
-                 "assigned keys. Keys that are not listed are empty. Values of shell, launch and macro commands are hidden. " +
+    [Description("Returns the profiles and workspaces of a deck, and the content of the active workspace: touch pages, folders, " +
+                 "dial pages and LED buttons. What is not listed is empty. Values of shell, launch and macro commands are hidden. " +
                  "Icon sizes are percent of the key, label sizes pixels, x and y pixels from the centre of the key.")]
     public Task<DeckLayout> GetLayout(
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(() =>
@@ -67,22 +74,38 @@ public sealed class DeckTools(IDeviceHostRegistry devices, IMcpApproval approval
         return new DeckLayout(host.Device.ScopeKey, config.Geometry.Columns, config.Geometry.Rows,
             [
                 .. config.Profiles.Select(p => new ProfileSummary(p.Name, p.Id == config.ActiveProfileId,
-                    [.. p.Workspaces.Select(w => new WorkspaceSummary(w.Name, w.Id == config.ActiveWorkspaceId))]))
-            ],
-            [
-                .. config.TouchButtonPages.Select((page, index) => new PageSummary(index + 1, page.PageName,
-                    index == config.CurrentTouchPageIndex,
+                    p.Id == config.StartupProfileId,
                     [
-                        .. page.TouchButtons.Where(k => k.Index < config.Geometry.GridSlots && !IsEmpty(k))
-                            .Select(k => Describe(k, registry))
+                        .. p.Workspaces.Select(w => new WorkspaceSummary(w.Name, w.Id == config.ActiveWorkspaceId,
+                            w.Id == p.HomeWorkspaceId))
                     ]))
+            ],
+            DescribePages(config.TouchButtonPages, config.CurrentTouchPageIndex, config, registry),
+            [
+                .. (config.ActiveWorkspace?.EnumerateFolders() ?? []).Select(f => new FolderSummary(f.Id.ToString(), f.Name,
+                    Folders.FolderTree.ParentOf(config.ActiveWorkspace, f)?.Name, f.IsMirror, DescribePages([.. f.Pages()], -1, config, registry)))
+            ],
+            DescribeDialPages(host, registry), DescribeWheel(host, registry),
+            [
+                .. (config.SimpleButtons ?? []).Select((b, i) => (Button: b, Number: i + 1)).Where(static b => b.Button != null)
+                    .Select(b => Describe(b.Button, b.Number, registry))
             ]);
     });
 
+    private static IReadOnlyList<PageSummary> DescribePages(IReadOnlyList<TouchButtonPage> pages, int shown,
+        LoupedeckConfig config, ICommandRegistry registry) =>
+    [
+        .. pages.Select((page, index) => new PageSummary(index + 1, page.PageName, index == shown,
+        [
+            .. page.TouchButtons.Where(k => k.Index < config.Geometry.GridSlots && !IsEmpty(k)).Select(k => Describe(k, registry))
+        ], Describe(page.MainWallpaper), Describe(page.LeftWallpaper), Describe(page.RightWallpaper), Describe(page.LandscapeWallpaper)))
+    ];
+
     [McpServerTool(Name = "list_commands", ReadOnly = true, OpenWorld = false)]
-    [Description("Lists commands a touch key can run, built-in ones and those of plugins, with their parameters.")]
+    [Description("Lists commands a control can run, built-in ones and those of plugins, with their parameters.")]
     public Task<SearchResult<CommandSummary>> ListCommands(
         [Description("Words to look for in name, group and description. Omit for all.")] string search = null,
+        [Description("The kind of control the command is for.")] ControlKind control = ControlKind.Key,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(() =>
     {
         DeviceHost host = FindDevice(device);
@@ -90,7 +113,7 @@ public sealed class DeckTools(IDeviceHostRegistry devices, IMcpApproval approval
         ICommandParameterOptions options = services.GetRequiredService<ICommandParameterOptions>();
         ICommandRegistry registry = services.GetRequiredService<ICommandRegistry>();
         return Limit(registry.GetAll()
-            .Where(c => c.Info != null && !c.HiddenFromMenu && !c.Info.Hidden && WorksOnTouchKey(host, c)
+            .Where(c => c.Info != null && !c.HiddenFromMenu && !c.Info.Hidden && WorksOn(host, c, TargetOf(control))
                         && Matches(search, c.CommandName, c.Info.DisplayName, c.Info.Group, c.Info.Description))
             .Select(c => new CommandSummary(c.CommandName, c.Info.DisplayName, c.Info.Group, c.Info.Description,
                 c.Info.OwnerPluginId, GuardedCommands.Contains(registry, c.CommandName),
@@ -99,14 +122,15 @@ public sealed class DeckTools(IDeviceHostRegistry devices, IMcpApproval approval
 
     [McpServerTool(Name = "list_actions", ReadOnly = true, OpenWorld = false)]
     [Description("Lists ready-made actions from the command menu, including what plugins offer right now, for example each " +
-                 "Home Assistant light or OBS scene. Pass a path to set_button as action.")]
+                 "Home Assistant light or OBS scene. Pass a path as action. On a dial, an action without a command fills turn left, turn right and press at once.")]
     public Task<SearchResult<ActionSummary>> ListActions(
         [Description("Words to look for in the path. Omit for all.")] string search = null,
+        [Description("The kind of control the action is for.")] ControlKind control = ControlKind.Key,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
     {
-        IReadOnlyList<(string Path, MenuEntry Entry)> actions = await LoadActions(FindDevice(device));
+        IReadOnlyList<(string Path, MenuEntry Entry)> actions = await LoadActions(FindDevice(device), TargetOf(control));
         return Limit(actions.Where(a => Matches(search, a.Path))
-            .Select(a => new ActionSummary(a.Path, a.Entry.Command, a.Entry.Description)), MaxResults);
+            .Select(a => new ActionSummary(a.Path, a.Entry.IsCommandGroup ? null : a.Entry.Command, a.Entry.Description)), MaxResults);
     });
 
     [McpServerTool(Name = "search_icons", ReadOnly = true, OpenWorld = false)]
@@ -124,34 +148,39 @@ public sealed class DeckTools(IDeviceHostRegistry devices, IMcpApproval approval
     }
 
     [McpServerTool(Name = "render_page", ReadOnly = true, OpenWorld = false)]
-    [Description("Returns a picture of a touch page as the deck draws it. Side strips are left out, and live plugin content " +
-                 "may be missing on a page that is not shown.")]
+    [Description("Returns a picture of a touch page as the deck draws it, with the side strips of the current dial pages on a deck " +
+                 "that has them. Live plugin content may be missing on a page that is not shown.")]
     public Task<ImageContentBlock> RenderPage(
         [Description("Page number. Omit for the page shown.")] int? page = null,
+        [Description("Folder name or id, to draw a page of that folder. Page then defaults to 1.")] string folder = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(() =>
     {
         DeviceHost host = FindDevice(device);
-        TouchButtonPage target = FindPage(host, page);
+        LoupedeckConfig config = host.Controller.Config;
+        TouchButtonPage target = FindPage(host, page, folder, forEditing: false);
         LoupedeckDevice.Device.LoupedeckDevice hardware = host.Provider.GetRequiredService<IDeviceService>().Device
             ?? throw new McpException("The deck is not connected, so its page cannot be drawn.");
 
-        using SKBitmap bitmap = BitmapHelper.RenderTouchPage(target, host.Controller.Config, hardware);
-        using SKData png = bitmap.Encode(SKEncodedImageFormat.Png, 100);
+        using SKBitmap bitmap = BitmapHelper.RenderTouchPage(target, config, hardware);
+        using SKBitmap whole = WithStrips(bitmap, host);
+        using SKData png = whole.Encode(SKEncodedImageFormat.Png, 100);
         return ImageContentBlock.FromBytes(png.ToArray(), "image/png");
     });
 
     // ───────── Editing ─────────
 
     [McpServerTool(Name = "set_button", Destructive = true, OpenWorld = false)]
-    [Description("Changes one touch key of the active workspace and saves it. Give either command or action to replace what the " +
-                 "key does, which also replaces its look; without both only the given parts of the look change. Shell, launch and " +
-                 "macro commands need the user's approval in LoupixDeck, so the call may take up to two minutes.")]
-    public Task<KeySummary> SetButton(
+    [Description("Changes one touch key of the active workspace and saves it. Give command, action or openFolder to replace what " +
+                 "the key does, which also replaces its look; without them only the given parts of the look change. On a key with " +
+                 "several states this edits the state shown.")]
+    public async Task<KeySummary> SetButton(
         [Description("Key number, from 1.")] int key,
         [Description("Page number. Omit for the page shown.")] int? page = null,
+        [Description("Folder name or id, to edit a key inside that folder. Page then defaults to 1.")] string folder = null,
         [Description("Command name from list_commands.")] string command = null,
         [Description("Values for the parameters of command, by name.")] Dictionary<string, string> parameters = null,
         [Description("Path from list_actions, instead of command.")] string action = null,
+        [Description("Name or id of a folder the key opens, instead of command.")] string openFolder = null,
         [Description("Text on the key. Empty removes it.")] string label = null,
         [Description("Icon id from search_icons. Empty removes it.")] string icon = null,
         [Description("Text colour, such as #FFFFFF.")] string textColor = null,
@@ -163,67 +192,99 @@ public sealed class DeckTools(IDeviceHostRegistry devices, IMcpApproval approval
         [Description("Font size of the label in pixels.")] int? textSize = null,
         [Description("Pixels the label sits right of the centre of the key; negative is left.")] int? textX = null,
         [Description("Pixels the label sits below the centre of the key; negative is above.")] int? textY = null,
-        [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
+        [Description("Vibration of a press, by name from get_settings. Empty turns it off.")] string vibration = null,
+        [Description("Device id from list_devices. Omit for the main deck.")] string device = null) =>
+        (await SetButtons(
+        [
+            new KeyEdit
+            {
+                Key = key, Command = command, Parameters = parameters, Action = action, OpenFolder = openFolder, Label = label,
+                Icon = icon, TextColor = textColor, IconColor = iconColor, BackgroundColor = backgroundColor, IconSize = iconSize,
+                IconX = iconX, IconY = iconY, TextSize = textSize, TextX = textX, TextY = textY, Vibration = vibration
+            }
+        ], page, folder, device))[0];
+
+    [McpServerTool(Name = "set_buttons", Destructive = true, OpenWorld = false)]
+    [Description("Changes several touch keys of one page like set_button, saved together as one undo step. All edits are checked " +
+                 "before the first one is made.")]
+    public Task<IReadOnlyList<KeySummary>> SetButtons(
+        [Description("The keys to change, each at most once.")] IReadOnlyList<KeyEdit> edits,
+        [Description("Page number. Omit for the page shown.")] int? page = null,
+        [Description("Folder name or id, to edit keys inside that folder. Page then defaults to 1.")] string folder = null,
+        [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi<IReadOnlyList<KeySummary>>(async () =>
     {
-        TouchKeyLook look = new()
-        {
-            Label = label,
-            Icon = icon,
-            TextColor = ParseColor(textColor),
-            IconColor = ParseColor(iconColor),
-            BackColor = ParseColor(backgroundColor),
-            IconSize = iconSize,
-            IconX = iconX,
-            IconY = iconY,
-            TextSize = textSize,
-            TextX = textX,
-            TextY = textY
-        };
-        if (!string.IsNullOrEmpty(icon) && !TouchKeyLook.IsKnownIcon(icon))
-            throw new McpException($"There is no icon '{icon}'. Use search_icons.");
-        if (command != null && action != null)
-            throw new McpException("Give either command or action, not both.");
-        if (command == null && parameters is { Count: > 0 })
-            throw new McpException("parameters need a command.");
-        if (command == null && action == null && look == new TouchKeyLook())
-            throw new McpException("Nothing to change was given.");
+        if (edits is not { Count: > 0 })
+            throw new McpException("Give at least one key to change.");
+        if (edits.Any(static e => e == null) || edits.Select(static e => e.Key).Distinct().Count() != edits.Count)
+            throw new McpException("Each key can be changed only once per call.");
 
         DeviceHost host = FindDevice(device);
-        // Fixed before anything is awaited: the user may turn the page while a plugin or a question is pending.
-        TouchButtonPage targetPage = FindPage(host, page);
-        TouchButton target = FindKey(host, targetPage, key);
-        int keySize = host.Controller.Config.Geometry.KeySize;
-        if (look.FindError(keySize) is { } error)
-            throw new McpException(error);
-        // A new command brings its own look, so only a restyled key can be checked beforehand.
-        if (command == null && action == null && look.FindMissingPart(target) is { } missing)
-            throw new McpException($"Key {key} has no {missing} of its own to style. If a plugin draws the key, change the " +
-                                   "parameters of its command instead.");
+        LoupedeckConfig config = host.Controller.Config;
+        int keySize = config.Geometry.KeySize;
         EnsureNoDialog();
+        // Fixed before anything is awaited: the user may turn the page while a plugin or a question is pending.
+        TouchButtonPage targetPage = FindPage(host, page, folder);
+        string place = PlaceOf(config, targetPage);
 
-        if (command != null || action != null)
+        List<(KeyEdit Edit, TouchButton Key, TouchKeyLook Look, Assignment Assignment)> planned = [];
+        foreach (KeyEdit edit in edits)
         {
-            (ActionPanelItemViewModel item, string value) = command != null
-                ? BuildCommand(host, command, parameters, label)
-                : (await FindAction(host, action, label), null);
-            await Approve(host, targetPage, key, item, value);
+            TouchButton target = FindKey(host, targetPage, edit.Key);
+            TouchKeyLook look = edit.ToLook();
+            if (look.FindError(keySize) is { } error)
+                throw new McpException($"Key {edit.Key}: {error}");
+            byte? vibration = VibrationOf(host, edit.Vibration);
+            if (!edit.Assigns && vibration == null && look == new TouchKeyLook())
+                throw new McpException($"Key {edit.Key}: nothing to change was given.");
+            // A new command brings its own look, so only a restyled key can be checked beforehand.
+            if (!edit.Assigns && look.FindMissingPart(target) is { } missing)
+                throw new McpException($"Key {edit.Key} has no {missing} of its own to style. If a plugin draws the key, change the " +
+                                       "parameters of its command instead.");
 
-            // Both may have taken a while.
-            EnsureNoDialog();
-            if (!devices.Hosts.Contains(host) || !host.Controller.Config.TouchButtonPages.Contains(targetPage))
-                throw new McpException("The page is gone or another workspace is active. Nothing was changed.");
-
-            IPanelAssignmentService assignment = host.Provider.GetRequiredService<IPanelAssignmentService>();
-            bool assigned = value != null
-                ? await assignment.AssignAsync(item, target, value)
-                : await assignment.AssignAsync(item, target);
-            if (!assigned)
-                throw new McpException("The command cannot be put on this key, or a value is not usable. Nothing was changed.");
+            planned.Add((edit, target, look, edit.OpenFolder != null
+                ? LinkTo(host, targetPage, edit)
+                : await Resolve(host, edit.Command, edit.Parameters, edit.Action, edit.Label, ButtonTargets.TouchButton)));
         }
 
-        look.ApplyTo(target, keySize);
+        foreach ((KeyEdit edit, _, _, Assignment assignment) in planned.Where(static p => p.Assignment != null))
+            await Approve(host, Loc.Tr("Mcp_PlaceKey", place, edit.Key), assignment);
+
+        // Plugins and questions may have taken a while.
+        EnsureNoDialog();
+        EnsureRunning(host);
+        if (config.ActiveWorkspace?.EnumerateTouchLayouts().Contains(targetPage) != true)
+            throw new McpException("The page is gone or another workspace is active. Nothing was changed.");
+
+        IPanelAssignmentService assignments = host.Provider.GetRequiredService<IPanelAssignmentService>();
+        // A folder that is open refuses links to itself.
+        Folders.ICustomFolderService folders = host.Provider.GetRequiredService<Folders.ICustomFolderService>();
+        if (planned.Any(p => p.Assignment?.Folder is { } link && !folders.CanLink(link.Id)))
+            await host.Controller.PageManager.CloseFolders();
+
+        foreach ((KeyEdit edit, TouchButton target, TouchKeyLook look, Assignment assignment) in planned)
+        {
+            Guid shown = target.ActiveState.Id;
+            if (assignment != null && !await Assign(assignments, assignment, target))
+            {
+                await Save(host);
+                throw new McpException($"The command cannot be put on key {edit.Key}, or a value is not usable. Edits before it in the " +
+                                       "list were made; undo takes them back.");
+            }
+
+            // Assigning a command goes back to the default state.
+            if (target.States.Any(s => s.Id == shown) && !target.HasCommandOwnedStates)
+                target.SetActiveState(shown);
+            look.ApplyTo(target, keySize);
+            if (edit.Vibration != null)
+            {
+                target.VibrationEnabled = edit.Vibration.Length > 0;
+                target.VibrationPattern = edit.Vibration.Length > 0 ? VibrationOf(host, edit.Vibration).Value : target.VibrationPattern;
+            }
+        }
+
         await Save(host);
-        return Describe(target, host.Provider.GetRequiredService<ICommandRegistry>());
+        ICommandRegistry registry = host.Provider.GetRequiredService<ICommandRegistry>();
+        return [.. planned.Select(p => Describe(p.Key, registry))];
     });
 
     [McpServerTool(Name = "clear_button", Destructive = true, Idempotent = true, OpenWorld = false)]
@@ -231,22 +292,59 @@ public sealed class DeckTools(IDeviceHostRegistry devices, IMcpApproval approval
     public Task<string> ClearButton(
         [Description("Key number, from 1.")] int key,
         [Description("Page number. Omit for the page shown.")] int? page = null,
+        [Description("Folder name or id, to clear a key inside that folder. Page then defaults to 1.")] string folder = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
     {
         DeviceHost host = FindDevice(device);
-        TouchButton target = FindKey(host, FindPage(host, page), key);
         EnsureNoDialog();
-        ButtonContentReset.ClearTouchContent(target);
+        ButtonContentReset.ClearTouchContent(FindKey(host, FindPage(host, page, folder), key));
         await Save(host);
         return "Cleared.";
     });
 
+    [McpServerTool(Name = "move_button", Destructive = true, OpenWorld = false)]
+    [Description("Moves a touch key with its look, states and command to another key, also on another page. If the other key is in " +
+                 "use, the two swap places. With copy, the other key is overwritten and the first one stays.")]
+    public Task<string> MoveButton(
+        [Description("Key number, from 1.")] int key,
+        [Description("Number of the other key.")] int toKey,
+        [Description("Page number. Omit for the page shown.")] int? page = null,
+        [Description("Page of the other key. Omit for the same page.")] int? toPage = null,
+        [Description("Folder of the first key, by name or id.")] string folder = null,
+        [Description("Folder of the other key, by name or id. Omit for the same folder; empty for a touch page.")] string toFolder = null,
+        [Description("Keep the first key and overwrite the other one.")] bool copy = false,
+        [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
+    {
+        DeviceHost host = FindDevice(device);
+        EnsureNoDialog();
+        TouchButtonPage fromPage = FindPage(host, page, folder);
+        TouchButtonPage otherPage = toPage == null && toFolder == null ? fromPage : FindPage(host, toPage, toFolder ?? folder);
+        TouchButton source = FindKey(host, fromPage, key);
+        TouchButton target = FindKey(host, otherPage, toKey);
+        if (ReferenceEquals(source, target))
+            throw new McpException("Both keys are the same.");
+        if (ButtonSnapshot.IsEmpty(source))
+            throw new McpException($"Key {key} is empty.");
+
+        string moved = ButtonSnapshot.Capture(source);
+        string replaced = copy || ButtonSnapshot.IsEmpty(target) ? null : ButtonSnapshot.Capture(target);
+        ButtonSnapshot.Apply(moved, target);
+        if (replaced != null)
+            ButtonSnapshot.Apply(replaced, source);
+        else if (!copy)
+            ButtonContentReset.ClearTouchContent(source);
+        await Save(host);
+        return copy ? "Copied." : replaced != null ? "Swapped." : "Moved.";
+    });
+
     [McpServerTool(Name = "undo", Destructive = true, OpenWorld = false)]
-    [Description("Undoes the latest edit of a deck's layout, like Undo in the main window. That can be an edit the user made.")]
+    [Description("Undoes the latest edit of a deck's keys, dials, pages, folders, wallpapers or LED buttons, like Undo in the main " +
+                 "window. That can be an edit the user made. Settings, rules, macros, companions and whole profiles or workspaces are not covered.")]
     public Task<string> Undo(
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
     {
-        IWorkspaceHistoryService history = FindDevice(device).Provider.GetRequiredService<IWorkspaceHistoryService>();
+        DeviceHost host = FindDevice(device);
+        IWorkspaceHistoryService history = host.Provider.GetRequiredService<IWorkspaceHistoryService>();
         EnsureNoDialog();
         if (!history.CanUndo)
             return "There is nothing to undo.";
@@ -255,19 +353,84 @@ public sealed class DeckTools(IDeviceHostRegistry devices, IMcpApproval approval
         return "Undone.";
     });
 
+    [McpServerTool(Name = "redo", Destructive = true, OpenWorld = false)]
+    [Description("Makes the edit again that undo took back last.")]
+    public Task<string> Redo(
+        [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
+    {
+        IWorkspaceHistoryService history = FindDevice(device).Provider.GetRequiredService<IWorkspaceHistoryService>();
+        EnsureNoDialog();
+        if (!history.CanRedo)
+            return "There is nothing to redo.";
+
+        await history.Redo();
+        return "Done again.";
+    });
+
     // ───────── Commands ─────────
 
-    /// <summary>The panel row for a command, and the value of one that asks for it (a shell command line
-    /// or a web address).</summary>
+    /// <summary>What goes on a control: the row the action panel would assign, and the value of a command
+    /// that asks for it (a shell command line or a web address).</summary>
+    /// <param name="Folder">The folder a key opens; Item is then only its command.</param>
+    private sealed record Assignment(ActionPanelItemViewModel Item, string Value, CustomFolder Folder = null);
+
+    private static ButtonTargets TargetOf(ControlKind control) => control switch
+    {
+        ControlKind.Dial => ButtonTargets.RotaryEncoder,
+        ControlKind.Led => ButtonTargets.SimpleButton,
+        _ => ButtonTargets.TouchButton
+    };
+
+    /// <summary>Finds what a command or an action stands for; null when neither is given.</summary>
+    private static async Task<Assignment> Resolve(DeviceHost host, string command, Dictionary<string, string> parameters,
+        string action, string label, ButtonTargets target)
+    {
+        if (command != null && action != null)
+            throw new McpException("Give either command or action, not both.");
+        if (command == null && parameters is { Count: > 0 })
+            throw new McpException("parameters need a command.");
+        if (action != null)
+            return new Assignment(await FindAction(host, action, target), null);
+        if (command == null)
+            return null;
+
+        (ActionPanelItemViewModel item, string value) = BuildCommand(host, command, parameters, label, target);
+        return new Assignment(item, value);
+    }
+
+    private static Task<bool> Assign(IPanelAssignmentService service, Assignment assignment, LoupedeckButton target) =>
+        assignment.Folder != null
+            ? service.AssignAsync(new FolderNodeViewModel(assignment.Folder, null), target)
+        : assignment.Value != null
+            ? service.AssignAsync(assignment.Item, target, assignment.Value)
+            : service.AssignAsync(assignment.Item, target);
+
+    /// <summary>The single command of an assignment, for a slot no button stands for (one gesture of a dial).</summary>
+    private static CommandBinding BindingOf(DeviceHost host, Assignment assignment)
+    {
+        CommandBinding binding;
+        if (assignment.Value == null)
+            binding = CommandBinding.Of(host.Provider.GetRequiredService<ICommandBuilder>().CreateCallFromMenuEntry(assignment.Item.Entry));
+        else if (PanelParameterPrompts.TryBuild(assignment.Item.Entry.Command, assignment.Value, out string built, out _))
+            binding = built;
+        else
+            binding = null;
+
+        return CommandBinding.IsNullOrEmpty(binding)
+            ? throw new McpException("The command cannot be used, or a value is not usable. Nothing was changed.")
+            : binding;
+    }
+
+    /// <summary>The panel row for a command, and the value of one that asks for it.</summary>
     private static (ActionPanelItemViewModel Item, string Value) BuildCommand(DeviceHost host, string name,
-        Dictionary<string, string> given, string label)
+        Dictionary<string, string> given, string label, ButtonTargets target)
     {
         ICommandRegistry registry = host.Provider.GetRequiredService<ICommandRegistry>();
         // Never pass an unknown name on: the command service would run it through the shell.
         if (registry.Get(name) is not { Info: { } info } registered)
             throw new McpException($"There is no command '{name}'. Use list_commands.");
-        if (!WorksOnTouchKey(host, registered))
-            throw new McpException($"'{name}' does not work on a touch key of this deck.");
+        if (!WorksOn(host, registered, target))
+            throw new McpException($"'{name}' does not work on this control of this deck.");
 
         given ??= [];
         IPanelAssignmentService assignment = host.Provider.GetRequiredService<IPanelAssignmentService>();
@@ -304,10 +467,10 @@ public sealed class DeckTools(IDeviceHostRegistry devices, IMcpApproval approval
     }
 
     /// <summary>The same conditions as the command menu, see <see cref="CommandGroupMenuContributor"/>.</summary>
-    private static bool WorksOnTouchKey(DeviceHost host, RegisteredCommand command)
+    private static bool WorksOn(DeviceHost host, RegisteredCommand command, ButtonTargets target)
     {
         LoupedeckDevice.Device.LoupedeckDevice hardware = host.Provider.GetRequiredService<IDeviceService>().Device;
-        return command.SupportedTargets.HasFlag(ButtonTargets.TouchButton)
+        return command.SupportedTargets.HasFlag(target)
                && (!command.RequiresSideStrips || hardware?.HasSideStrips == true)
                && (!command.RequiresDialLabels || hardware is LoupedeckDevice.Device.LoupedeckLiveSDevice)
                && (!command.RequiresWheel || hardware?.HasWheel == true)
@@ -315,9 +478,9 @@ public sealed class DeckTools(IDeviceHostRegistry devices, IMcpApproval approval
                    host.Device.ScopeKey, command.CommandName);
     }
 
-    private static async Task<ActionPanelItemViewModel> FindAction(DeviceHost host, string path, string label)
+    private static async Task<ActionPanelItemViewModel> FindAction(DeviceHost host, string path, ButtonTargets target)
     {
-        MenuEntry entry = (await LoadActions(host)).FirstOrDefault(a => a.Path == path).Entry
+        MenuEntry entry = (await LoadActions(host, target)).FirstOrDefault(a => a.Path == path).Entry
             ?? throw new McpException($"There is no action '{path}'. Use list_actions.");
         ActionPanelItemViewModel item = new(entry);
         if (host.Provider.GetRequiredService<IPanelAssignmentService>().NeedsParameter(item, out _))
@@ -326,10 +489,10 @@ public sealed class DeckTools(IDeviceHostRegistry devices, IMcpApproval approval
     }
 
     /// <summary>The commands of the menu, each with its path.</summary>
-    private static async Task<IReadOnlyList<(string Path, MenuEntry Entry)>> LoadActions(DeviceHost host)
+    private static async Task<IReadOnlyList<(string Path, MenuEntry Entry)>> LoadActions(DeviceHost host, ButtonTargets target)
     {
         ObservableCollection<MenuEntry> groups = [];
-        await host.Provider.GetRequiredService<IMenuTreeBuilder>().BuildInto(groups, ButtonTargets.TouchButton);
+        await host.Provider.GetRequiredService<IMenuTreeBuilder>().BuildInto(groups, target);
 
         // The groups of plugins fill in later, on this thread.
         long started = Environment.TickCount64;
@@ -344,28 +507,43 @@ public sealed class DeckTools(IDeviceHostRegistry devices, IMcpApproval approval
 
         void Collect(MenuEntry entry, string path)
         {
-            if (!string.IsNullOrEmpty(entry.Command) && !entry.IsCommandGroup && registry.Contains(entry.Command))
+            if (entry.IsCommandGroup
+                    ? target == ButtonTargets.RotaryEncoder
+                    : !string.IsNullOrEmpty(entry.Command) && registry.Contains(entry.Command))
                 actions.Add((path, entry));
             foreach (MenuEntry child in entry.Children.ToList())
                 Collect(child, path + PathSeparator + child.Name);
         }
     }
 
-    private async Task Approve(DeviceHost host, TouchButtonPage page, int key, ActionPanelItemViewModel item, string value)
+    /// <summary>Asks the user when an assignment holds a guarded command; throws when it is not allowed.</summary>
+    /// <param name="place">Where the command goes, as the user knows it.</param>
+    private async Task Approve(DeviceHost host, string place, Assignment assignment)
     {
-        if (!GuardedCommands.Contains(host.Provider.GetRequiredService<ICommandRegistry>(), item.Entry.Command))
+        ICommandRegistry registry = host.Provider.GetRequiredService<ICommandRegistry>();
+        IEnumerable<CommandBinding> bindings = assignment.Item.Entry.IsCommandGroup
+            ? assignment.Item.Entry.RotaryGroup.Values
+            : [BindingOf(host, assignment)];
+        List<CommandCall> guarded =
+            [.. bindings.Where(static b => b != null).SelectMany(static b => b).Where(c => GuardedCommands.Contains(registry, c.Name))];
+        if (guarded.Count == 0)
             return;
 
-        string shown = value == null
-            ? host.Provider.GetRequiredService<ICommandBuilder>().CreateCallFromMenuEntry(item.Entry)?.ToLegacyString() ?? item.Entry.Command
-            : $"{item.Entry.Command}: {value}";
-        if (!GuardedCommands.IsShowable(shown))
-            throw new McpException($"The command cannot be shown to the user for approval. Keep it under {GuardedCommands.MaxLength} " +
-                                   "characters and without control characters.");
+        string shown = assignment.Value != null
+            ? $"{assignment.Item.Entry.Command}: {assignment.Value}"
+            : string.Join('\n', guarded.Select(static c => c.ToLegacyString()));
+        await Ask(Loc.Tr("Mcp_ApprovalTitle"), "Mcp_ApprovalMessage", shown, NameOf(host), place);
+    }
 
-        int number = host.Controller.Config.TouchButtonPages.IndexOf(page) + 1;
-        if (!await approval.AskAsync(NameOf(host), $"{number}/{key}", shown))
-            throw new McpException("The user did not allow this command. Nothing was changed.");
+    /// <summary>Asks the user; throws unless they allow it. <paramref name="shown"/> is the last argument of
+    /// the message and has to fit the dialog as it is, so nothing in it stays unseen.</summary>
+    private async Task Ask(string title, string messageKey, string shown, params string[] arguments)
+    {
+        if (!GuardedCommands.IsShowable(shown) || !arguments.All(GuardedCommands.IsShowable))
+            throw new McpException($"This cannot be shown to the user for approval. Keep it under {GuardedCommands.MaxLength} characters " +
+                                   $"and {GuardedCommands.MaxLines} lines, without control characters.");
+        if (!await approval.AskAsync(title, Loc.Tr(messageKey, [.. arguments, shown])))
+            throw new McpException("The user did not allow this. Nothing was changed.");
     }
 
     // ───────── Decks, pages and keys ─────────
@@ -374,20 +552,88 @@ public sealed class DeckTools(IDeviceHostRegistry devices, IMcpApproval approval
         (string.IsNullOrWhiteSpace(id) ? devices.Primary : devices.Find(id))
         ?? throw new McpException(string.IsNullOrWhiteSpace(id) ? "No deck is running." : $"There is no running deck '{id}'. Use list_devices.");
 
-    private static TouchButtonPage FindPage(DeviceHost host, int? number)
+    /// <summary>A touch page by number, or a page of <paramref name="folder"/>.</summary>
+    private static TouchButtonPage FindPage(DeviceHost host, int? number, string folder = null, bool forEditing = true)
     {
         LoupedeckConfig config = host.Controller.Config;
-        int index = number - 1 ?? config.CurrentTouchPageIndex;
-        return index >= 0 && index < config.TouchButtonPages.Count
-            ? config.TouchButtonPages[index]
-            : throw new McpException($"There is no page {index + 1}. The workspace has {config.TouchButtonPages.Count}.");
+        if (string.IsNullOrWhiteSpace(folder))
+        {
+            int index = number - 1 ?? config.CurrentTouchPageIndex;
+            return index >= 0 && index < config.TouchButtonPages.Count
+                ? config.TouchButtonPages[index]
+                : throw new McpException($"There is no page {index + 1}. The workspace has {config.TouchButtonPages.Count}.");
+        }
+
+        CustomFolder found = FindFolder(host, folder);
+        if (forEditing)
+        {
+            EnsureEditable(found);
+            // Creates the layout of a folder that was never opened, and fits it to this deck.
+            host.Controller.PageManager.FindFreeFolderKey(found.Id);
+        }
+
+        return found.PageAt((number ?? 1) - 1)
+               ?? throw new McpException(found.Layout == null
+                   ? $"The folder '{found.Name}' is empty."
+                   : $"There is no page {number} in the folder '{found.Name}'. It has {found.PageCount}.");
     }
 
     private static TouchButton FindKey(DeviceHost host, TouchButtonPage page, int number)
     {
-        int slots = host.Controller.Config.Geometry.GridSlots;
-        return (number >= 1 && number <= slots ? page.TouchButtons.FirstOrDefault(k => k.Index == number - 1) : null)
-               ?? throw new McpException($"There is no key {number}. The deck has {slots}.");
+        LoupedeckConfig config = host.Controller.Config;
+        int slots = config.Geometry.GridSlots;
+        TouchButton key = (number >= 1 && number <= slots ? page.TouchButtons.FirstOrDefault(k => k.Index == number - 1) : null)
+                          ?? throw new McpException($"There is no key {number}. The deck has {slots}.");
+
+        // A folder draws its own tiles on these keys, so content there would never show.
+        if (FolderOf(config, page) is { } folder)
+        {
+            FolderNavigation.FolderGrid grid = host.Provider.GetRequiredService<FolderNavigation.IFolderNavigationService>().Grid;
+            if (key.Index == grid.BackSlotIndex
+                || (key.Index == grid.NextSlotIndex && !ReferenceEquals(folder.PageAt(folder.PageCount - 1), page)))
+                throw new McpException($"Key {number} of this folder page leads back or to the next page and cannot be changed.");
+        }
+
+        return key;
+    }
+
+    private static CustomFolder FolderOf(LoupedeckConfig config, TouchButtonPage page) =>
+        config.ActiveWorkspace?.EnumerateFolders().FirstOrDefault(f => f.Pages().Contains(page));
+
+    private static string PlaceOf(LoupedeckConfig config, TouchButtonPage page) =>
+        FolderOf(config, page) is { } folder ? $"{folder.Name} {folder.Pages().ToList().IndexOf(page) + 1}" : page.PageName;
+
+    private void EnsureRunning(DeviceHost host)
+    {
+        if (!devices.Hosts.Contains(host))
+            throw new McpException("The deck is gone. Nothing was changed.");
+    }
+
+    /// <summary>One item by name or id. Names are not unique, so an ambiguous one is refused.</summary>
+    private static T FindNamed<T>(IEnumerable<T> items, string nameOrId, Func<T, string> name, Func<T, Guid> id, string kind)
+    {
+        List<T> all = [.. items];
+        if (Guid.TryParse(nameOrId, out Guid wanted) && all.Where(i => id(i) == wanted).ToList() is [var byId])
+            return byId;
+
+        List<T> found = [.. all.Where(i => string.Equals(name(i), nameOrId?.Trim(), StringComparison.OrdinalIgnoreCase))];
+        return found.Count switch
+        {
+            1 => found[0],
+            0 => throw new McpException($"There is no {kind} '{nameOrId}'. There are: {string.Join(", ", all.Select(name))}."),
+            _ => throw new McpException($"There are {found.Count} of '{nameOrId}'. Rename one {kind} first, or use an id if there is one.")
+        };
+    }
+
+    private static T Parse<T>(string text, string parameter) where T : struct, Enum =>
+        Enum.TryParse(text, true, out T value) && Enum.IsDefined(value)
+            ? value
+            : throw new McpException($"'{text}' is not a value of {parameter}. Use one of: {string.Join(", ", Enum.GetNames<T>())}.");
+
+    private static void EnsureRange(double? value, double min, double max, string parameter)
+    {
+        if (value is { } given && !(given >= min && given <= max))
+            throw new McpException(FormattableString.Invariant($"{parameter} has to be between {min} and {max}."));
     }
 
     /// <summary>An open editor holds the same key and would mix its changes with the agent's.</summary>
@@ -403,12 +649,15 @@ public sealed class DeckTools(IDeviceHostRegistry devices, IMcpApproval approval
         await host.Controller.SaveConfigAsync();
         host.Provider.GetRequiredService<IDynamicTextManager>().Rescan();
         host.Provider.GetRequiredService<IButtonAnimationManager>().Rescan();
+        await host.Controller.RefreshSideStrips();
+        if (HasWheel(host))
+            host.Controller.ReloadWheel();
     }
 
     private static string NameOf(DeviceHost host) => host.Device.OwnName ?? host.Device.Info.Name;
 
     private static bool IsEmpty(TouchButton key) =>
-        CommandBinding.IsNullOrEmpty(key.Command) && key.Layers is not { Count: > 0 } && !key.BackgroundEnabled;
+        key.States.Count <= 1 && CommandBinding.IsNullOrEmpty(key.Command) && key.Layers is not { Count: > 0 } && !key.BackgroundEnabled;
 
     private static KeySummary Describe(TouchButton key, ICommandRegistry registry) => new(key.Index + 1,
         TouchKeyLook.CaptionOf(key) is { } label
@@ -417,7 +666,16 @@ public sealed class DeckTools(IDeviceHostRegistry devices, IMcpApproval approval
             ? new IconSummary(icon.IsImageIcon ? null : icon.SymbolId, icon.IsTintable ? icon.Tint.ToString() : null,
                 TouchKeyLook.SizeOf(icon), icon.PositionX, icon.PositionY) : null,
         key.BackgroundEnabled ? key.BackColor.ToString() : null,
-        [.. (key.Command ?? CommandBinding.Empty).Select(c => Describe(c, registry))]);
+        Describe(key.Command, registry), key.States.Count > 1 ? [.. key.States.Select(s => Describe(key, s))] : null);
+
+    private static StateSummary Describe(StatefulButton button, ButtonState state) => new(state.Name,
+        ReferenceEquals(state, button.ActiveState), ReferenceEquals(state, button.DefaultState),
+        state.Transition?.Kind == StateTransitionKind.Specific
+            ? button.States.FirstOrDefault(s => s.Id == state.Transition.TargetStateId)?.Name
+            : state.Transition?.Kind.ToString());
+
+    private static IReadOnlyList<AssignedCommand> Describe(CommandBinding commands, ICommandRegistry registry) =>
+        [.. (commands ?? CommandBinding.Empty).Select(c => Describe(c, registry))];
 
     /// <summary>A command line or a text to type may hold a password, so the values of guarded commands stay here.</summary>
     private static AssignedCommand Describe(CommandCall call, ICommandRegistry registry) =>
@@ -431,10 +689,7 @@ public sealed class DeckTools(IDeviceHostRegistry devices, IMcpApproval approval
 
     // ───────── Helpers ─────────
 
-    private static Color? ParseColor(string text) =>
-        text == null ? null
-        : Color.TryParse(text, out Color color) ? color
-        : throw new McpException($"'{text}' is not a colour. Use a form like #FFC107.");
+    private static Color? ParseColor(string text) => KeyEdit.ParseColor(text);
 
     private static bool Matches(string search, params IEnumerable<string> texts) =>
         string.IsNullOrWhiteSpace(search)
@@ -452,19 +707,40 @@ public sealed class DeckTools(IDeviceHostRegistry devices, IMcpApproval approval
     private static Task<T> OnUi<T>(Func<Task<T>> edit) => Dispatcher.UIThread.InvokeAsync(edit);
 }
 
-public sealed record DeviceSummary(string Id, string Name, bool Main, bool Connected, int Columns, int Rows);
+/// <summary>The kinds of controls that take commands.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ControlKind>))]
+public enum ControlKind
+{
+    Key,
+    Dial,
+    Led
+}
+
+public sealed record DeviceSummary(string Id, string Name, bool Main, bool Connected, int Columns, int Rows, int KeySize,
+    int Dials, bool SideStrips, bool Wheel, int LedButtons, bool Vibration);
 
 public sealed record DeckLayout(string Device, int Columns, int Rows, IReadOnlyList<ProfileSummary> Profiles,
-    IReadOnlyList<PageSummary> Pages);
+    IReadOnlyList<PageSummary> Pages, IReadOnlyList<FolderSummary> Folders, IReadOnlyList<DialPageSummary> DialPages,
+    DialSummary Wheel, IReadOnlyList<LedSummary> LedButtons);
 
-public sealed record ProfileSummary(string Name, bool Active, IReadOnlyList<WorkspaceSummary> Workspaces);
+public sealed record ProfileSummary(string Name, bool Active, bool Startup, IReadOnlyList<WorkspaceSummary> Workspaces);
 
-public sealed record WorkspaceSummary(string Name, bool Active);
+public sealed record WorkspaceSummary(string Name, bool Active, bool Home);
 
-public sealed record PageSummary(int Page, string Name, bool Shown, IReadOnlyList<KeySummary> Keys);
+/// <summary>Mirrored folders belong to the master of a companion deck and cannot be edited here.</summary>
+public sealed record FolderSummary(string Id, string Name, string Parent, bool Mirrored, IReadOnlyList<PageSummary> Pages);
+
+public sealed record LedSummary(int Button, string Name, string Color, IReadOnlyList<AssignedCommand> Commands,
+    IReadOnlyList<StateSummary> States);
+
+public sealed record PageSummary(int Page, string Name, bool Shown, IReadOnlyList<KeySummary> Keys, WallpaperSummary Wallpaper,
+    WallpaperSummary LeftWallpaper, WallpaperSummary RightWallpaper, WallpaperSummary LandscapeWallpaper);
 
 public sealed record KeySummary(int Key, LabelSummary Label, IconSummary Icon, string Background,
-    IReadOnlyList<AssignedCommand> Commands);
+    IReadOnlyList<AssignedCommand> Commands, IReadOnlyList<StateSummary> States);
+
+/// <summary>One of several looks and commands of a key. AfterPress is what a press switches to.</summary>
+public sealed record StateSummary(string Name, bool Shown, bool Default, string AfterPress);
 
 /// <summary>Size in pixels; X and Y from the centre of the key.</summary>
 public sealed record LabelSummary(string Text, string Color, int Size, int X, int Y);

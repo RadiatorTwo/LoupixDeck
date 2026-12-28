@@ -5,8 +5,11 @@ using System.Text;
 using Avalonia.Media;
 using LoupixDeck.Models;
 using LoupixDeck.Models.Layers;
+using LoupixDeck.Models.Macros;
 using LoupixDeck.Services;
+using LoupixDeck.Services.Macros;
 using LoupixDeck.Services.Mcp;
+using ModelContextProtocol;
 
 namespace LoupixDeck.Mcp.Tests;
 
@@ -20,7 +23,7 @@ public sealed class McpTests : IDisposable
 
     private sealed class NoApproval : IMcpApproval
     {
-        public Task<bool> AskAsync(string device, string key, string command) => Task.FromResult(false);
+        public Task<bool> AskAsync(string title, string message) => Task.FromResult(false);
     }
 
     private async Task<McpServerService> StartServer()
@@ -92,7 +95,11 @@ public sealed class McpTests : IDisposable
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             string tools = await response.Content.ReadAsStringAsync();
             foreach (string name in (string[])["list_devices", "get_layout", "list_commands", "list_actions", "search_icons",
-                         "render_page", "set_button", "clear_button", "undo"])
+                         "render_page", "set_button", "set_buttons", "clear_button", "move_button", "undo", "redo", "set_dial", "clear_dial",
+                         "set_strip_mode", "set_strip_zone", "set_led_button", "edit_pages", "edit_folder", "edit_profile",
+                         "edit_workspace", "edit_button_states", "export_package", "set_wallpaper", "get_settings", "set_settings",
+                         "list_plugins", "get_profile_rules", "set_profile_rule", "delete_profile_rule", "set_rule_options",
+                         "get_companions", "edit_companions", "list_macros", "set_macro", "delete_macro", "press_control"])
                 Assert.Contains($"\"{name}\"", tools);
         }
         finally
@@ -156,11 +163,63 @@ public sealed class McpTests : IDisposable
     [InlineData("System.PasteText(a\nb)", true)]
     [InlineData("a\u202Eb", false)]
     [InlineData("a\u0007b", false)]
-    [InlineData("1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11", false)]
     public void Only_commands_the_dialog_can_show_are_asked_about(string command, bool showable) =>
         Assert.Equal(showable, GuardedCommands.IsShowable(command));
 
     [Fact]
     public void A_very_long_command_is_not_asked_about() =>
         Assert.False(GuardedCommands.IsShowable(new string('a', GuardedCommands.MaxLength + 1)));
+
+    [Fact]
+    public void A_restyled_key_keeps_the_state_it_shows()
+    {
+        TouchButton key = new(0);
+        ButtonState on = new() { Name = "On" };
+        key.States.Add(on);
+        key.SetActiveState(on.Id);
+
+        new TouchKeyLook { Label = "On" }.ApplyTo(key, 90);
+
+        Assert.Same(on, key.ActiveState);
+        Assert.Equal("On", TouchKeyLook.CaptionOf(key).Text);
+    }
+
+    private static Macro ParseSteps(string steps) => MacroSteps.Parse(new MacroManager(new MacroGlobalVariables()), "Test", steps);
+
+    [Fact]
+    public void Macro_steps_are_shown_with_everything_they_type_one_per_line()
+    {
+        Macro macro = ParseSteps("""
+            [{"StepType":"Text","Text":"a\n2. Delay: 1 ms"},
+             {"StepType":"PasteText","Text":"b","PasteKeys":"Win+R"},
+             {"StepType":"Prompt","Message":"m","DefaultValue":"secret"}]
+            """);
+        string[] lines = MacroSteps.Describe(macro).Split('\n');
+
+        Assert.Equal(3, lines.Length);
+        Assert.Contains("a ↵ 2. Delay", lines[0]);
+        Assert.Contains("Win+R", lines[1]);
+        Assert.Contains("secret", lines[2]);
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("[]")]
+    [InlineData("""[{"StepType":"Unknown"}]""")]
+    [InlineData("""[{"StepType":"99"}]""")]
+    [InlineData("""[{"StepType":"Delay","Seconds":5}]""")]
+    [InlineData("""[{"StepType":"Delay","Milliseconds":"soon"}]""")]
+    [InlineData("""[{"StepType":"If","Condition":{"Kind":"Variable"}},{"StepType":"EndIf"}]""")]
+    [InlineData("""[{"StepType":"RepeatStart","Count":2}]""")]
+    [InlineData("""[{"StepType":"If"},{"StepType":"RepeatEnd"}]""")]
+    public void Macro_steps_that_would_be_dropped_or_misread_are_refused(string steps) =>
+        Assert.Throws<McpException>(() => ParseSteps(steps));
+
+    [Fact]
+    public void An_approval_text_has_to_fit_the_dialog()
+    {
+        Assert.True(GuardedCommands.IsShowable(string.Join('\n', Enumerable.Repeat("1. Delay: 5 ms", GuardedCommands.MaxLines))));
+        Assert.False(GuardedCommands.IsShowable(string.Join('\n', Enumerable.Repeat("x", GuardedCommands.MaxLines + 1))));
+        Assert.False(GuardedCommands.IsShowable(new string('x', GuardedCommands.MaxLength + 1)));
+    }
 }

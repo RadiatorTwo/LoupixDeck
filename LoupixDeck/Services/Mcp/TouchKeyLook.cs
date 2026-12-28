@@ -161,7 +161,8 @@ public sealed record TouchKeyLook
             key.Layers.Add(newIcon);
         if (newCaption != null)
             key.Layers.Add(newCaption);
-        key.RewireLayerHandlers();
+        // Not on the key: that would also show its default state again.
+        key.ActiveState?.RewireLayerHandlers();
         return (newCaption, newIcon);
     }
 
