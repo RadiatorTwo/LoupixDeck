@@ -415,7 +415,8 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
 
     [McpServerTool(Name = "move_button", Destructive = true, OpenWorld = false)]
     [Description("Moves a touch key with its look, states and command to another key, also on another page. If the other key is in " +
-                 "use, the two swap places. With copy, the other key is overwritten and the first one stays.")]
+                 "use, the two swap places. With copy, the other key is overwritten and the first one stays. " +
+                 "Into another workspace each of the two workspaces gets its own undo step.")]
     public Task<string> MoveButton(
         [Description("Key number, from 1.")] int key,
         [Description("Number of the other key.")] int toKey,
@@ -425,18 +426,23 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         [Description("Folder of the other key, by name or id. Omit for the same folder; empty for a touch page.")] string toFolder = null,
         [Description("Keep the first key and overwrite the other one.")] bool copy = false,
         [Description(WorkspaceHint)] string workspace = null,
+        [Description(ToWorkspaceHint)] string toWorkspace = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
     {
         Deck deck = OpenForEditing(device, workspace);
-        DeviceHost host = deck.Host;
+        Deck other = OpenTarget(deck, device, toWorkspace);
         TouchButtonPage fromPage = FindPage(deck, page, folder);
-        TouchButtonPage otherPage = toPage == null && toFolder == null ? fromPage : FindPage(deck, toPage, toFolder ?? folder);
+        TouchButtonPage otherPage = other != deck ? FindPage(other, toPage, toFolder)
+            : toPage == null && toFolder == null ? fromPage : FindPage(deck, toPage, toFolder ?? folder);
         TouchButton source = FindKey(deck, fromPage, key);
-        TouchButton target = FindKey(deck, otherPage, toKey);
+        TouchButton target = FindKey(other, otherPage, toKey);
         if (ReferenceEquals(source, target))
             throw new McpException("Both keys are the same.");
         if (ButtonSnapshot.IsEmpty(source))
             throw new McpException($"Key {key} is empty.");
+        // A folder belongs to its workspace, and so does a key that opens it.
+        if (other != deck && (copy ? [source] : new[] { source, target }).SelectMany(static k => k.States).Any(static s => Folders.FolderCommand.OpensFolder(s.Command)))
+            throw new McpException("A key that opens a folder cannot go to another workspace. Nothing was changed.");
 
         string moved = ButtonSnapshot.Capture(source);
         string replaced = copy || ButtonSnapshot.IsEmpty(target) ? null : ButtonSnapshot.Capture(target);
@@ -445,7 +451,9 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
             ButtonSnapshot.Apply(replaced, source);
         else if (!copy)
             ButtonContentReset.ClearTouchContent(source);
-        await Save(deck);
+        await Save(other);
+        if (other != deck && !copy)
+            await Save(deck);
         return copy ? "Copied." : replaced != null ? "Swapped." : "Moved.";
     });
 

@@ -106,15 +106,18 @@ public sealed partial class DeckTools
         [Description("Folder of the key to copy from, by name or id.")] string folder = null,
         [Description("Folder of the keys to change. Omit for the same folder; empty for a touch page.")] string toFolder = null,
         [Description(WorkspaceHint)] string workspace = null,
+        [Description(ToWorkspaceHint)] string toWorkspace = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
     {
         if (toKeys is not { Count: > 0 })
             throw new McpException("Give at least one key to change.");
 
-        Deck deck = OpenForEditing(device, workspace);
-        TouchButtonPage fromPage = FindPage(deck, page, folder, forEditing: false);
-        TouchButtonPage otherPage = toPage == null && toFolder == null && folder == null ? fromPage : FindPage(deck, toPage ?? (toFolder == null ? page : null), toFolder ?? folder);
-        ButtonState source = StateOf(FindKey(deck, fromPage, key), state);
+        Deck from = OpenForEditing(device, workspace);
+        Deck deck = OpenTarget(from, device, toWorkspace);
+        TouchButtonPage fromPage = FindPage(from, page, folder, forEditing: false);
+        TouchButtonPage otherPage = deck != from ? FindPage(deck, toPage, toFolder)
+            : toPage == null && toFolder == null && folder == null ? fromPage : FindPage(deck, toPage ?? (toFolder == null ? page : null), toFolder ?? folder);
+        ButtonState source = StateOf(FindKey(from, fromPage, key), state);
         List<ButtonState> targets = [.. toKeys.Distinct().SelectMany(k => StatesOf(FindKey(deck, otherPage, k), toState)).Where(s => s != source)];
         if (targets.Count == 0)
             throw new McpException("The key would only get its own look.");
