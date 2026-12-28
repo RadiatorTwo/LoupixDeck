@@ -48,6 +48,7 @@ public sealed partial class DeckTools
         [Description("Steps for each click, 1 to 20.")] int? stepsPerClick = null,
         [Description("Repeat the step on a fast turn.")] bool? accelerate = null,
         [Description("Run the command after the ones the gesture already has, instead of replacing them.")] bool append = false,
+        [Description("Loupedeck CT: put the command on the fn layer of the gesture, which runs while fn is on. An empty command removes it.")] bool fn = false,
         [Description(WorkspaceHint)] string workspace = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
     {
@@ -67,10 +68,20 @@ public sealed partial class DeckTools
         Color? text = ParseColor(textColor);
         StripIndicatorStyle? style = indicator == null ? null : Parse<StripIndicatorStyle>(indicator, "indicator");
 
-        Assignment assignment = await Resolve(host, command, parameters, action, label,
+        bool removeFn = RemovesFn(fn, command);
+        if (fn)
+        {
+            EnsureFnLayer(host);
+            if (command == null && action == null)
+                throw new McpException(FnNeedsCommand);
+        }
+
+        Assignment assignment = removeFn ? null : await Resolve(host, command, parameters, action, label,
             gesture == DialGesture.StripTap ? ButtonTargets.TouchButton : ButtonTargets.RotaryEncoder);
         bool group = assignment?.Item.Entry.IsCommandGroup == true;
-        if (assignment == null && label == null && icon == null && style == null && accent == null && text == null && textSize == null
+        if (fn && assignment != null)
+            FnBindingOf(host, assignment);
+        if (assignment == null && !removeFn && label == null && icon == null && style == null && accent == null && text == null && textSize == null
             && showValue == null && showTapCommand == null && invertTurn == null && clicksPerStep == null && stepsPerClick == null
             && accelerate == null)
             throw new McpException("Nothing to change was given.");
@@ -90,6 +101,19 @@ public sealed partial class DeckTools
         {
             if (!await Assign(host.Provider.GetRequiredService<IPanelAssignmentService>(), assignment, target))
                 throw new McpException("The action cannot be put on this dial. Nothing was changed.");
+        }
+        else if (fn)
+        {
+            switch (gesture)
+            {
+                case DialGesture.Press: target.FnCommand = WithFn(target.FnCommand, binding, append); break;
+                case DialGesture.TurnLeft: target.FnRotaryLeftCommand = WithFn(target.FnRotaryLeftCommand, binding, append); break;
+                case DialGesture.TurnRight: target.FnRotaryRightCommand = WithFn(target.FnRotaryRightCommand, binding, append); break;
+                case DialGesture.Turn:
+                    target.FnRotaryLeftCommand = WithFn(target.FnRotaryLeftCommand, binding, append);
+                    target.FnRotaryRightCommand = WithFn(target.FnRotaryRightCommand, binding, append);
+                    break;
+            }
         }
         else if (binding != null)
         {
@@ -258,6 +282,7 @@ public sealed partial class DeckTools
         [Description("Remove the command and the colour first.")] bool clear = false,
         [Description("Run the command after the ones already there, instead of replacing them. The look stays.")] bool append = false,
         [Description("Name of the state to edit, when there are several. Omit for the state shown.")] string state = null,
+        [Description(FnHint)] bool fn = false,
         [Description(WorkspaceHint)] string workspace = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
     {
@@ -271,12 +296,23 @@ public sealed partial class DeckTools
             throw new McpException("append needs a command.");
         // Fixed before anything is awaited: a press may switch the state.
         ButtonState edited = StateOf(target, state);
-        Assignment assignment = await Resolve(host, command, parameters, action, null, ButtonTargets.SimpleButton);
-        if (assignment == null && light == null && !clear)
+        bool removeFn = RemovesFn(fn, command);
+        if (fn)
+        {
+            EnsureFnLayer(host);
+            if (clear || (command == null && action == null))
+                throw new McpException(FnNeedsCommand);
+            // An fn key without a command of its own is what turns the layer on.
+            if (target.Id is LoupedeckDevice.Constants.ButtonType.CT_FN_L or LoupedeckDevice.Constants.ButtonType.CT_FN_R && CommandBinding.IsNullOrEmpty(target.Command))
+                throw new McpException("This is an fn key. It takes an fn command only once it has a command of its own.");
+        }
+
+        Assignment assignment = removeFn ? null : await Resolve(host, command, parameters, action, null, ButtonTargets.SimpleButton);
+        if (assignment == null && !removeFn && light == null && !clear)
             throw new McpException("Nothing to change was given.");
         if (assignment != null)
         {
-            BindingOf(host, assignment);
+            _ = fn ? FnBindingOf(host, assignment) : BindingOf(host, assignment);
             await Approve(host, deck.Prefix + Loc.Tr("Mcp_PlaceLed", button), assignment);
         }
 
@@ -292,7 +328,9 @@ public sealed partial class DeckTools
             edited = target.ActiveState;
         }
 
-        if (assignment != null && !await AssignTo(host, assignment, target, edited, append))
+        if (fn)
+            edited.FnCommand = WithFn(edited.FnCommand, assignment == null ? null : FnBindingOf(host, assignment), append);
+        else if (assignment != null && !await AssignTo(host, assignment, target, edited, append))
             throw new McpException("The command cannot be put on this button.");
         if (!target.States.Contains(edited))
             edited = target.ActiveState;
@@ -423,7 +461,12 @@ public sealed partial class DeckTools
             : null,
         dial.InvertTurn || dial.Accelerate || dial.DetentsPerStep != 1 || dial.StepsPerDetent != 1
             ? new TurningSummary(dial.InvertTurn, dial.DetentsPerStep, dial.StepsPerDetent, dial.Accelerate)
-            : null);
+            : null)
+    {
+        FnPress = DescribeFn(dial.FnCommand, lookup),
+        FnTurnLeft = DescribeFn(dial.FnRotaryLeftCommand, lookup),
+        FnTurnRight = DescribeFn(dial.FnRotaryRightCommand, lookup)
+    };
 
     private static IReadOnlyList<ZoneSummary> DescribeZones(RotaryButtonPage page, Lookup lookup) =>
     [
@@ -438,10 +481,14 @@ public sealed partial class DeckTools
             Describe(described.Command, lookup), button.States.Count > 1
                 ? [
                     .. button.States.Select(s => s == described ? Describe(button, s)
-                        : Describe(button, s) with { Color = s.LedColor.ToString(), Commands = OtherCommands(s, described, lookup) })
+                        : Describe(button, s) with
+                        {
+                            Color = s.LedColor.ToString(), Commands = OtherCommands(s, described, lookup), FnCommands = DescribeFn(s.FnCommand, lookup)
+                        })
                 ]
                 : null)
         {
+            FnCommands = DescribeFn(described.FnCommand, lookup),
             ResetOnRestart = button.States.Count > 1 && !button.ResetOnRestart ? false : null
         };
     }
@@ -562,7 +609,17 @@ public sealed record DialPageSummary(string Side, int Page, string Name, bool Sh
     IReadOnlyList<ZoneSummary> Zones, IReadOnlyList<LayerSummary> StripLayers);
 
 public sealed record DialSummary(int Dial, string Label, IReadOnlyList<AssignedCommand> Press, IReadOnlyList<AssignedCommand> TurnLeft,
-    IReadOnlyList<AssignedCommand> TurnRight, IReadOnlyList<AssignedCommand> StripTap, StripLookSummary StripLook, TurningSummary Turning);
+    IReadOnlyList<AssignedCommand> TurnRight, IReadOnlyList<AssignedCommand> StripTap, StripLookSummary StripLook, TurningSummary Turning)
+{
+    /// <summary>What the gestures run while fn is on. Only on a Loupedeck CT, and only when set.</summary>
+    public IReadOnlyList<AssignedCommand> FnPress { get; init; }
+
+    /// <inheritdoc cref="FnPress"/>
+    public IReadOnlyList<AssignedCommand> FnTurnLeft { get; init; }
+
+    /// <inheritdoc cref="FnPress"/>
+    public IReadOnlyList<AssignedCommand> FnTurnRight { get; init; }
+}
 
 /// <summary>How a dial looks on the side strip; the names are those of set_dial.</summary>
 public sealed record StripLookSummary(string Icon, string Indicator, string AccentColor, string TextColor, int TextSize, bool ShowValue,

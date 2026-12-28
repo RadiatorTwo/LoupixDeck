@@ -64,6 +64,9 @@ public sealed record KeyEdit
     [Description("Vibration of a press, by name from get_settings. Empty turns it off.")]
     public string Vibration { get; init; }
 
+    [Description("Loupedeck CT: put the command on the fn layer, which runs while fn is on. The look stays. An empty command removes it.")]
+    public bool Fn { get; init; }
+
     internal bool Assigns => Command != null || Action != null || OpenFolder != null;
 
     internal TouchKeyLook ToLook()
