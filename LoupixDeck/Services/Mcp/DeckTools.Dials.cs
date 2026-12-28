@@ -191,7 +191,7 @@ public sealed partial class DeckTools
         [Description("Path from list_actions, instead of command.")] string action = null,
         [Description("Text on the zone.")] string label = null,
         [Description("Text colour.")] string textColor = null,
-        [Description("Icon colour.")] string iconColor = null,
+        [Description("Icon colour. Without effect on a command that brings no icon.")] string iconColor = null,
         [Description("Empty the zone; then give no command.")] bool clear = false,
         [Description("Dial page of that side. Omit for the page shown.")] int? page = null,
         [Description(WorkspaceHint)] string workspace = null,

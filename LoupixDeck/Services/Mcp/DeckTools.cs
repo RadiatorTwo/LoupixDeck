@@ -37,7 +37,8 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         "run left to right, top to bottom, dials top to bottom and left column first. Then read get_layout. Find commands with " +
         "list_commands and ready-made plugin actions (such as single lights or scenes) with list_actions. Change only the " +
         "parameters of an assigned command with get_parameters and set_parameters. Change several keys " +
-        "with one set_buttons call, which is one undo step, and several layers with one edit_layers call. copy_look gives other keys the same look. Check the result with render_page. Shell, launch and macro commands, " +
+        "with one set_buttons call, which is one undo step, and several layers with one edit_layers call. copy_look gives other keys the same look. Check the result with render_page. " +
+        "Colours are written #RRGGBB, or #AARRGGBB with AA for how opaque they are. Shell, launch and macro commands, " +
         "macros and deleting a profile or workspace need the user's approval, so such a call may take up to two minutes.";
 
     /// <summary>The menu offers these with the profile or workspace filled in, so they are hidden there.</summary>
@@ -962,6 +963,14 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
     private static Task<T> OnUi<T>(Func<T> read) => Dispatcher.UIThread.InvokeAsync(read).GetTask();
 
     private static Task<T> OnUi<T>(Func<Task<T>> edit) => Dispatcher.UIThread.InvokeAsync(edit);
+}
+
+/// <summary>The kinds of controls that have states.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<StatefulControl>))]
+public enum StatefulControl
+{
+    Key,
+    Led
 }
 
 /// <summary>The kinds of controls that take commands.</summary>

@@ -417,7 +417,7 @@ public sealed partial class DeckTools
         [Description("Name of the state; for Add the name of the new one. Omit for the state shown.")] string state = null,
         [Description("New name, for Rename.")] string name = null,
         [Description("For AfterPress: Stay, Next, Previous, ResetToDefault or the name of a state.")] string afterPress = null,
-        [Description("Key or Led.")] ControlKind control = ControlKind.Key,
+        [Description("Key or Led.")] StatefulControl control = StatefulControl.Key,
         [Description("Page number of a key. Omit for the page shown.")] int? page = null,
         [Description("Folder of a key, by name or id.")] string folder = null,
         [Description(WorkspaceHint)] string workspace = null,
@@ -425,12 +425,7 @@ public sealed partial class DeckTools
     {
         Deck deck = OpenForEditing(device, workspace);
         DeviceHost host = deck.Host;
-        StatefulButton target = control switch
-        {
-            ControlKind.Key => FindKey(deck, FindPage(deck, page, folder), number),
-            ControlKind.Led => FindLed(deck, number),
-            _ => throw new McpException("A dial has no states.")
-        };
+        StatefulButton target = control == StatefulControl.Led ? FindLed(deck, number) : FindKey(deck, FindPage(deck, page, folder), number);
         if (target.HasCommandOwnedStates && operation != StateOperation.Show)
             throw new McpException("The command of this button manages its states, so they cannot be changed.");
 
