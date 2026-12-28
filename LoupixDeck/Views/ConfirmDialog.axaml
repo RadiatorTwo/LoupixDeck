@@ -57,6 +57,14 @@
         <Style Selector="Button.dialogBtn.confirm:pointerover">
             <Setter Property="Background" Value="{StaticResource PageActiveBorderBrush}" />
         </Style>
+
+        <!-- Grey, also the confirm button: a question of an AI agent ignores input for a moment. -->
+        <Style Selector="Button.dialogBtn:disabled">
+            <Setter Property="Background" Value="{DynamicResource AppControlBackground}" />
+            <Setter Property="Foreground" Value="{DynamicResource AppTextPrimary}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AppBorderSubtle}" />
+            <Setter Property="Opacity" Value="0.45" />
+        </Style>
     </Window.Styles>
 
     <Grid RowDefinitions="*,Auto">
