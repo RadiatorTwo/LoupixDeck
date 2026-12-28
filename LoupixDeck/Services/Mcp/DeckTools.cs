@@ -62,15 +62,18 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
     ]);
 
     [McpServerTool(Name = "get_layout", ReadOnly = true, OpenWorld = false)]
-    [Description("Returns the profiles and workspaces of a deck, and the content of the active workspace: touch pages, folders, " +
+    [Description("Returns the profiles and workspaces of a deck, and the content of one workspace: touch pages, folders, " +
                  "dial pages and LED buttons. What is not listed is empty. " +
                  "Icon sizes are percent of the key, label sizes pixels, x and y pixels from the centre of the key.")]
     public Task<DeckLayout> GetLayout(
+        [Description(WorkspaceHint)] string workspace = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(() =>
     {
-        DeviceHost host = FindDevice(device);
+        Deck deck = FindDeck(device, workspace);
+        DeviceHost host = deck.Host;
         LoupedeckConfig config = host.Controller.Config;
         ICommandRegistry registry = host.Provider.GetRequiredService<ICommandRegistry>();
+        Workspace shown = deck.Workspace;
         return new DeckLayout(host.Device.ScopeKey, config.Geometry.Columns, config.Geometry.Rows,
             [
                 .. config.Profiles.Select(p => new ProfileSummary(p.Name, p.Id == config.ActiveProfileId,
@@ -80,14 +83,14 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
                             w.Id == p.HomeWorkspaceId))
                     ]))
             ],
-            DescribePages(config.TouchButtonPages, config.CurrentTouchPageIndex, config, registry),
+            DescribePages(shown.TouchButtonPages, deck.IsShown ? shown.CurrentTouchPageIndex : -1, config, registry),
             [
-                .. (config.ActiveWorkspace?.EnumerateFolders() ?? []).Select(f => new FolderSummary(f.Id.ToString(), f.Name,
-                    Folders.FolderTree.ParentOf(config.ActiveWorkspace, f)?.Name, f.IsMirror, DescribePages([.. f.Pages()], -1, config, registry)))
+                .. shown.EnumerateFolders().Select(f => new FolderSummary(f.Id.ToString(), f.Name,
+                    Folders.FolderTree.ParentOf(shown, f)?.Name, f.IsMirror, DescribePages([.. f.Pages()], -1, config, registry)))
             ],
-            DescribeDialPages(host, registry), DescribeWheel(host, registry),
+            DescribeDialPages(deck, registry), DescribeWheel(deck, registry),
             [
-                .. (config.SimpleButtons ?? []).Select((b, i) => (Button: b, Number: i + 1)).Where(static b => b.Button != null)
+                .. (deck.Profile.SimpleButtons ?? []).Select((b, i) => (Button: b, Number: i + 1)).Where(static b => b.Button != null)
                     .Select(b => Describe(b.Button, b.Number, registry))
             ]);
     });
@@ -153,17 +156,19 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
     public Task<ImageContentBlock> RenderPage(
         [Description("Page number. Omit for the page shown.")] int? page = null,
         [Description("Folder name or id, to draw a page of that folder. Page then defaults to 1.")] string folder = null,
+        [Description(WorkspaceHint)] string workspace = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(() =>
     {
-        DeviceHost host = FindDevice(device);
+        Deck deck = FindDeck(device, workspace);
+        DeviceHost host = deck.Host;
         LoupedeckConfig config = host.Controller.Config;
-        TouchButtonPage target = FindPage(host, page, folder, forEditing: false);
+        TouchButtonPage target = FindPage(deck, page, folder, forEditing: false);
         LoupedeckDevice.Device.LoupedeckDevice hardware = host.Provider.GetRequiredService<IDeviceService>().Device
             ?? throw new McpException("The deck is not connected, so its page cannot be drawn.");
 
         using SKBitmap bitmap = BitmapHelper.RenderTouchPage(target, config, hardware,
-            string.IsNullOrWhiteSpace(folder) ? null : config.CurrentTouchButtonPage);
-        using SKBitmap whole = WithStrips(bitmap, host);
+            deck.WallpaperPageOf(string.IsNullOrWhiteSpace(folder) ? target : deck.CurrentPage));
+        using SKBitmap whole = WithStrips(bitmap, deck, deck.WallpaperPageOf(string.IsNullOrWhiteSpace(folder) ? target : deck.CurrentPage));
         using SKData png = whole.Encode(SKEncodedImageFormat.Png, 100);
         return ImageContentBlock.FromBytes(png.ToArray(), "image/png");
     });
@@ -171,7 +176,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
     // ───────── Editing ─────────
 
     [McpServerTool(Name = "set_button", Destructive = true, OpenWorld = false)]
-    [Description("Changes one touch key of the active workspace and saves it. Give command, action or openFolder to replace what " +
+    [Description("Changes one touch key and saves it. Give command, action or openFolder to replace what " +
                  "the key does, which also replaces its look; without them only the given parts of the look change. On a key with " +
                  "several states this edits the state shown.")]
     public async Task<KeySummary> SetButton(
@@ -194,6 +199,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         [Description("Pixels the label sits right of the centre of the key; negative is left.")] int? textX = null,
         [Description("Pixels the label sits below the centre of the key; negative is above.")] int? textY = null,
         [Description("Vibration of a press, by name from get_settings. Empty turns it off.")] string vibration = null,
+        [Description(WorkspaceHint)] string workspace = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) =>
         (await SetButtons(
         [
@@ -203,7 +209,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
                 Icon = icon, TextColor = textColor, IconColor = iconColor, BackgroundColor = backgroundColor, IconSize = iconSize,
                 IconX = iconX, IconY = iconY, TextSize = textSize, TextX = textX, TextY = textY, Vibration = vibration
             }
-        ], page, folder, device))[0];
+        ], page, folder, workspace, device))[0];
 
     [McpServerTool(Name = "set_buttons", Destructive = true, OpenWorld = false)]
     [Description("Changes several touch keys of one page like set_button, saved together as one undo step. All edits are checked " +
@@ -212,6 +218,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         [Description("The keys to change, each at most once.")] IReadOnlyList<KeyEdit> edits,
         [Description("Page number. Omit for the page shown.")] int? page = null,
         [Description("Folder name or id, to edit keys inside that folder. Page then defaults to 1.")] string folder = null,
+        [Description(WorkspaceHint)] string workspace = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi<IReadOnlyList<KeySummary>>(async () =>
     {
         if (edits is not { Count: > 0 })
@@ -219,18 +226,18 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         if (edits.Any(static e => e == null) || edits.Select(static e => e.Key).Distinct().Count() != edits.Count)
             throw new McpException("Each key can be changed only once per call.");
 
-        DeviceHost host = FindDevice(device);
+        Deck deck = OpenForEditing(device, workspace);
+        DeviceHost host = deck.Host;
         LoupedeckConfig config = host.Controller.Config;
         int keySize = config.Geometry.KeySize;
-        EnsureNoDialog();
         // Fixed before anything is awaited: the user may turn the page while a plugin or a question is pending.
-        TouchButtonPage targetPage = FindPage(host, page, folder);
-        string place = PlaceOf(config, targetPage);
+        TouchButtonPage targetPage = FindPage(deck, page, folder);
+        string place = PlaceOf(deck, targetPage);
 
         List<(KeyEdit Edit, TouchButton Key, TouchKeyLook Look, Assignment Assignment)> planned = [];
         foreach (KeyEdit edit in edits)
         {
-            TouchButton target = FindKey(host, targetPage, edit.Key);
+            TouchButton target = FindKey(deck, targetPage, edit.Key);
             TouchKeyLook look = edit.ToLook();
             if (look.FindError(keySize) is { } error)
                 throw new McpException($"Key {edit.Key}: {error}");
@@ -243,7 +250,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
                                        "parameters of its command instead.");
 
             planned.Add((edit, target, look, edit.OpenFolder != null
-                ? LinkTo(host, targetPage, edit)
+                ? LinkTo(deck, targetPage, edit)
                 : await Resolve(host, edit.Command, edit.Parameters, edit.Action, edit.Label, ButtonTargets.TouchButton)));
         }
 
@@ -253,13 +260,13 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         // Plugins and questions may have taken a while.
         EnsureNoDialog();
         EnsureRunning(host);
-        if (config.ActiveWorkspace?.EnumerateTouchLayouts().Contains(targetPage) != true)
-            throw new McpException("The page is gone or another workspace is active. Nothing was changed.");
+        if (!deck.Exists || !deck.Workspace.EnumerateTouchLayouts().Contains(targetPage))
+            throw new McpException("The page is gone. Nothing was changed.");
 
         IPanelAssignmentService assignments = host.Provider.GetRequiredService<IPanelAssignmentService>();
         // A folder that is open refuses links to itself.
         Folders.ICustomFolderService folders = host.Provider.GetRequiredService<Folders.ICustomFolderService>();
-        if (planned.Any(p => p.Assignment?.Folder is { } link && !folders.CanLink(link.Id)))
+        if (deck.IsShown && planned.Any(p => p.Assignment?.Folder is { } link && !folders.CanLink(link.Id)))
             await host.Controller.PageManager.CloseFolders();
 
         foreach ((KeyEdit edit, TouchButton target, TouchKeyLook look, Assignment assignment) in planned)
@@ -267,7 +274,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
             Guid shown = target.ActiveState.Id;
             if (assignment != null && !await Assign(assignments, assignment, target))
             {
-                await Save(host);
+                await Save(deck);
                 throw new McpException($"The command cannot be put on key {edit.Key}, or a value is not usable. Edits before it in the " +
                                        "list were made; undo takes them back.");
             }
@@ -283,23 +290,24 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
             }
         }
 
-        await Save(host);
+        await Save(deck);
         ICommandRegistry registry = host.Provider.GetRequiredService<ICommandRegistry>();
         return [.. planned.Select(p => Describe(p.Key, registry))];
     });
 
     [McpServerTool(Name = "clear_button", Destructive = true, Idempotent = true, OpenWorld = false)]
-    [Description("Empties one touch key of the active workspace and saves it.")]
+    [Description("Empties one touch key and saves it.")]
     public Task<string> ClearButton(
         [Description("Key number, from 1.")] int key,
         [Description("Page number. Omit for the page shown.")] int? page = null,
         [Description("Folder name or id, to clear a key inside that folder. Page then defaults to 1.")] string folder = null,
+        [Description(WorkspaceHint)] string workspace = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
     {
-        DeviceHost host = FindDevice(device);
-        EnsureNoDialog();
-        ButtonContentReset.ClearTouchContent(FindKey(host, FindPage(host, page, folder), key));
-        await Save(host);
+        Deck deck = OpenForEditing(device, workspace);
+        DeviceHost host = deck.Host;
+        ButtonContentReset.ClearTouchContent(FindKey(deck, FindPage(deck, page, folder), key));
+        await Save(deck);
         return "Cleared.";
     });
 
@@ -314,14 +322,15 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         [Description("Folder of the first key, by name or id.")] string folder = null,
         [Description("Folder of the other key, by name or id. Omit for the same folder; empty for a touch page.")] string toFolder = null,
         [Description("Keep the first key and overwrite the other one.")] bool copy = false,
+        [Description(WorkspaceHint)] string workspace = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
     {
-        DeviceHost host = FindDevice(device);
-        EnsureNoDialog();
-        TouchButtonPage fromPage = FindPage(host, page, folder);
-        TouchButtonPage otherPage = toPage == null && toFolder == null ? fromPage : FindPage(host, toPage, toFolder ?? folder);
-        TouchButton source = FindKey(host, fromPage, key);
-        TouchButton target = FindKey(host, otherPage, toKey);
+        Deck deck = OpenForEditing(device, workspace);
+        DeviceHost host = deck.Host;
+        TouchButtonPage fromPage = FindPage(deck, page, folder);
+        TouchButtonPage otherPage = toPage == null && toFolder == null ? fromPage : FindPage(deck, toPage, toFolder ?? folder);
+        TouchButton source = FindKey(deck, fromPage, key);
+        TouchButton target = FindKey(deck, otherPage, toKey);
         if (ReferenceEquals(source, target))
             throw new McpException("Both keys are the same.");
         if (ButtonSnapshot.IsEmpty(source))
@@ -334,13 +343,13 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
             ButtonSnapshot.Apply(replaced, source);
         else if (!copy)
             ButtonContentReset.ClearTouchContent(source);
-        await Save(host);
+        await Save(deck);
         return copy ? "Copied." : replaced != null ? "Swapped." : "Moved.";
     });
 
     [McpServerTool(Name = "undo", Destructive = true, OpenWorld = false)]
     [Description("Undoes the latest edit of a deck's keys, dials, pages, folders, wallpapers or LED buttons, like Undo in the main " +
-                 "window. That can be an edit the user made. Settings, rules, macros, companions and whole profiles or workspaces are not covered.")]
+                 "window. That can be an edit the user made, or one in a workspace that is not shown. Settings, rules, macros, companions and whole profiles or workspaces are not covered.")]
     public Task<string> Undo(
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
     {
@@ -350,7 +359,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         if (!history.CanUndo)
             return "There is nothing to undo.";
 
-        await history.Undo();
+        await history.Undo(show: false);
         return "Undone.";
     });
 
@@ -364,7 +373,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         if (!history.CanRedo)
             return "There is nothing to redo.";
 
-        await history.Redo();
+        await history.Redo(show: false);
         return "Done again.";
     });
 
@@ -571,23 +580,24 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         ?? throw new McpException(string.IsNullOrWhiteSpace(id) ? "No deck is running." : $"There is no running deck '{id}'. Use list_devices.");
 
     /// <summary>A touch page by number, or a page of <paramref name="folder"/>.</summary>
-    private static TouchButtonPage FindPage(DeviceHost host, int? number, string folder = null, bool forEditing = true)
+    private static TouchButtonPage FindPage(Deck deck, int? number, string folder = null, bool forEditing = true)
     {
-        LoupedeckConfig config = host.Controller.Config;
         if (string.IsNullOrWhiteSpace(folder))
         {
-            int index = number - 1 ?? config.CurrentTouchPageIndex;
-            return index >= 0 && index < config.TouchButtonPages.Count
-                ? config.TouchButtonPages[index]
-                : throw new McpException($"There is no page {index + 1}. The workspace has {config.TouchButtonPages.Count}.");
+            ObservableCollection<TouchButtonPage> pages = deck.Workspace.TouchButtonPages;
+            int index = number - 1 ?? pages.IndexOf(deck.CurrentPage);
+            return pages.ElementAtOrDefault(index)
+                   ?? throw new McpException(pages.Count == 0
+                       ? "This workspace has no pages yet. They are made with the first edit."
+                       : $"There is no page {index + 1}. The workspace has {pages.Count}.");
         }
 
-        CustomFolder found = FindFolder(host, folder);
+        CustomFolder found = FindFolder(deck, folder);
         if (forEditing)
         {
             EnsureEditable(found);
             // Creates the layout of a folder that was never opened, and fits it to this deck.
-            host.Controller.PageManager.FindFreeFolderKey(found.Id);
+            deck.Host.Controller.PageManager.FindFreeFolderKey(found);
         }
 
         return found.PageAt((number ?? 1) - 1)
@@ -596,17 +606,17 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
                    : $"There is no page {number} in the folder '{found.Name}'. It has {found.PageCount}.");
     }
 
-    private static TouchButton FindKey(DeviceHost host, TouchButtonPage page, int number)
+    private static TouchButton FindKey(Deck deck, TouchButtonPage page, int number)
     {
-        LoupedeckConfig config = host.Controller.Config;
+        LoupedeckConfig config = deck.Host.Controller.Config;
         int slots = config.Geometry.GridSlots;
         TouchButton key = (number >= 1 && number <= slots ? page.TouchButtons.FirstOrDefault(k => k.Index == number - 1) : null)
                           ?? throw new McpException($"There is no key {number}. The deck has {slots}.");
 
         // A folder draws its own tiles on these keys, so content there would never show.
-        if (FolderOf(config, page) is { } folder)
+        if (FolderOf(deck, page) is { } folder)
         {
-            FolderNavigation.FolderGrid grid = host.Provider.GetRequiredService<FolderNavigation.IFolderNavigationService>().Grid;
+            FolderNavigation.FolderGrid grid = deck.Host.Provider.GetRequiredService<FolderNavigation.IFolderNavigationService>().Grid;
             if (key.Index == grid.BackSlotIndex
                 || (key.Index == grid.NextSlotIndex && !ReferenceEquals(folder.PageAt(folder.PageCount - 1), page)))
                 throw new McpException($"Key {number} of this folder page leads back or to the next page and cannot be changed.");
@@ -615,11 +625,11 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         return key;
     }
 
-    private static CustomFolder FolderOf(LoupedeckConfig config, TouchButtonPage page) =>
-        config.ActiveWorkspace?.EnumerateFolders().FirstOrDefault(f => f.Pages().Contains(page));
+    private static CustomFolder FolderOf(Deck deck, TouchButtonPage page) =>
+        deck.Workspace.EnumerateFolders().FirstOrDefault(f => f.Pages().Contains(page));
 
-    private static string PlaceOf(LoupedeckConfig config, TouchButtonPage page) =>
-        FolderOf(config, page) is { } folder ? $"{folder.Name} {folder.Pages().ToList().IndexOf(page) + 1}" : page.PageName;
+    private static string PlaceOf(Deck deck, TouchButtonPage page) => deck.Prefix +
+        (FolderOf(deck, page) is { } folder ? $"{folder.Name} {folder.Pages().ToList().IndexOf(page) + 1}" : page.PageName);
 
     private void EnsureRunning(DeviceHost host)
     {
@@ -659,6 +669,19 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
     {
         if (WindowHelper.GetMainWindow()?.OwnedWindows.Any(static w => w is { IsVisible: true, IsDialog: true }) == true)
             throw new McpException("A dialog is open in LoupixDeck. Ask the user to close it, then try again.");
+    }
+
+    /// <summary>Like <see cref="Save(DeviceHost)"/>. What is not shown needs its undo step recorded and nothing redrawn.</summary>
+    private static async Task Save(Deck deck)
+    {
+        if (deck.IsShown)
+        {
+            await Save(deck.Host);
+            return;
+        }
+
+        deck.Host.Provider.GetRequiredService<IWorkspaceHistoryService>().Capture(deck.Profile, deck.Workspace);
+        await deck.Host.Controller.SaveConfigAsync();
     }
 
     /// <summary>Saves, which also records the undo step, and picks up new live content.</summary>

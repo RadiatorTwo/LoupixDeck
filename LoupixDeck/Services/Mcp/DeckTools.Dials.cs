@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Text.Json.Serialization;
 using Avalonia.Media;
@@ -24,7 +25,7 @@ namespace LoupixDeck.Services.Mcp;
 public sealed partial class DeckTools
 {
     [McpServerTool(Name = "set_dial", Destructive = true, OpenWorld = false)]
-    [Description("Changes one dial of the active workspace and saves it. A command goes to one gesture; an action without a command " +
+    [Description("Changes one dial and saves it. A command goes to one gesture; an action without a command " +
                  "from list_actions fills turn left, turn right and press at once. What is not given stays. On a deck with a wheel, " +
                  "the number after the last dial is the wheel.")]
     public Task<DialSummary> SetDial(
@@ -46,11 +47,12 @@ public sealed partial class DeckTools
         [Description("Clicks needed for one step, 1 to 20.")] int? clicksPerStep = null,
         [Description("Steps for each click, 1 to 20.")] int? stepsPerClick = null,
         [Description("Repeat the step on a fast turn.")] bool? accelerate = null,
+        [Description(WorkspaceHint)] string workspace = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
     {
-        DeviceHost host = FindDevice(device);
-        EnsureNoDialog();
-        DialSlot slot = FindDial(host, dial, page);
+        Deck deck = OpenForEditing(device, workspace);
+        DeviceHost host = deck.Host;
+        DialSlot slot = FindDial(deck, dial, page);
         bool onStrip = slot.Side != RotarySide.Both;
         if (!onStrip && (gesture == DialGesture.StripTap || icon != null || indicator != null || accentColor != null
                          || textColor != null || textSize != null || showValue != null || showTapCommand != null))
@@ -73,12 +75,12 @@ public sealed partial class DeckTools
             throw new McpException("Nothing to change was given.");
         CommandBinding binding = assignment == null || group ? null : BindingOf(host, assignment);
         if (assignment != null)
-            await Approve(host, PlaceOf(host, slot, dial), assignment);
+            await Approve(host, PlaceOf(deck, slot, dial), assignment);
 
         EnsureNoDialog();
         EnsureRunning(host);
-        if (!ReferenceEquals(FindDial(host, dial, slot.PageNumber).Button, slot.Button))
-            throw new McpException("The dial page is gone or another workspace is active. Nothing was changed.");
+        if (!deck.Exists || !ReferenceEquals(FindDial(deck, dial, slot.PageNumber).Button, slot.Button))
+            throw new McpException("The dial page is gone. Nothing was changed.");
 
         RotaryButton target = slot.Button;
         if (group)
@@ -115,7 +117,7 @@ public sealed partial class DeckTools
         target.DetentsPerStep = clicksPerStep ?? target.DetentsPerStep;
         target.StepsPerDetent = stepsPerClick ?? target.StepsPerDetent;
         target.Accelerate = accelerate ?? target.Accelerate;
-        await Save(host);
+        await Save(deck);
         return Describe(dial, target, host.Provider.GetRequiredService<ICommandRegistry>());
     });
 
@@ -124,12 +126,13 @@ public sealed partial class DeckTools
     public Task<string> ClearDial(
         [Description("Dial number, from 1.")] int dial,
         [Description("Dial page. Omit for the page shown.")] int? page = null,
+        [Description(WorkspaceHint)] string workspace = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
     {
-        DeviceHost host = FindDevice(device);
-        EnsureNoDialog();
-        ButtonContentReset.ClearRotaryContent(FindDial(host, dial, page).Button);
-        await Save(host);
+        Deck deck = OpenForEditing(device, workspace);
+        DeviceHost host = deck.Host;
+        ButtonContentReset.ClearRotaryContent(FindDial(deck, dial, page).Button);
+        await Save(deck);
         return "Cleared.";
     });
 
@@ -141,11 +144,12 @@ public sealed partial class DeckTools
         [Description("What the strip shows.")] StripContent mode,
         [Description("For Plugin: id of the strip from list_plugins.")] string plugin = null,
         [Description("Dial page of that side. Omit for the page shown.")] int? page = null,
+        [Description(WorkspaceHint)] string workspace = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
     {
-        DeviceHost host = FindDevice(device);
-        EnsureNoDialog();
-        RotaryButtonPage target = FindStripPage(host, side, page);
+        Deck deck = OpenForEditing(device, workspace);
+        DeviceHost host = deck.Host;
+        RotaryButtonPage target = FindStripPage(deck, side, page);
         if (mode == StripContent.Plugin)
         {
             string id = plugin ?? target.StripPluginId;
@@ -158,9 +162,9 @@ public sealed partial class DeckTools
         }
 
         if (mode == StripContent.TapZones)
-            EnsureCanvas(host, target, side);
+            EnsureCanvas(deck, target, side);
         target.StripMode = ModeOf(mode);
-        await Save(host);
+        await Save(deck);
         return "Changed.";
     });
 
@@ -178,11 +182,12 @@ public sealed partial class DeckTools
         [Description("Icon colour.")] string iconColor = null,
         [Description("Empty the zone; then give no command.")] bool clear = false,
         [Description("Dial page of that side. Omit for the page shown.")] int? page = null,
+        [Description(WorkspaceHint)] string workspace = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
     {
-        DeviceHost host = FindDevice(device);
-        EnsureNoDialog();
-        RotaryButtonPage target = FindStripPage(host, side, page);
+        Deck deck = OpenForEditing(device, workspace);
+        DeviceHost host = deck.Host;
+        RotaryButtonPage target = FindStripPage(deck, side, page);
         EnsureRange(zone, 1, RotaryButtonPage.StripSegmentCount, "zone");
         Color? text = ParseColor(textColor);
         Color? tint = ParseColor(iconColor);
@@ -192,15 +197,15 @@ public sealed partial class DeckTools
         if (assignment != null)
         {
             BindingOf(host, assignment);
-            await Approve(host, Loc.Tr("Mcp_PlaceZone", target.PageName, Loc.Tr(side == DeckSide.Left ? "Mcp_Left" : "Mcp_Right"), zone), assignment);
+            await Approve(host, Loc.Tr("Mcp_PlaceZone", deck.Prefix + target.PageName, Loc.Tr(side == DeckSide.Left ? "Mcp_Left" : "Mcp_Right"), zone), assignment);
         }
 
         EnsureNoDialog();
         EnsureRunning(host);
-        if (!host.Controller.PageManager.GetRotaryPages(SideOf(side)).Contains(target))
-            throw new McpException("The dial page is gone or another workspace is active. Nothing was changed.");
+        if (!deck.Exists || !deck.DialPages(SideOf(side)).Contains(target))
+            throw new McpException("The dial page is gone. Nothing was changed.");
 
-        TouchButton canvas = EnsureCanvas(host, target, side);
+        TouchButton canvas = EnsureCanvas(deck, target, side);
         DeviceGeometry geometry = host.Controller.Config.Geometry;
         double height = (double)geometry.PanelHeight / RotaryButtonPage.StripSegmentCount;
         double centre = (zone - 0.5) * height - (geometry.PanelHeight / 2.0);
@@ -228,7 +233,7 @@ public sealed partial class DeckTools
             canvas.Layers.Remove(layer);
         canvas.RewireLayerHandlers();
         target.StripMode = StripMode.FreeDraw;
-        await Save(host);
+        await Save(deck);
         return DescribeZones(target, host.Provider.GetRequiredService<ICommandRegistry>());
     });
 
@@ -241,11 +246,12 @@ public sealed partial class DeckTools
         [Description("Path from list_actions (control Led), instead of command.")] string action = null,
         [Description("Colour of the light. #000000 is off.")] string color = null,
         [Description("Remove the command and the colour first.")] bool clear = false,
+        [Description(WorkspaceHint)] string workspace = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
     {
-        DeviceHost host = FindDevice(device);
-        EnsureNoDialog();
-        SimpleButton target = FindLed(host, button);
+        Deck deck = OpenForEditing(device, workspace);
+        DeviceHost host = deck.Host;
+        SimpleButton target = FindLed(deck, button);
         Color? light = ParseColor(color);
         Assignment assignment = await Resolve(host, command, parameters, action, null, ButtonTargets.SimpleButton);
         if (assignment == null && light == null && !clear)
@@ -253,19 +259,19 @@ public sealed partial class DeckTools
         if (assignment != null)
         {
             BindingOf(host, assignment);
-            await Approve(host, Loc.Tr("Mcp_PlaceLed", button), assignment);
+            await Approve(host, deck.Prefix + Loc.Tr("Mcp_PlaceLed", button), assignment);
         }
 
         EnsureNoDialog();
         EnsureRunning(host);
-        if (!ReferenceEquals(FindLed(host, button), target))
-            throw new McpException("Another profile is active now. Nothing was changed.");
+        if (!deck.Exists || !ReferenceEquals(FindLed(deck, button), target))
+            throw new McpException("The button is gone. Nothing was changed.");
         if (clear)
             ButtonContentReset.ClearSimpleContent(target);
         if (assignment != null && !await Assign(host.Provider.GetRequiredService<IPanelAssignmentService>(), assignment, target))
             throw new McpException("The command cannot be put on this button.");
         target.ButtonColor = light ?? target.ButtonColor;
-        await Save(host);
+        await Save(deck);
         return Describe(target, button, host.Provider.GetRequiredService<ICommandRegistry>());
     });
 
@@ -292,14 +298,15 @@ public sealed partial class DeckTools
     private static int FirstDialOf(DeviceHost host, RotarySide side) =>
         side == RotarySide.Right ? host.Controller.PageManager.SideRotaryButtonCount + 1 : 1;
 
-    private static DialSlot FindDial(DeviceHost host, int number, int? page)
+    private static DialSlot FindDial(Deck deck, int number, int? page)
     {
+        DeviceHost host = deck.Host;
         int count = DialCount(host);
         if (HasWheel(host) && number == count + 1)
         {
             if (page != null)
                 throw new McpException("The wheel has no dial pages; it belongs to the touch page or workspace. Omit page.");
-            return new DialSlot(host.Controller.Config.CurrentWheelHost?.Wheel
+            return new DialSlot(deck.WheelHost?.Wheel
                                 ?? throw new McpException("The wheel is not ready."), null, RotarySide.Both, null);
         }
 
@@ -310,47 +317,47 @@ public sealed partial class DeckTools
 
         RotarySide side = !HasStrips(host) ? RotarySide.Both
             : number < FirstDialOf(host, RotarySide.Right) ? RotarySide.Left : RotarySide.Right;
-        (RotaryButtonPage found, int foundNumber) = FindDialPage(host, side, page);
+        (RotaryButtonPage found, int foundNumber) = FindDialPage(deck, side, page);
         RotaryButton dial = found.RotaryButtons.ElementAtOrDefault(number - FirstDialOf(host, side))
                             ?? throw new McpException($"The page has no dial {number}.");
         return new DialSlot(dial, found, side, foundNumber);
     }
 
-    private static (RotaryButtonPage Page, int Number) FindDialPage(DeviceHost host, RotarySide side, int? number)
+    private static (RotaryButtonPage Page, int Number) FindDialPage(Deck deck, RotarySide side, int? number)
     {
-        IPageManager manager = host.Controller.PageManager;
-        IReadOnlyList<RotaryButtonPage> pages = manager.GetRotaryPages(side);
-        int index = number - 1 ?? manager.GetCurrentRotaryPageIndex(side);
+        ObservableCollection<RotaryButtonPage> pages = deck.DialPages(side);
+        int index = number - 1 ?? deck.CurrentDialPage(side);
         return index >= 0 && index < pages.Count
             ? (pages[index], index + 1)
             : throw new McpException($"There is no dial page {index + 1}. There are {pages.Count}.");
     }
 
-    private static RotaryButtonPage FindStripPage(DeviceHost host, DeckSide side, int? page) => HasStrips(host)
-        ? FindDialPage(host, SideOf(side), page).Page
+    private static RotaryButtonPage FindStripPage(Deck deck, DeckSide side, int? page) => HasStrips(deck.Host)
+        ? FindDialPage(deck, SideOf(side), page).Page
         : throw new McpException("This deck has no side strips.");
 
-    private static SimpleButton FindLed(DeviceHost host, int number)
+    private static SimpleButton FindLed(Deck deck, int number)
     {
-        SimpleButton[] buttons = host.Controller.Config.SimpleButtons ?? [];
+        SimpleButton[] buttons = deck.Profile.SimpleButtons ?? [];
         return buttons.ElementAtOrDefault(number - 1)
                ?? throw new McpException(buttons.Any(static b => b != null)
                    ? $"There is no LED button {number}. See get_layout."
-                   : "This deck has no LED buttons.");
+                   : deck.IsShown ? "This deck has no LED buttons."
+                   : "This profile has no LED buttons yet. They are made when it is shown for the first time.");
     }
 
-    private static TouchButton EnsureCanvas(DeviceHost host, RotaryButtonPage page, DeckSide side)
+    private static TouchButton EnsureCanvas(Deck deck, RotaryButtonPage page, DeckSide side)
     {
         page.StripCanvas ??= new TouchButton(side == DeckSide.Left
             ? LoupedeckDevice.Device.RazerStreamControllerDevice.LeftSideIndex
             : LoupedeckDevice.Device.RazerStreamControllerDevice.RightSideIndex);
         // Redraws the strip when its picture changes; it does nothing on a page that is not shown.
-        (host.Controller as LoupedeckLiveSController)?.RegisterStripCanvas(page);
+        (deck.Host.Controller as LoupedeckLiveSController)?.RegisterStripCanvas(page);
         return page.StripCanvas;
     }
 
-    private static string PlaceOf(DeviceHost host, DialSlot slot, int number) =>
-        slot.Page == null ? Loc.Tr("Mcp_PlaceWheel") : Loc.Tr("Mcp_PlaceDial", slot.Page.PageName, number);
+    private static string PlaceOf(Deck deck, DialSlot slot, int number) => deck.Prefix + (
+        slot.Page == null ? Loc.Tr("Mcp_PlaceWheel") : Loc.Tr("Mcp_PlaceDial", slot.Page.PageName, number));
 
     private static StripMode ModeOf(StripContent content) => content switch
     {
@@ -361,24 +368,24 @@ public sealed partial class DeckTools
 
     // ───────── Describing them ─────────
 
-    private static IReadOnlyList<DialPageSummary> DescribeDialPages(DeviceHost host, ICommandRegistry registry) =>
+    private static IReadOnlyList<DialPageSummary> DescribeDialPages(Deck deck, ICommandRegistry registry) =>
     [
-        .. SidesOf(host).SelectMany(side => host.Controller.PageManager.GetRotaryPages(side).Select((page, index) =>
+        .. SidesOf(deck.Host).SelectMany(side => deck.DialPages(side).Select((page, index) =>
             new DialPageSummary(side == RotarySide.Both ? null : side.ToString(), index + 1, page.PageName,
-                index == host.Controller.PageManager.GetCurrentRotaryPageIndex(side),
+                deck.IsShown && index == deck.CurrentDialPage(side),
                 side == RotarySide.Both ? null : page.StripMode switch
                 {
                     StripMode.FreeDraw => nameof(StripContent.TapZones),
                     StripMode.PluginOverride => $"{nameof(StripContent.Plugin)} {page.StripPluginId}",
                     _ => nameof(StripContent.Dials)
                 },
-                [.. page.RotaryButtons.Select((d, i) => Describe(i + FirstDialOf(host, side), d, registry)).Where(static d => !d.IsEmpty)],
+                [.. page.RotaryButtons.Select((d, i) => Describe(i + FirstDialOf(deck.Host, side), d, registry)).Where(static d => !d.IsEmpty)],
                 side == RotarySide.Both ? null : DescribeZones(page, registry),
                 page.StripCanvas?.Layers is { Count: > 0 } ? DescribeLayers(page.StripCanvas) : null)))
     ];
 
-    private static DialSummary DescribeWheel(DeviceHost host, ICommandRegistry registry) =>
-        HasWheel(host) && host.Controller.Config.CurrentWheelHost?.Wheel is { } wheel ? Describe(DialCount(host) + 1, wheel, registry) : null;
+    private static DialSummary DescribeWheel(Deck deck, ICommandRegistry registry) =>
+        HasWheel(deck.Host) && deck.WheelHost?.Wheel is { } wheel ? Describe(DialCount(deck.Host) + 1, wheel, registry) : null;
 
     private static DialSummary Describe(int number, RotaryButton dial, ICommandRegistry registry) => new(number, dial.DisplayText,
         Describe(dial.Command, registry), Describe(dial.RotaryLeftCommand, registry), Describe(dial.RotaryRightCommand, registry),
@@ -394,9 +401,11 @@ public sealed partial class DeckTools
         new(number, button.Id.ToString(), button.ButtonColor.ToString(), Describe(button.Command, registry),
             button.States.Count > 1 ? [.. button.States.Select(s => Describe(button, s))] : null);
 
-    /// <summary>Draws the strips of the current dial pages into the picture of a touch page.</summary>
-    private static SKBitmap WithStrips(SKBitmap page, DeviceHost host)
+    /// <summary>Draws the strips of the current dial pages into the picture of a touch page, over the wallpapers of
+    /// <paramref name="wallpaperPage"/>.</summary>
+    private static SKBitmap WithStrips(SKBitmap page, Deck deck, TouchButtonPage wallpaperPage)
     {
+        DeviceHost host = deck.Host;
         LoupedeckConfig config = host.Controller.Config;
         SKBitmap whole = page.Copy();
         if (!HasStrips(host))
@@ -407,14 +416,30 @@ public sealed partial class DeckTools
             using SKCanvas canvas = new(whole);
             foreach (RotarySide side in SidesOf(host))
             {
-                if (host.Controller.PageManager.GetCurrentRotaryPage(side) is not { } dials)
+                if (deck.DialPages(side).ElementAtOrDefault(deck.CurrentDialPage(side)) is not { } dials)
                     continue;
                 int width = config.Geometry.StripWidth;
                 int height = config.Geometry.PanelHeight;
                 using SKBitmap strip = dials is { StripMode: StripMode.FreeDraw, StripCanvas: { } drawn }
-                    ? BitmapHelper.RenderStripCanvas(drawn, config, width, height, side)
-                    : BitmapHelper.RenderRotaryStrip(dials, config, width, height, side);
-                canvas.DrawBitmap(strip, side == RotarySide.Left ? 0 : config.Geometry.PanelWidth - width, 0);
+                    ? BitmapHelper.RenderStripCanvas(drawn, config, width, height, side, drawBackground: false)
+                    : BitmapHelper.RenderRotaryStrip(dials, config, width, height, side, drawBackground: false);
+                SKRect place = SKRect.Create(side == RotarySide.Left ? 0 : config.Geometry.PanelWidth - width, 0, width, height);
+                WallpaperSlot own = side == RotarySide.Left ? wallpaperPage.LeftWallpaper : wallpaperPage.RightWallpaper;
+                if (BitmapHelper.GetOrBakeSlot(own, width, height) is { } ownPicture)
+                    DrawWallpaper(ownPicture, new SKRect(0, 0, ownPicture.Width, ownPicture.Height), own.Opacity);
+                else if (BitmapHelper.GetOrBakeSlot(wallpaperPage.MainWallpaper, config.Geometry.PanelWidth, height) is { } main)
+                    DrawWallpaper(main, place, wallpaperPage.MainWallpaper.Opacity);
+                else if (dials is { StripMode: StripMode.FreeDraw, StripCanvas: { } empty })
+                    using (SKPaint back = new() { Color = new SKColor(empty.BackColor.R, empty.BackColor.G, empty.BackColor.B, empty.BackColor.A) })
+                        canvas.DrawRect(place, back);
+                canvas.DrawBitmap(strip, place.Left, 0);
+
+                void DrawWallpaper(SKBitmap picture, SKRect from, double darken)
+                {
+                    canvas.DrawBitmap(picture, from, place);
+                    using SKPaint dim = new() { Color = new SKColor(0, 0, 0, (byte)(255 * darken)) };
+                    canvas.DrawRect(place, dim);
+                }
             }
         }
 

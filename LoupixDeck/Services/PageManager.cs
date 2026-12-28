@@ -173,6 +173,14 @@ public interface IPageManager
     /// </summary>
     TouchButton FindFreeFolderKey(Guid folderId);
 
+    /// <summary>The same for a folder of any workspace.</summary>
+    TouchButton FindFreeFolderKey(CustomFolder folder);
+
+    /// <summary>An empty page for this device that belongs to no workspace yet.</summary>
+    TouchButtonPage CreateTouchPage();
+
+    RotaryButtonPage CreateRotaryPage(RotarySide side);
+
     /// <summary>
     /// Inserts an empty page after the current page of the open folder and shows it. A key on the
     /// current page's next-page position moves to the new page's first key, so the next-page tile
@@ -180,11 +188,17 @@ public interface IPageManager
     /// </summary>
     Task AddFolderPage();
 
+    /// <summary>The same for any folder, without showing it.</summary>
+    void InsertFolderPage(CustomFolder folder);
+
     /// <summary>Inserts a copy of the open folder's current page right after it and shows the copy.</summary>
     Task DuplicateFolderPage();
 
     /// <summary>Removes the current page of the open folder; a folder keeps at least one page.</summary>
     Task DeleteFolderPage();
+
+    /// <summary>The same for any folder, without showing it.</summary>
+    void RemoveFolderPage(CustomFolder folder);
 }
 
 public enum FolderOpenMode
@@ -472,17 +486,15 @@ public class PageManager : IPageManager
         DeleteRotaryButtonPage(RotarySide.Both);
     }
 
+    // Side pages hold only that column's knobs; the shared list holds them all.
+    public RotaryButtonPage CreateRotaryPage(RotarySide side) =>
+        new(side == RotarySide.Both ? _deviceService.RotaryButtonCount : SideRotaryButtonCount) { Side = side };
+
     public void AddRotaryButtonPage(RotarySide side, bool init = false)
     {
-        // Side pages hold only that column's knobs; the shared list holds them all.
-        var size = side == RotarySide.Both ? _deviceService.RotaryButtonCount : SideRotaryButtonCount;
         var pages = GetRotaryPages(side);
-
-        var newPage = new RotaryButtonPage(size)
-        {
-            Page = pages.Count + 1,
-            Side = side
-        };
+        RotaryButtonPage newPage = CreateRotaryPage(side);
+        newPage.Page = pages.Count + 1;
 
         pages.Add(newPage);
         ApplyRotaryPage(side, pages.Count - 1, init);
@@ -572,12 +584,11 @@ public class PageManager : IPageManager
         ApplyRotaryPage(side, insertAt, init: true);
     }
 
-    public async Task AddTouchButtonPage(bool init = false)
+    public TouchButtonPage CreateTouchPage()
     {
         var touchCount = _deviceService.TouchButtonCount;
         var newPage = new TouchButtonPage(touchCount)
         {
-            Page = TouchButtonPages.Count + 1,
             // No wallpaper of its own: with InheritWallpaperFromPreviousPage on, the renderer
             // shows the previous page's, and switching that off leaves the page empty.
             Geometry = _config.Geometry
@@ -588,6 +599,13 @@ public class PageManager : IPageManager
             newPage.TouchButtons[i] = new TouchButton(i);
         }
 
+        return newPage;
+    }
+
+    public async Task AddTouchButtonPage(bool init = false)
+    {
+        TouchButtonPage newPage = CreateTouchPage();
+        newPage.Page = TouchButtonPages.Count + 1;
         TouchButtonPages.Add(newPage);
         await ApplyTouchPage(TouchButtonPages.Count - 1, init);
     }
@@ -822,9 +840,11 @@ public class PageManager : IPageManager
     public Task PreviousFolderPage() =>
         _config.ActiveWorkspace?.OpenFolder is { } folder ? GotoFolderPage(folder.CurrentPageIndex - 1) : Task.CompletedTask;
 
-    public TouchButton FindFreeFolderKey(Guid folderId)
+    public TouchButton FindFreeFolderKey(Guid folderId) =>
+        FindFreeFolderKey(_config.ActiveWorkspace?.EnumerateFolders().FirstOrDefault(f => f.Id == folderId));
+
+    public TouchButton FindFreeFolderKey(CustomFolder folder)
     {
-        CustomFolder folder = _config.ActiveWorkspace?.EnumerateFolders().FirstOrDefault(f => f.Id == folderId);
         if (folder == null || folder.IsMirror) return null;
 
         folder.Layout ??= NewFolderPage();
@@ -882,6 +902,12 @@ public class PageManager : IPageManager
         CustomFolder folder = workspace?.OpenFolder;
         if (folder == null) return Task.CompletedTask;
 
+        InsertFolderPage(folder);
+        return ShowFolderPage(workspace, folder);
+    }
+
+    public void InsertFolderPage(CustomFolder folder)
+    {
         PrepareFolderLayout(folder);
         TouchButtonPage current = folder.CurrentLayout;
         TouchButtonPage page = NewFolderPage();
@@ -898,7 +924,6 @@ public class PageManager : IPageManager
         SetFolderPages(folder, pages);
 
         folder.CurrentPageIndex++;
-        return ShowFolderPage(workspace, folder);
     }
 
     public Task DuplicateFolderPage()
@@ -932,12 +957,19 @@ public class PageManager : IPageManager
         CustomFolder folder = workspace?.OpenFolder;
         if (folder == null || folder.PageCount <= 1) return Task.CompletedTask;
 
+        RemoveFolderPage(folder);
+        return ShowFolderPage(workspace, folder);
+    }
+
+    public void RemoveFolderPage(CustomFolder folder)
+    {
+        if (folder.PageCount <= 1) return;
+
         List<TouchButtonPage> pages = [.. folder.Pages()];
         pages.RemoveAt(folder.CurrentPageIndex);
         SetFolderPages(folder, pages);
 
         folder.CurrentPageIndex = Math.Min(folder.CurrentPageIndex, pages.Count - 1);
-        return ShowFolderPage(workspace, folder);
     }
 
     /// <summary>Repaints the open folder after its current page or its set of pages changed.</summary>

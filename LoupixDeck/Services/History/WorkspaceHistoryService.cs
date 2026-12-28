@@ -31,8 +31,15 @@ public interface IWorkspaceHistoryService
     /// step. Called after a workspace was activated, on the UI thread.</summary>
     void TakeBaseline();
 
-    Task Undo();
-    Task Redo();
+    /// <summary>The same two for a workspace that is not shown. Such an edit is recorded by calling
+    /// <see cref="TakeBaseline(Profile, Workspace)"/> before it and this after it.</summary>
+    void Capture(Profile profile, Workspace workspace);
+
+    void TakeBaseline(Profile profile, Workspace workspace);
+
+    /// <param name="show">Goes to the workspace the step was made in, so the user sees the change.</param>
+    Task Undo(bool show = true);
+    Task Redo(bool show = true);
 
     /// <summary>The asset files the recorded steps use, which the save-time asset cleanup has to
     /// keep so an undone step gets its images back.</summary>
@@ -69,12 +76,14 @@ public sealed class WorkspaceHistoryService(LoupedeckConfig config, IServiceProv
         remove => _stack.Changed -= value;
     }
 
-    public void Capture()
+    public void Capture() => Capture(config.ActiveProfile, config.ActiveWorkspace);
+
+    public void Capture(Profile profile, Workspace workspace)
     {
         if (_restoring) return;
 
         List<Part> parts = [];
-        foreach ((Scope scope, Snapshot now) in CaptureActive())
+        foreach ((Scope scope, Snapshot now) in SnapshotsOf(profile, workspace))
         {
             if (_baselines.TryGetValue(scope, out Snapshot before) && before.Comparable != now.Comparable)
                 parts.Add(new Part(scope, before.Content, now.Content, [.. before.Assets.Union(now.Assets)]));
@@ -85,15 +94,17 @@ public sealed class WorkspaceHistoryService(LoupedeckConfig config, IServiceProv
             _stack.Push(new Step(parts));
     }
 
-    public void TakeBaseline()
+    public void TakeBaseline() => TakeBaseline(config.ActiveProfile, config.ActiveWorkspace);
+
+    public void TakeBaseline(Profile profile, Workspace workspace)
     {
         if (_restoring) return;
 
-        foreach ((Scope scope, Snapshot now) in CaptureActive())
+        foreach ((Scope scope, Snapshot now) in SnapshotsOf(profile, workspace))
             _baselines[scope] = now;
     }
 
-    public async Task Undo()
+    public async Task Undo(bool show = true)
     {
         if (_restoring) return;
 
@@ -101,10 +112,10 @@ public sealed class WorkspaceHistoryService(LoupedeckConfig config, IServiceProv
         Capture();
         Step step = _stack.Undo();
         if (step != null)
-            await Restore(step, undo: true);
+            await Restore(step, undo: true, show);
     }
 
-    public async Task Redo()
+    public async Task Redo(bool show = true)
     {
         if (_restoring) return;
 
@@ -112,16 +123,14 @@ public sealed class WorkspaceHistoryService(LoupedeckConfig config, IServiceProv
         Capture();
         Step step = _stack.Redo();
         if (step != null)
-            await Restore(step, undo: false);
+            await Restore(step, undo: false, show);
     }
 
     public IEnumerable<string> ReferencedAssetPaths()
         => _stack.Steps.SelectMany(static s => s.Parts).SelectMany(static p => p.Assets).Distinct();
 
-    private IEnumerable<(Scope, Snapshot)> CaptureActive()
+    private IEnumerable<(Scope, Snapshot)> SnapshotsOf(Profile profile, Workspace workspace)
     {
-        Profile profile = config.ActiveProfile;
-        Workspace workspace = config.ActiveWorkspace;
         if (profile == null || workspace == null) yield break;
 
         yield return (new Scope(profile.Id, workspace.Id), SnapshotOf(workspace));
@@ -146,12 +155,13 @@ public sealed class WorkspaceHistoryService(LoupedeckConfig config, IServiceProv
         return new Snapshot(content, json.ToString(Formatting.None), assets);
     }
 
-    private async Task Restore(Step step, bool undo)
+    private async Task Restore(Step step, bool undo, bool show)
     {
         _restoring = true;
         try
         {
-            await GoTo(step);
+            if (show)
+                await GoTo(step);
 
             IDeviceController controller = services.GetRequiredService<IDeviceController>();
             IPageManager pages = controller.PageManager;

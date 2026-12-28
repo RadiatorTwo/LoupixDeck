@@ -37,17 +37,18 @@ public sealed partial class DeckTools
         [Description("False hides the layer without deleting it.")] bool? visible = null,
         [Description("Page number, for a strip the dial page. Omit for the page shown.")] int? page = null,
         [Description("Folder of a key, by name or id.")] string folder = null,
+        [Description(WorkspaceHint)] string workspace = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi<IReadOnlyList<LayerSummary>>(async () =>
     {
-        DeviceHost host = FindDevice(device);
-        EnsureNoDialog();
+        Deck deck = OpenForEditing(device, workspace);
+        DeviceHost host = deck.Host;
         if ((key == null) == (strip == null))
             throw new McpException("Give either key or strip.");
 
         DeviceGeometry geometry = host.Controller.Config.Geometry;
         TouchButton target = strip is { } side
-            ? FindStripPage(host, side, page).StripCanvas ?? throw new McpException("This strip has no drawing yet. Use set_strip_mode TapZones first.")
-            : FindKey(host, FindPage(host, page, folder), key.Value);
+            ? FindStripPage(deck, side, page).StripCanvas ?? throw new McpException("This strip has no drawing yet. Use set_strip_mode TapZones first.")
+            : FindKey(deck, FindPage(deck, page, folder), key.Value);
         int width = strip != null ? geometry.StripWidth : geometry.KeySize;
         int height = strip != null ? geometry.PanelHeight : geometry.KeySize;
         ObservableCollection<LayerBase> layers = target.Layers;
@@ -106,7 +107,7 @@ public sealed partial class DeckTools
 
         // Not on the button: that would also show its default state again.
         target.ActiveState.RewireLayerHandlers();
-        await Save(host);
+        await Save(deck);
         return DescribeLayers(target);
 
         // Everything is checked before the first change.

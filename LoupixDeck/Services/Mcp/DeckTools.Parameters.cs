@@ -28,10 +28,12 @@ public sealed partial class DeckTools
         [Description("Lists only choices of form fields with this text. For fields where totalChoices is more than what is listed.")] string search = null,
         [Description("Page number. Omit for the page shown.")] int? page = null,
         [Description("Folder of a key, by name or id.")] string folder = null,
+        [Description(WorkspaceHint)] string workspace = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi<IReadOnlyList<CommandParameters>>(async () =>
     {
-        DeviceHost host = FindDevice(device);
-        CommandSlot slot = FindCommands(host, control, number, gesture, page, folder);
+        Deck deck = FindDeck(device, workspace);
+        DeviceHost host = deck.Host;
+        CommandSlot slot = FindCommands(deck, control, number, gesture, page, folder);
         List<CommandParameters> commands = [];
         foreach (CommandCall call in slot.Commands)
             commands.Add(Describe(await OpenSegment(host, call), commands.Count + 1, search));
@@ -50,16 +52,17 @@ public sealed partial class DeckTools
         [Description("For a dial: Press, TurnLeft, TurnRight or StripTap.")] DialGesture gesture = DialGesture.Press,
         [Description("Page number. Omit for the page shown.")] int? page = null,
         [Description("Folder of a key, by name or id.")] string folder = null,
+        [Description(WorkspaceHint)] string workspace = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
     {
         if (parameters is not { Count: > 0 } && fields is not { Count: > 0 })
             throw new McpException("Give parameters or fields to change.");
 
-        DeviceHost host = FindDevice(device);
-        EnsureNoDialog();
-        CommandSlot slot = FindCommands(host, control, number, gesture, page, folder);
+        Deck deck = OpenForEditing(device, workspace);
+        DeviceHost host = deck.Host;
+        CommandSlot slot = FindCommands(deck, control, number, gesture, page, folder);
         if (control == ControlKind.Key)
-            EnsureEditableKey(host, page, folder);
+            EnsureEditableKey(deck, page, folder);
         EnsureRange(command, 1, slot.Commands.Count, "command");
         CommandBinding before = slot.Commands;
         CommandSegment segment = await OpenSegment(host, before[command - 1]);
@@ -96,13 +99,15 @@ public sealed partial class DeckTools
         // The plugin or the user may have taken a while.
         EnsureNoDialog();
         EnsureRunning(host);
-        CommandSlot now = FindCommands(host, control, number, gesture, slot.Page, folder);
+        if (!deck.Exists)
+            throw new McpException("The workspace is gone. Nothing was changed.");
+        CommandSlot now = FindCommands(deck, control, number, gesture, slot.Page, folder);
         if (!ReferenceEquals(now.Owner, slot.Owner) || !Equals(now.Commands, before))
             throw new McpException("The control was changed meanwhile. Nothing was changed.");
         slot.Set(after);
         if (slot.Owner is StatefulButton button)
             host.Provider.GetRequiredService<ICommandStateMaterializer>().Reconcile(button);
-        await Save(host);
+        await Save(deck);
         return Describe(segment, command);
     });
 
@@ -113,13 +118,13 @@ public sealed partial class DeckTools
     private sealed record CommandSlot(LoupedeckButton Owner, CommandBinding Commands, Action<CommandBinding> Set, string Place, int? Page,
         ButtonTargets Target, int? Source = null, int Ticks = 0, string ButtonKey = null);
 
-    private static CommandSlot FindCommands(DeviceHost host, ControlKind control, int number, DialGesture gesture, int? page, string folder)
+    private static CommandSlot FindCommands(Deck deck, ControlKind control, int number, DialGesture gesture, int? page, string folder)
     {
         CommandSlot slot;
         switch (control)
         {
             case ControlKind.Dial:
-                DialSlot found = FindDial(host, number, page);
+                DialSlot found = FindDial(deck, number, page);
                 RotaryButton dial = found.Button;
                 (CommandBinding commands, Action<CommandBinding> set) = gesture switch
                 {
@@ -129,21 +134,21 @@ public sealed partial class DeckTools
                     DialGesture.StripTap => (dial.StripTapCommand, c => dial.StripTapCommand = c),
                     _ => throw new McpException("Use TurnLeft or TurnRight.")
                 };
-                slot = new CommandSlot(dial, commands, set, $"{PlaceOf(host, found, number)}, {gesture}", found.PageNumber,
+                slot = new CommandSlot(dial, commands, set, $"{PlaceOf(deck, found, number)}, {gesture}", found.PageNumber,
                     gesture == DialGesture.StripTap ? ButtonTargets.TouchButton : ButtonTargets.RotaryEncoder, number - 1,
                     gesture switch { DialGesture.TurnLeft => -1, DialGesture.TurnRight => 1, _ => 0 });
                 break;
             case ControlKind.Led:
-                SimpleButton led = FindLed(host, number);
-                slot = new CommandSlot(led, led.Command, c => led.Command = c, Loc.Tr("Mcp_PlaceLed", number), null,
+                SimpleButton led = FindLed(deck, number);
+                slot = new CommandSlot(led, led.Command, c => led.Command = c, deck.Prefix + Loc.Tr("Mcp_PlaceLed", number), null,
                     ButtonTargets.SimpleButton, ButtonKey: led.RuntimeKey);
                 break;
             default:
-                TouchButtonPage keys = FindPage(host, page, folder, forEditing: false);
-                TouchButton key = FindKey(host, keys, number);
+                TouchButtonPage keys = FindPage(deck, page, folder, forEditing: false);
+                TouchButton key = FindKey(deck, keys, number);
                 slot = new CommandSlot(key, key.Command, c => key.Command = c,
-                    Loc.Tr("Mcp_PlaceKey", PlaceOf(host.Controller.Config, keys), number),
-                    page ?? (string.IsNullOrWhiteSpace(folder) ? host.Controller.Config.CurrentTouchPageIndex + 1 : 1),
+                    Loc.Tr("Mcp_PlaceKey", PlaceOf(deck, keys), number),
+                    page ?? (string.IsNullOrWhiteSpace(folder) ? deck.Workspace.TouchButtonPages.IndexOf(keys) + 1 : 1),
                     ButtonTargets.TouchButton, ButtonKey: key.RuntimeKey);
                 break;
         }
@@ -152,7 +157,7 @@ public sealed partial class DeckTools
     }
 
     /// <summary>Refuses a key in a folder that belongs to the master of a companion deck.</summary>
-    private static void EnsureEditableKey(DeviceHost host, int? page, string folder) => FindPage(host, page, folder);
+    private static void EnsureEditableKey(Deck deck, int? page, string folder) => FindPage(deck, page, folder);
 
     /// <summary>The command as the button editor opens it, with its forms filled in.</summary>
     private static async Task<CommandSegment> OpenSegment(DeviceHost host, CommandCall call)

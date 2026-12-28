@@ -330,8 +330,9 @@ public sealed partial class DeckTools
         [Description("Folder of a key, by name or id.")] string folder = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
     {
-        DeviceHost host = FindDevice(device);
-        CommandSlot slot = FindCommands(host, control, number, gesture, page, folder);
+        Deck deck = FindDeck(device, null);
+        DeviceHost host = deck.Host;
+        CommandSlot slot = FindCommands(deck, control, number, gesture, page, folder);
         await Ask(Loc.Tr("Mcp_PressTitle"), "Mcp_PressMessage", slot.Commands.ToLegacyString(), NameOf(host), slot.Place);
         EnsureRunning(host);
 

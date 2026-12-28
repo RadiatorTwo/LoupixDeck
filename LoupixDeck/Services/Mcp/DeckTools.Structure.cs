@@ -21,7 +21,7 @@ namespace LoupixDeck.Services.Mcp;
 public sealed partial class DeckTools
 {
     [McpServerTool(Name = "edit_pages", Destructive = true, OpenWorld = false)]
-    [Description("Shows, adds, duplicates, renames, moves or deletes a page of the active workspace. Add and Duplicate show the new " +
+    [Description("Shows, adds, duplicates, renames, moves or deletes a page. Add and Duplicate show the new " +
                  "page and number it: Add at the end, Duplicate right after the original. The last page cannot be deleted.")]
     public Task<IReadOnlyList<string>> EditPages(
         [Description("What to do.")] PageOperation operation,
@@ -29,20 +29,35 @@ public sealed partial class DeckTools
         [Description("Page number. Omit for the page shown.")] int? page = null,
         [Description("New name, for Add, Duplicate and Rename. Empty goes back to the number.")] string name = null,
         [Description("New position, for Move.")] int? position = null,
+        [Description(WorkspaceHint)] string workspace = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi<IReadOnlyList<string>>(async () =>
     {
-        DeviceHost host = FindDevice(device);
-        EnsureNoDialog();
+        Deck deck = OpenForEditing(device, workspace);
+        DeviceHost host = deck.Host;
         IPageManager manager = host.Controller.PageManager;
         if (operation == PageOperation.Rename && name == null)
             throw new McpException("Rename needs a name.");
         if (operation == PageOperation.Move && position == null)
             throw new McpException("Move needs a position.");
 
+        if (!deck.IsShown)
+        {
+            if (operation == PageOperation.Show)
+                throw new McpException("Only a page of the active workspace can be shown. Activate the workspace first.");
+            IReadOnlyList<string> names = kind == PageKind.Touch
+                ? EditHidden(deck.Workspace.TouchButtonPages, deck.Workspace.TouchButtonPages.IndexOf(deck.CurrentPage),
+                    manager.CreateTouchPage, p => PageCloner.Clone(p, host.Provider.GetRequiredService<IDeviceService>().TouchButtonCount))
+                : EditHidden(deck.DialPages(DialSideOf(host, kind)), deck.CurrentDialPage(DialSideOf(host, kind)),
+                    () => manager.CreateRotaryPage(DialSideOf(host, kind)),
+                    p => PageCloner.Clone(p, host.Provider.GetRequiredService<IDeviceService>().RotaryButtonCount, manager.SideRotaryButtonCount));
+            await Save(deck);
+            return names;
+        }
+
         if (kind == PageKind.Touch)
         {
             ObservableCollection<TouchButtonPage> pages = manager.TouchButtonPages;
-            TouchButtonPage target = operation == PageOperation.Add ? null : FindPage(host, page);
+            TouchButtonPage target = operation == PageOperation.Add ? null : FindPage(deck, page);
             int index = target == null ? -1 : pages.IndexOf(target);
             switch (operation)
             {
@@ -71,22 +86,13 @@ public sealed partial class DeckTools
 
             if (name != null && operation is PageOperation.Add or PageOperation.Duplicate or PageOperation.Rename)
                 (operation == PageOperation.Rename ? target : manager.CurrentTouchButtonPage).Name = name ?? string.Empty;
-            await Save(host);
+            await Save(deck);
             return [.. pages.Select(static p => p.PageName)];
         }
 
-        RotarySide side = kind switch
-        {
-            PageKind.LeftDial => RotarySide.Left,
-            PageKind.RightDial => RotarySide.Right,
-            _ => RotarySide.Both
-        };
-        if (!SidesOf(host).Contains(side))
-            throw new McpException(DialCount(host) == 0 ? "This deck has no dials."
-                : HasStrips(host) ? "On this deck the dial pages are LeftDial and RightDial." : "On this deck the dial pages are Dial.");
-
+        RotarySide side = DialSideOf(host, kind);
         ObservableCollection<RotaryButtonPage> dialPages = manager.GetRotaryPages(side);
-        RotaryButtonPage dialTarget = operation == PageOperation.Add ? null : FindDialPage(host, side, page).Page;
+        RotaryButtonPage dialTarget = operation == PageOperation.Add ? null : FindDialPage(deck, side, page).Page;
         int dialIndex = dialTarget == null ? -1 : dialPages.IndexOf(dialTarget);
         switch (operation)
         {
@@ -121,9 +127,54 @@ public sealed partial class DeckTools
 
         if (name != null && operation is PageOperation.Add or PageOperation.Duplicate or PageOperation.Rename)
             (operation == PageOperation.Rename ? dialTarget : manager.GetCurrentRotaryPage(side)).Name = name ?? string.Empty;
-        await Save(host);
+        await Save(deck);
         return [.. dialPages.Select(static p => p.PageName)];
+
+        // The page manager works on what the deck shows.
+        IReadOnlyList<string> EditHidden<T>(ObservableCollection<T> pages, int shownIndex, Func<T> create, Func<T, T> clone) where T : ButtonPageBase
+        {
+            int index = page - 1 ?? shownIndex;
+            if (operation != PageOperation.Add && (index < 0 || index >= pages.Count))
+                throw new McpException($"There is no page {index + 1}. There are {pages.Count}.");
+            T edited = operation == PageOperation.Add ? create() : pages[index];
+            switch (operation)
+            {
+                case PageOperation.Add:
+                    pages.Add(edited);
+                    break;
+                case PageOperation.Duplicate:
+                    edited = clone(edited);
+                    pages.Insert(index + 1, edited);
+                    break;
+                case PageOperation.Move:
+                    MovePage(pages, index, position.Value, shownIndex);
+                    break;
+                case PageOperation.Delete:
+                    EnsureNotLast(pages.Count);
+                    pages.RemoveAt(index);
+                    break;
+            }
+
+            for (int i = 0; i < pages.Count; i++)
+                pages[i].Page = i + 1;
+            if (name != null && operation is PageOperation.Add or PageOperation.Duplicate or PageOperation.Rename)
+                edited.Name = name ?? string.Empty;
+            return [.. pages.Select(static p => p.PageName)];
+        }
     });
+
+    private static RotarySide DialSideOf(DeviceHost host, PageKind kind)
+    {
+        RotarySide side = kind switch
+        {
+            PageKind.LeftDial => RotarySide.Left,
+            PageKind.RightDial => RotarySide.Right,
+            _ => RotarySide.Both
+        };
+        return SidesOf(host).Contains(side) ? side
+            : throw new McpException(DialCount(host) == 0 ? "This deck has no dials."
+                : HasStrips(host) ? "On this deck the dial pages are LeftDial and RightDial." : "On this deck the dial pages are Dial.");
+    }
 
     private static void EnsureNotLast(int count)
     {
@@ -143,7 +194,7 @@ public sealed partial class DeckTools
     }
 
     [McpServerTool(Name = "edit_folder", Destructive = true, OpenWorld = false)]
-    [Description("Creates, renames, moves, deletes, shows or closes a folder of the active workspace, or adds and deletes its pages. " +
+    [Description("Creates, renames, moves, deletes, shows or closes a folder, or adds and deletes its pages. " +
                  "A folder is a page of keys behind a key; link one with openFolder of set_button. Deleting also empties the keys that open it.")]
     public Task<string> EditFolder(
         [Description("What to do.")] FolderOperation operation,
@@ -151,16 +202,19 @@ public sealed partial class DeckTools
         [Description("New name, for Rename.")] string name = null,
         [Description("Folder to create it in or move it to, by name or id. Omit for the top level.")] string parent = null,
         [Description("Page of the folder, for DeletePage.")] int? page = null,
+        [Description(WorkspaceHint)] string workspace = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
     {
-        DeviceHost host = FindDevice(device);
-        EnsureNoDialog();
+        Deck deck = OpenForEditing(device, workspace);
+        DeviceHost host = deck.Host;
         ICustomFolderService folders = host.Provider.GetRequiredService<ICustomFolderService>();
         IPageManager manager = host.Controller.PageManager;
-        CustomFolder within = string.IsNullOrWhiteSpace(parent) ? null : FindFolder(host, parent);
+        CustomFolder within = string.IsNullOrWhiteSpace(parent) ? null : FindFolder(deck, parent);
         if (within != null)
             EnsureEditable(within);
 
+        if (!deck.IsShown && operation is FolderOperation.Show or FolderOperation.Close)
+            throw new McpException("Only a folder of the active workspace can be shown or closed. Activate the workspace first.");
         string result = "Done.";
         if (operation == FolderOperation.Close)
         {
@@ -168,12 +222,12 @@ public sealed partial class DeckTools
         }
         else if (operation == FolderOperation.Create)
         {
-            CustomFolder created = folders.Create(within, RequireName(folder)) ?? throw new McpException("The folder could not be created.");
+            CustomFolder created = folders.Create(within, RequireName(folder), deck.Workspace) ?? throw new McpException("The folder could not be created.");
             result = created.Id.ToString();
         }
         else
         {
-            CustomFolder target = FindFolder(host, folder);
+            CustomFolder target = FindFolder(deck, folder);
             if (operation != FolderOperation.Show)
                 EnsureEditable(target);
             switch (operation)
@@ -182,14 +236,19 @@ public sealed partial class DeckTools
                     await manager.OpenFolder(target.Id, FolderOpenMode.Tree);
                     break;
                 case FolderOperation.Rename:
-                    folders.Rename(target, RequireName(name));
+                    folders.Rename(target, RequireName(name), deck.Workspace);
                     break;
                 case FolderOperation.Move:
-                    if (!folders.Move(target, within, int.MaxValue))
+                    if (!folders.Move(target, within, int.MaxValue, deck.Workspace))
                         throw new McpException("The folder cannot be moved there.");
                     break;
                 case FolderOperation.Delete:
-                    await folders.Delete(target);
+                    await folders.Delete(target, deck.Workspace);
+                    break;
+                case FolderOperation.AddPage when !deck.IsShown:
+                    target.CurrentPageIndex = target.PageCount - 1;
+                    manager.InsertFolderPage(target);
+                    result = $"The folder has {target.PageCount} pages.";
                     break;
                 case FolderOperation.AddPage:
                     await manager.OpenFolder(target.Id, FolderOpenMode.Tree);
@@ -201,6 +260,14 @@ public sealed partial class DeckTools
                     if (page is not { } number || number < 1 || number > target.PageCount)
                         throw new McpException($"Give a page from 1 to {target.PageCount}.");
                     EnsureNotLast(target.PageCount);
+                    if (!deck.IsShown)
+                    {
+                        target.CurrentPageIndex = number - 1;
+                        manager.RemoveFolderPage(target);
+                        result = $"The folder has {target.PageCount} pages.";
+                        break;
+                    }
+
                     await manager.OpenFolder(target.Id, FolderOpenMode.Tree);
                     await manager.GotoFolderPage(number - 1);
                     await manager.DeleteFolderPage();
@@ -209,13 +276,13 @@ public sealed partial class DeckTools
             }
         }
 
-        await Save(host);
+        await Save(deck);
         return result;
     });
 
     [McpServerTool(Name = "edit_profile", Destructive = true, OpenWorld = false)]
-    [Description("Creates, renames, activates or deletes a profile, or makes it the one LoupixDeck starts with. Edits of keys and " +
-                 "pages always apply to the active profile. Deleting needs the user's approval; undo does not cover this tool.")]
+    [Description("Creates, renames, activates or deletes a profile, or makes it the one LoupixDeck starts with. Other tools " +
+                 "can edit a profile that is not active, see their workspace parameter. Deleting needs the user's approval; undo does not cover this tool.")]
     public Task<string> EditProfile(
         [Description("What to do. Default is the profile LoupixDeck starts with.")] TreeOperation operation,
         [Description("Profile name; for Create the name of the new one.")] string profile,
@@ -332,14 +399,15 @@ public sealed partial class DeckTools
         [Description("Key or Led.")] ControlKind control = ControlKind.Key,
         [Description("Page number of a key. Omit for the page shown.")] int? page = null,
         [Description("Folder of a key, by name or id.")] string folder = null,
+        [Description(WorkspaceHint)] string workspace = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi<IReadOnlyList<StateSummary>>(async () =>
     {
-        DeviceHost host = FindDevice(device);
-        EnsureNoDialog();
+        Deck deck = OpenForEditing(device, workspace);
+        DeviceHost host = deck.Host;
         StatefulButton target = control switch
         {
-            ControlKind.Key => FindKey(host, FindPage(host, page, folder), number),
-            ControlKind.Led => FindLed(host, number),
+            ControlKind.Key => FindKey(deck, FindPage(deck, page, folder), number),
+            ControlKind.Led => FindLed(deck, number),
             _ => throw new McpException("A dial has no states.")
         };
         if (target.HasCommandOwnedStates && operation != StateOperation.Show)
@@ -391,38 +459,38 @@ public sealed partial class DeckTools
             }
         }
 
-        await Save(host);
+        await Save(deck);
         return [.. target.States.Select(s => Describe(target, s))];
     });
 
     [McpServerTool(Name = "export_package", OpenWorld = false)]
-    [Description("Saves the active profile, workspace or touch page as a file that LoupixDeck can import, for a backup or another " +
+    [Description("Saves a profile, workspace or touch page as a file that LoupixDeck can import, for a backup or another " +
                  "deck. It holds command lines and macros, so it needs the user's approval. Existing files are never overwritten.")]
     public Task<string> ExportPackage(
         [Description("What to save.")] PackageKind kind,
         [Description("Full path of the new file on the computer LoupixDeck runs on. The extension is added when missing.")] string path,
         [Description("Page number, for TouchPage. Omit for the page shown.")] int? page = null,
+        [Description(WorkspaceHint)] string workspace = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
     {
-        DeviceHost host = FindDevice(device);
-        EnsureNoDialog();
+        Deck deck = OpenForEditing(device, workspace);
+        DeviceHost host = deck.Host;
         LoupedeckConfig config = host.Controller.Config;
         EnsureLocalPath(path);
         string extension = "." + ProfilePackageFiles.Extension;
         string file = path.EndsWith(extension, StringComparison.OrdinalIgnoreCase) ? path : path + extension;
         if (File.Exists(file) || !Directory.Exists(Path.GetDirectoryName(file)))
             throw new McpException("The file already exists, or its folder does not.");
-        Profile profile = config.ActiveProfile;
-        Workspace workspace = config.ActiveWorkspace;
-        TouchButtonPage touchPage = kind == PackageKind.TouchPage ? FindPage(host, page) : null;
+        Profile profile = deck.Profile;
+        TouchButtonPage touchPage = kind == PackageKind.TouchPage ? FindPage(deck, page) : null;
         await Ask(Loc.Tr("Mcp_ExportTitle"), "Mcp_ExportMessage", file,
-            kind switch { PackageKind.Profile => profile.Name, PackageKind.Workspace => workspace.Name, _ => touchPage.PageName });
+            kind switch { PackageKind.Profile => profile.Name, PackageKind.Workspace => deck.Workspace.Name, _ => touchPage.PageName });
 
         IProfilePackageService packages = host.Provider.GetRequiredService<IProfilePackageService>();
         ProfilePackageResult result = kind switch
         {
             PackageKind.Profile => await packages.ExportProfileAsync(profile, file),
-            PackageKind.Workspace => await packages.ExportWorkspaceAsync(workspace, file),
+            PackageKind.Workspace => await packages.ExportWorkspaceAsync(deck.Workspace, file),
             _ => await packages.ExportTouchPageAsync(touchPage, file)
         };
         return result.Success ? string.Join('\n', [file, .. result.Warnings]) : throw new McpException(result.Message);
@@ -457,8 +525,8 @@ public sealed partial class DeckTools
     private static ButtonState FindState(StatefulButton button, string name) =>
         FindNamed(button.States, name, static s => s.Name, static s => s.Id, "state");
 
-    private static CustomFolder FindFolder(DeviceHost host, string name) =>
-        FindNamed(host.Controller.Config.ActiveWorkspace?.EnumerateFolders() ?? [], name, static f => f.Name, static f => f.Id, "folder");
+    private static CustomFolder FindFolder(Deck deck, string name) =>
+        FindNamed(deck.Workspace.EnumerateFolders(), name, static f => f.Name, static f => f.Id, "folder");
 
     private static void EnsureEditable(CustomFolder folder)
     {
@@ -487,12 +555,12 @@ public sealed partial class DeckTools
     }
 
     /// <summary>What makes a key open a folder.</summary>
-    private static Assignment LinkTo(DeviceHost host, TouchButtonPage page, KeyEdit edit)
+    private static Assignment LinkTo(Deck deck, TouchButtonPage page, KeyEdit edit)
     {
         if (edit.Command != null || edit.Action != null)
             throw new McpException($"Key {edit.Key}: give only one of command, action and openFolder.");
-        CustomFolder folder = FindFolder(host, edit.OpenFolder);
-        if (FolderOf(host.Controller.Config, page) is { } current && FolderTree.IsSelfOrDescendant(folder, current))
+        CustomFolder folder = FindFolder(deck, edit.OpenFolder);
+        if (FolderOf(deck, page) is { } current && FolderTree.IsSelfOrDescendant(folder, current))
             throw new McpException($"Key {edit.Key} is inside the folder '{folder.Name}', so it cannot open it.");
 
         // OpenFolder is hidden from the command lists, so it is not looked up like a command of the agent.

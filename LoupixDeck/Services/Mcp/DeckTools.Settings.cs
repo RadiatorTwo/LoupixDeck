@@ -41,10 +41,11 @@ public sealed partial class DeckTools
         [Description("Mirror the image.")] bool? mirror = null,
         [Description("How much to darken it in percent, 0 to 100, so that keys stay readable.")] int? darken = null,
         [Description("Remove the wallpaper with all its options first.")] bool clear = false,
+        [Description(WorkspaceHint)] string workspace = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
     {
-        DeviceHost host = FindDevice(device);
-        EnsureNoDialog();
+        Deck deck = OpenForEditing(device, workspace);
+        DeviceHost host = deck.Host;
         LoupedeckConfig config = host.Controller.Config;
         if ((image != null ? 1 : 0) + (video != null ? 1 : 0) + (colors != null ? 1 : 0) > 1)
             throw new McpException("Give only one of image, video and colors.");
@@ -67,7 +68,7 @@ public sealed partial class DeckTools
             EnsureVideo(video);
         }
 
-        TouchButtonPage target = surface == WallpaperSurface.Wheel ? null : FindPage(host, page);
+        TouchButtonPage target = surface == WallpaperSurface.Wheel ? null : FindPage(deck, page);
         if (surface is WallpaperSurface.Left or WallpaperSurface.Right && !HasStrips(host))
             throw new McpException("This deck has no side strips.");
         if (surface == WallpaperSurface.Landscape && !config.Geometry.HasOrientations)
@@ -83,7 +84,7 @@ public sealed partial class DeckTools
             WallpaperSurface.Left => target.LeftWallpaper ??= new WallpaperSlot(),
             WallpaperSurface.Right => target.RightWallpaper ??= new WallpaperSlot(),
             WallpaperSurface.Landscape => target.LandscapeWallpaper ??= new WallpaperSlot(),
-            _ => FindDial(host, DialCount(host) + 1, null).Button.WheelBackground
+            _ => FindDial(deck, DialCount(host) + 1, null).Button.WheelBackground
         };
         string asset = image == null ? null : host.Provider.GetRequiredService<IAssetService>().Import(image, WallpaperFolder);
         if (image != null && string.IsNullOrEmpty(asset))
@@ -123,8 +124,9 @@ public sealed partial class DeckTools
         slot.PositionY = y ?? slot.PositionY;
         slot.Mirror = mirror ?? slot.Mirror;
         slot.Opacity = darken / 100.0 ?? slot.Opacity;
-        await Save(host);
-        await host.Controller.RedrawCurrentTouchPage();
+        await Save(deck);
+        if (deck.IsShown)
+            await host.Controller.RedrawCurrentTouchPage();
         return Describe(slot);
     });
 
