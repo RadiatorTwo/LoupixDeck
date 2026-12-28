@@ -34,7 +34,8 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         "Reads and edits stream decks managed by LoupixDeck. Decks differ: list_devices tells the key grid and whether a " +
         "deck has dials, side strips, LED buttons, a wheel or vibration, so check it first. Everything is numbered from 1; keys " +
         "run left to right, top to bottom, dials top to bottom and left column first. Then read get_layout. Find commands with " +
-        "list_commands and ready-made plugin actions (such as single lights or scenes) with list_actions. Change several keys " +
+        "list_commands and ready-made plugin actions (such as single lights or scenes) with list_actions. Change only the " +
+        "parameters of an assigned command with get_parameters and set_parameters. Change several keys " +
         "with one set_buttons call, which is one undo step. Check the result with render_page. Shell, launch and macro commands, " +
         "macros and deleting a profile or workspace need the user's approval, so such a call may take up to two minutes.";
 

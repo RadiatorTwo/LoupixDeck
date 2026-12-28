@@ -99,7 +99,8 @@ public sealed class McpTests : IDisposable
                          "set_strip_mode", "set_strip_zone", "set_led_button", "edit_pages", "edit_folder", "edit_profile",
                          "edit_workspace", "edit_button_states", "export_package", "set_wallpaper", "get_settings", "set_settings",
                          "list_plugins", "get_profile_rules", "set_profile_rule", "delete_profile_rule", "set_rule_options",
-                         "get_companions", "edit_companions", "list_macros", "set_macro", "delete_macro", "press_control"])
+                         "get_companions", "edit_companions", "list_macros", "set_macro", "delete_macro", "press_control",
+                         "get_parameters", "set_parameters"])
                 Assert.Contains($"\"{name}\"", tools);
         }
         finally

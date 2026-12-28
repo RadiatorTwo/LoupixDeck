@@ -331,49 +331,13 @@ public sealed partial class DeckTools
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
     {
         DeviceHost host = FindDevice(device);
-        CommandBinding command;
-        string place;
-        string buttonKey = null;
-        int? source = null;
-        int ticks = 0;
-        ButtonTargets target = TargetOf(control);
-        switch (control)
-        {
-            case ControlKind.Dial:
-                DialSlot slot = FindDial(host, number, page);
-                command = gesture switch
-                {
-                    DialGesture.TurnLeft => slot.Button.RotaryLeftCommand,
-                    DialGesture.TurnRight => slot.Button.RotaryRightCommand,
-                    DialGesture.StripTap => slot.Button.StripTapCommand,
-                    DialGesture.Press => slot.Button.Command,
-                    _ => throw new McpException("Use TurnLeft or TurnRight.")
-                };
-                ticks = gesture switch { DialGesture.TurnLeft => -1, DialGesture.TurnRight => 1, _ => 0 };
-                source = number - 1;
-                place = $"{PlaceOf(host, slot, number)}, {gesture}";
-                if (gesture == DialGesture.StripTap)
-                    target = ButtonTargets.TouchButton;
-                break;
-            case ControlKind.Led:
-                SimpleButton led = FindLed(host, number);
-                (command, place, buttonKey) = (led.Command, Loc.Tr("Mcp_PlaceLed", number), led.RuntimeKey);
-                break;
-            default:
-                TouchButtonPage keys = FindPage(host, page, folder);
-                TouchButton key = FindKey(host, keys, number);
-                (command, place, buttonKey) = (key.Command, Loc.Tr("Mcp_PlaceKey", PlaceOf(host.Controller.Config, keys), number), key.RuntimeKey);
-                break;
-        }
-
-        if (CommandBinding.IsNullOrEmpty(command))
-            throw new McpException("There is no command to run.");
-        await Ask(Loc.Tr("Mcp_PressTitle"), "Mcp_PressMessage", command.ToLegacyString(), NameOf(host), place);
+        CommandSlot slot = FindCommands(host, control, number, gesture, page, folder);
+        await Ask(Loc.Tr("Mcp_PressTitle"), "Mcp_PressMessage", slot.Commands.ToLegacyString(), NameOf(host), slot.Place);
         EnsureRunning(host);
 
         // Off the UI thread, like a real press: a command may wait for the deck or for this thread.
         ICommandService commands = host.Provider.GetRequiredService<ICommandService>();
-        Task run = Task.Run(() => commands.ExecuteCommand(command, target, source, ticks, buttonKey));
+        Task run = Task.Run(() => commands.ExecuteCommand(slot.Commands, slot.Target, slot.Source, slot.Ticks, slot.ButtonKey));
         if (await Task.WhenAny(run, Task.Delay(PressTimeout)) != run)
             return "The command is still running.";
         await run;

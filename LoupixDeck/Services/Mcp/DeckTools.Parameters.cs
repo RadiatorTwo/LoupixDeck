@@ -1,0 +1,243 @@
+using System.ComponentModel;
+using System.Globalization;
+using LoupixDeck.Commands.Base;
+using LoupixDeck.Localization;
+using LoupixDeck.Models;
+using LoupixDeck.PluginSdk;
+using LoupixDeck.Services.Commands;
+using LoupixDeck.ViewModels;
+using Microsoft.Extensions.DependencyInjection;
+using ModelContextProtocol;
+using ModelContextProtocol.Server;
+using CommandParameter = LoupixDeck.ViewModels.CommandParameter;
+
+namespace LoupixDeck.Services.Mcp;
+
+/// <summary>The parameters of a command that is already assigned, as on the Parameters tab of the button
+/// editor: the same view model, so the forms of plugins behave the same.</summary>
+public sealed partial class DeckTools
+{
+    [McpServerTool(Name = "get_parameters", ReadOnly = true, OpenWorld = false)]
+    [Description("Returns the parameters of the commands on a key, dial or LED button with their values and choices, including the " +
+                 "fields of a plugin's form. Change them with set_parameters.")]
+    public Task<IReadOnlyList<CommandParameters>> GetParameters(
+        [Description("Number of the key, dial or LED button.")] int number,
+        [Description("Key, Dial or Led.")] ControlKind control = ControlKind.Key,
+        [Description("For a dial: Press, TurnLeft, TurnRight or StripTap.")] DialGesture gesture = DialGesture.Press,
+        [Description("Lists only choices of form fields with this text. For fields where totalChoices is more than what is listed.")] string search = null,
+        [Description("Page number. Omit for the page shown.")] int? page = null,
+        [Description("Folder of a key, by name or id.")] string folder = null,
+        [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi<IReadOnlyList<CommandParameters>>(async () =>
+    {
+        DeviceHost host = FindDevice(device);
+        CommandSlot slot = FindCommands(host, control, number, gesture, page, folder);
+        ICommandRegistry registry = host.Provider.GetRequiredService<ICommandRegistry>();
+        List<CommandParameters> commands = [];
+        foreach (CommandCall call in slot.Commands)
+            commands.Add(GuardedCommands.Contains(registry, call.Name)
+                ? new CommandParameters(commands.Count + 1, Describe(call, registry).Name, null)
+                : Describe(await OpenSegment(host, call), commands.Count + 1, search));
+        return commands;
+    });
+
+    [McpServerTool(Name = "set_parameters", Destructive = true, OpenWorld = false)]
+    [Description("Changes parameters of a command that is already on a key, dial or LED button and saves it. Its look, its other " +
+                 "commands and the parameters not given stay.")]
+    public Task<CommandParameters> SetParameters(
+        [Description("Number of the key, dial or LED button.")] int number,
+        [Description("New values of parameters, by name from get_parameters.")] Dictionary<string, string> parameters = null,
+        [Description("New values of form fields, by name from get_parameters. They are set in this order, as a field can bring up others.")] Dictionary<string, string> fields = null,
+        [Description("Which command to change when the control runs several, from 1.")] int command = 1,
+        [Description("Key, Dial or Led.")] ControlKind control = ControlKind.Key,
+        [Description("For a dial: Press, TurnLeft, TurnRight or StripTap.")] DialGesture gesture = DialGesture.Press,
+        [Description("Page number. Omit for the page shown.")] int? page = null,
+        [Description("Folder of a key, by name or id.")] string folder = null,
+        [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
+    {
+        if (parameters is not { Count: > 0 } && fields is not { Count: > 0 })
+            throw new McpException("Give parameters or fields to change.");
+
+        DeviceHost host = FindDevice(device);
+        EnsureNoDialog();
+        CommandSlot slot = FindCommands(host, control, number, gesture, page, folder);
+        if (control == ControlKind.Key)
+            EnsureEditableKey(host, page, folder);
+        EnsureRange(command, 1, slot.Commands.Count, "command");
+        CommandBinding before = slot.Commands;
+        CommandSegment segment = await OpenSegment(host, before[command - 1]);
+        if (!segment.IsKnown)
+            throw new McpException("This is a command line without parameters. Assign a new one instead.");
+
+        foreach ((string name, string value) in parameters ?? [])
+        {
+            CommandParameter parameter = segment.Parameters.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                ?? throw new McpException($"'{segment.CommandName}' has no parameter '{name}'. It has: {string.Join(", ", segment.Parameters.Select(static p => p.Name))}.");
+            if (parameter.IsForm)
+                throw new McpException($"'{parameter.Name}' is a form. Use fields.");
+            parameter.Value = Check(parameter, value ?? string.Empty);
+        }
+
+        foreach (CommandParameter form in segment.Parameters.Where(static p => p.IsForm))
+            await form.RefreshFormAsync();
+        foreach ((string name, string value) in fields ?? [])
+        {
+            (CommandParameter form, ParameterFormField field) = segment.Parameters
+                .SelectMany(static p => p.Fields.Select(f => (p, f))).FirstOrDefault(f => f.f.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (field == null)
+                throw new McpException($"There is no field '{name}' now. There are: {string.Join(", ", segment.Parameters.SelectMany(static p => p.Fields).Select(static f => f.Name))}.");
+            field.Value = Check(field, value ?? string.Empty);
+            // The change has already asked the plugin; its last answer counts, so wait for one here.
+            await form.RefreshFormAsync(field.Name);
+        }
+
+        CommandBinding after = new(before.Select((c, i) => i == command - 1 ? segment.Call : c));
+        ICommandRegistry registry = host.Provider.GetRequiredService<ICommandRegistry>();
+        if (GuardedCommands.Contains(registry, segment.Call.Name))
+            await Ask(Loc.Tr("Mcp_ApprovalTitle"), "Mcp_ApprovalMessage", segment.Call.ToLegacyString(), NameOf(host), slot.Place);
+
+        // The plugin or the user may have taken a while.
+        EnsureNoDialog();
+        EnsureRunning(host);
+        CommandSlot now = FindCommands(host, control, number, gesture, slot.Page, folder);
+        if (!ReferenceEquals(now.Owner, slot.Owner) || !Equals(now.Commands, before))
+            throw new McpException("The control was changed meanwhile. Nothing was changed.");
+        slot.Set(after);
+        if (slot.Owner is StatefulButton button)
+            host.Provider.GetRequiredService<ICommandStateMaterializer>().Reconcile(button);
+        await Save(host);
+        return GuardedCommands.Contains(registry, segment.Call.Name)
+            ? new CommandParameters(command, segment.CommandName, null)
+            : Describe(segment, command);
+    });
+
+    // ───────── Helpers ─────────
+
+    /// <summary>The commands of one control and how a press runs them.</summary>
+    /// <param name="Page">The page they are on, so that it can be found again after waiting.</param>
+    private sealed record CommandSlot(LoupedeckButton Owner, CommandBinding Commands, Action<CommandBinding> Set, string Place, int? Page,
+        ButtonTargets Target, int? Source = null, int Ticks = 0, string ButtonKey = null);
+
+    private static CommandSlot FindCommands(DeviceHost host, ControlKind control, int number, DialGesture gesture, int? page, string folder)
+    {
+        CommandSlot slot;
+        switch (control)
+        {
+            case ControlKind.Dial:
+                DialSlot found = FindDial(host, number, page);
+                RotaryButton dial = found.Button;
+                (CommandBinding commands, Action<CommandBinding> set) = gesture switch
+                {
+                    DialGesture.Press => (dial.Command, (Action<CommandBinding>)(c => dial.Command = c)),
+                    DialGesture.TurnLeft => (dial.RotaryLeftCommand, c => dial.RotaryLeftCommand = c),
+                    DialGesture.TurnRight => (dial.RotaryRightCommand, c => dial.RotaryRightCommand = c),
+                    DialGesture.StripTap => (dial.StripTapCommand, c => dial.StripTapCommand = c),
+                    _ => throw new McpException("Use TurnLeft or TurnRight.")
+                };
+                slot = new CommandSlot(dial, commands, set, $"{PlaceOf(host, found, number)}, {gesture}", found.PageNumber,
+                    gesture == DialGesture.StripTap ? ButtonTargets.TouchButton : ButtonTargets.RotaryEncoder, number - 1,
+                    gesture switch { DialGesture.TurnLeft => -1, DialGesture.TurnRight => 1, _ => 0 });
+                break;
+            case ControlKind.Led:
+                SimpleButton led = FindLed(host, number);
+                slot = new CommandSlot(led, led.Command, c => led.Command = c, Loc.Tr("Mcp_PlaceLed", number), null,
+                    ButtonTargets.SimpleButton, ButtonKey: led.RuntimeKey);
+                break;
+            default:
+                TouchButtonPage keys = FindPage(host, page, folder, forEditing: false);
+                TouchButton key = FindKey(host, keys, number);
+                slot = new CommandSlot(key, key.Command, c => key.Command = c,
+                    Loc.Tr("Mcp_PlaceKey", PlaceOf(host.Controller.Config, keys), number),
+                    page ?? (string.IsNullOrWhiteSpace(folder) ? host.Controller.Config.CurrentTouchPageIndex + 1 : 1),
+                    ButtonTargets.TouchButton, ButtonKey: key.RuntimeKey);
+                break;
+        }
+
+        return CommandBinding.IsNullOrEmpty(slot.Commands) ? throw new McpException("There is no command on it.") : slot;
+    }
+
+    /// <summary>Refuses a key in a folder that belongs to the master of a companion deck.</summary>
+    private static void EnsureEditableKey(DeviceHost host, int? page, string folder) => FindPage(host, page, folder);
+
+    /// <summary>The command as the button editor opens it, with its forms filled in.</summary>
+    private static async Task<CommandSegment> OpenSegment(DeviceHost host, CommandCall call)
+    {
+        IServiceProvider services = host.Provider;
+        CommandSegment segment = CommandSegment.Create(services.GetRequiredService<ICommandBuilder>(), null,
+            services.GetRequiredService<ICommandRegistry>().Get(call.Name)?.Info, call,
+            parameterOptions: services.GetRequiredService<ICommandParameterOptions>());
+        foreach (CommandParameter form in segment.Parameters.Where(static p => p.IsForm))
+            await form.RefreshFormAsync();
+        return segment;
+    }
+
+    private static CommandParameters Describe(CommandSegment segment, int number, string search = null) => new(number, segment.CommandName,
+    [
+        .. segment.Parameters.Select(p => new ParameterValue(p.Name, p.IsForm ? "Form" : p.ParameterType.Name, p.IsForm ? null : p.Value,
+            p.IsEnum ? [.. p.Options.Select(static o => new ChoiceSummary(o.Value, o.Label))] : null,
+            p.IsForm
+                ? [
+                    .. p.Fields.Select(f => new FieldValue(f.Name, f.Label, f.Description, f.Kind.ToString(), f.Value, f.Required, f.Enabled,
+                        f.IsChoice
+                            ? [
+                                .. f.Choices.Where(c => string.IsNullOrWhiteSpace(search) || c.Label.Contains(search, StringComparison.OrdinalIgnoreCase)
+                                                        || c.Value.Contains(search, StringComparison.OrdinalIgnoreCase))
+                                    .Take(MaxResults).Select(static c => new ChoiceSummary(c.Value, c.Label))
+                            ]
+                            : null, f.IsChoice ? f.Choices.Count : null))
+                ]
+                : null))
+    ]);
+
+    /// <summary>The value as it is stored; throws when the editor would not offer it.</summary>
+    private static string Check(CommandParameter parameter, string value)
+    {
+        if (parameter.IsEnum)
+            return parameter.Options.FirstOrDefault(o => o.Value.Equals(value, StringComparison.OrdinalIgnoreCase))?.Value
+                   ?? throw new McpException($"'{value}' is not a value of '{parameter.Name}'. See get_parameters.");
+        if (parameter.ParameterType == typeof(string))
+            return value;
+
+        try
+        {
+            object converted = Convert.ChangeType(value, Nullable.GetUnderlyingType(parameter.ParameterType) ?? parameter.ParameterType, CultureInfo.InvariantCulture);
+            return converted is bool ? converted.ToString() : value;
+        }
+        catch (Exception ex) when (ex is FormatException or OverflowException or InvalidCastException)
+        {
+            throw new McpException($"'{value}' does not fit '{parameter.Name}', which is a {parameter.ParameterType.Name}.");
+        }
+    }
+
+    private static string Check(ParameterFormField field, string value)
+    {
+        if (!field.Enabled)
+            throw new McpException($"The field '{field.Name}' cannot be changed now.");
+        if (value.Length == 0)
+            return field.Required ? throw new McpException($"The field '{field.Name}' needs a value.") : value;
+        if (field.IsChoice)
+            return (field.Choices.FirstOrDefault(c => c.Value == value)
+                    ?? (field.Choices.Where(c => c.Label.Equals(value, StringComparison.OrdinalIgnoreCase)).ToList() is [var byLabel] ? byLabel : null))?.Value
+                   ?? throw new McpException($"'{value}' is not a choice of '{field.Name}'. See get_parameters.");
+        if (field.IsCheck)
+            return bool.TryParse(value, out bool check) ? check ? "true" : "false" : throw new McpException($"'{field.Name}' is true or false.");
+        if (field.IsNumber || field.IsSlider)
+        {
+            if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double number) || !double.IsFinite(number)
+                || (field.Kind == FormFieldKind.Integer && number != Math.Floor(number)))
+                throw new McpException($"'{field.Name}' is a number{(field.Kind == FormFieldKind.Integer ? " without decimals" : "")}.");
+            EnsureRange(number, field.Minimum, field.Maximum, field.Name);
+        }
+
+        return value;
+    }
+}
+
+/// <summary>Parameters is null for a command whose values stay hidden; new values can still be set.</summary>
+public sealed record CommandParameters(int Command, string Name, IReadOnlyList<ParameterValue> Parameters);
+
+public sealed record ParameterValue(string Name, string Type, string Value, IReadOnlyList<ChoiceSummary> Choices, IReadOnlyList<FieldValue> Fields);
+
+public sealed record FieldValue(string Name, string Label, string Description, string Kind, string Value, bool Required, bool Enabled,
+    IReadOnlyList<ChoiceSummary> Choices, int? TotalChoices);
+
+public sealed record ChoiceSummary(string Value, string Label);
