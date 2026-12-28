@@ -155,7 +155,8 @@ public sealed record TouchKeyLook
     }
 
     /// <summary>A caption or icon comes or goes, so both are laid out anew, the way the app does it for
-    /// a new command. What stays keeps its content and colour.</summary>
+    /// a new command. What stays keeps its content and colour; an icon that stays keeps its layer, and
+    /// with it the gradient, shadow and rotation.</summary>
     private (TextLayer, SymbolLayer) Rebuild(ButtonState key, TextLayer caption, SymbolLayer icon, int keySize)
     {
         string label = Label ?? caption?.Text ?? string.Empty;
@@ -174,14 +175,17 @@ public sealed record TouchKeyLook
             (newCaption.Outlined, newCaption.OutlineColor) = (caption.Outlined, caption.OutlineColor);
         }
 
-        if (newIcon != null && icon != null && !keepIcon)
-        {
-            (newIcon.Id, newIcon.Tint) = (icon.Id, icon.Tint);
-            (newIcon.Outlined, newIcon.OutlineColor, newIcon.OutlineWidth) = (icon.Outlined, icon.OutlineColor, icon.OutlineWidth);
-        }
-
         if (newCaption == null && newIcon != null && !keepIcon)
             newIcon.PositionY = 0;
+
+        // Only the place of an icon that stays is new. ApplyTo gives it another symbol.
+        if (newIcon != null && icon != null && !keepIcon)
+        {
+            (icon.Scale, icon.ScaleY) = (newIcon.Scale, newIcon.ScaleY);
+            (icon.PositionX, icon.PositionY) = (newIcon.PositionX, newIcon.PositionY);
+            newIcon = icon;
+            keepIcon = true;
+        }
 
         if (caption != null)
             key.Layers.Remove(caption);
