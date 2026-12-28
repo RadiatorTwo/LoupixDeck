@@ -76,6 +76,11 @@ public sealed record TouchKeyLook
         TextLayer caption = CaptionOf(key);
         SymbolLayer icon = IconOf(key);
 
+        // An icon is named after the label, or after its symbol without one. Any other name was given on
+        // purpose, for instance with a copied look, and stays.
+        bool ownName = icon != null && !string.IsNullOrEmpty(icon.Name) && icon.Name != icon.SymbolId
+                       && icon.Name != caption?.Text && icon.Name != caption?.Name;
+
         // Taking a part away leaves the other one where it is.
         if (Label is { Length: 0 } && caption != null)
         {
@@ -119,9 +124,6 @@ public sealed record TouchKeyLook
 
         if (icon != null)
         {
-            // An icon is named after the label, so without one, or with the name of the old icon, it needs a name.
-            if (string.IsNullOrEmpty(icon.Name) || (Icon != null && icon.Name == icon.SymbolId))
-                icon.Name = Icon ?? icon.SymbolId;
             if (Icon != null && (icon.IsImageIcon || icon.SymbolId != Icon))
             {
                 double size = Math.Max(icon.EffectiveScaleX, icon.EffectiveScaleY);
@@ -130,6 +132,9 @@ public sealed record TouchKeyLook
                 icon.SymbolId = Icon;
                 icon.FitScaleToGlyph(size);
             }
+
+            if (!ownName)
+                icon.Name = caption is { Text.Length: > 0 } ? caption.Text : icon.SymbolId;
 
             if (IconColor is { } iconColor)
             {
