@@ -968,7 +968,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         : new AssignedCommand(call.Name, call.GetParameters(lookup.Registry.Get(call.Name).Info), FindProblem(call, lookup));
 
     /// <summary>What describing a command needs. Page numbers are those of <paramref name="Workspace"/>.</summary>
-    private sealed record Lookup(ICommandRegistry Registry, LoupedeckConfig Config, Workspace Workspace, IMacroManager Macros);
+    public sealed record Lookup(ICommandRegistry Registry, LoupedeckConfig Config, Workspace Workspace, IMacroManager Macros);
 
     private static Lookup LookupOf(Deck deck) => new(deck.Host.Provider.GetRequiredService<ICommandRegistry>(),
         deck.Host.Controller.Config, deck.Workspace, deck.Host.Provider.GetRequiredService<IMacroManager>());
@@ -978,7 +978,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
     private static readonly string[] MacroCommands = ["System.Macro", "System.StopMacro"];
 
     /// <summary>Why a press would do nothing: what it switches to, opens or runs is not there. Null when all is well.</summary>
-    private static string FindProblem(CommandCall call, Lookup lookup)
+    public static string FindProblem(CommandCall call, Lookup lookup)
     {
         string first = call.GetParameters().FirstOrDefault()?.Trim();
         if (IdCommands.Contains(call.Name))
