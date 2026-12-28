@@ -949,7 +949,9 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         }
 
         if (call.Name == Folders.FolderCommand.OpenName)
-            return Folders.FolderCommand.TryParse(call, out Guid folder) && lookup.Workspace.EnumerateFolders().Any(f => f.Id == folder)
+            // An LED button belongs to the profile, so its folder may be one of another workspace.
+            return Folders.FolderCommand.TryParse(call, out Guid folder)
+                   && lookup.Config.Profiles.SelectMany(static p => p.Workspaces).Any(w => w.EnumerateFolders().Any(f => f.Id == folder))
                 ? null
                 : "The folder it opens does not exist any more.";
 
