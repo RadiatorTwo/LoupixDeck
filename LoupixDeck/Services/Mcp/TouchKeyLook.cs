@@ -114,6 +114,9 @@ public sealed record TouchKeyLook
 
         if (icon != null)
         {
+            // An icon is named after the label, so without one, or with the name of the old icon, it needs a name.
+            if (string.IsNullOrEmpty(icon.Name) || (Icon != null && icon.Name == icon.SymbolId))
+                icon.Name = Icon ?? icon.SymbolId;
             if (Icon != null && (icon.IsImageIcon || icon.SymbolId != Icon))
             {
                 double size = Math.Max(icon.EffectiveScaleX, icon.EffectiveScaleY);
@@ -160,9 +163,18 @@ public sealed record TouchKeyLook
         TextLayer newCaption = label.Length > 0 ? created.OfType<TextLayer>().FirstOrDefault() : null;
         SymbolLayer newIcon = keepIcon ? icon : created.OfType<SymbolLayer>().FirstOrDefault();
         if (newCaption != null && caption != null)
-            newCaption.TextColor = caption.TextColor;
+        {
+            (newCaption.Id, newCaption.TextColor, newCaption.FontFamily) = (caption.Id, caption.TextColor, caption.FontFamily);
+            (newCaption.Bold, newCaption.Italic) = (caption.Bold, caption.Italic);
+            (newCaption.Outlined, newCaption.OutlineColor) = (caption.Outlined, caption.OutlineColor);
+        }
+
         if (newIcon != null && icon != null && !keepIcon)
-            newIcon.Tint = icon.Tint;
+        {
+            (newIcon.Id, newIcon.Tint) = (icon.Id, icon.Tint);
+            (newIcon.Outlined, newIcon.OutlineColor, newIcon.OutlineWidth) = (icon.Outlined, icon.OutlineColor, icon.OutlineWidth);
+        }
+
         if (newCaption == null && newIcon != null && !keepIcon)
             newIcon.PositionY = 0;
 

@@ -103,7 +103,7 @@ public sealed class McpTests : IDisposable
                          "edit_workspace", "edit_button_states", "export_package", "set_wallpaper", "get_settings", "set_settings",
                          "list_plugins", "get_profile_rules", "set_profile_rule", "delete_profile_rule", "set_rule_options",
                          "get_companions", "edit_companions", "list_macros", "set_macro", "delete_macro", "press_control",
-                         "get_parameters", "set_parameters", "edit_layer"])
+                         "get_parameters", "set_parameters", "edit_layer", "edit_layers", "copy_look"])
                 Assert.Contains($"\"{name}\"", tools);
         }
         finally
@@ -338,5 +338,20 @@ public sealed class McpTests : IDisposable
         McpServerService server = await StartServer();
         Assert.Null(server.PausedUntil);
         await server.SetEnabledAsync(false);
+    }
+
+    [Fact]
+    public void A_new_label_keeps_the_id_and_outline_of_the_icon()
+    {
+        ButtonState key = new();
+        new TouchKeyLook { Icon = "home" }.ApplyTo(key, 90);
+        SymbolLayer icon = TouchKeyLook.IconOf(key);
+        Assert.Equal("home", icon.Name);
+        (icon.Outlined, icon.OutlineColor) = (true, Colors.Red);
+
+        new TouchKeyLook { Label = "Text" }.ApplyTo(key, 90);
+        SymbolLayer rebuilt = TouchKeyLook.IconOf(key);
+        Assert.Equal((icon.Id, true, Colors.Red), (rebuilt.Id, rebuilt.Outlined, rebuilt.OutlineColor));
+        Assert.Equal("Text", TouchKeyLook.CaptionOf(key).Text);
     }
 }

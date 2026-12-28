@@ -36,7 +36,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         "run left to right, top to bottom, dials top to bottom and left column first. Then read get_layout. Find commands with " +
         "list_commands and ready-made plugin actions (such as single lights or scenes) with list_actions. Change only the " +
         "parameters of an assigned command with get_parameters and set_parameters. Change several keys " +
-        "with one set_buttons call, which is one undo step. Check the result with render_page. Shell, launch and macro commands, " +
+        "with one set_buttons call, which is one undo step, and several layers with one edit_layers call. copy_look gives other keys the same look. Check the result with render_page. Shell, launch and macro commands, " +
         "macros and deleting a profile or workspace need the user's approval, so such a call may take up to two minutes.";
 
     /// <summary>The menu offers these with the profile or workspace filled in, so they are hidden there.</summary>
@@ -164,14 +164,15 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
 
     [McpServerTool(Name = "render_page", ReadOnly = true, OpenWorld = false)]
     [Description("Returns a picture of a touch page as the deck draws it, with its side strips on a deck " +
-                 "that has them. Live plugin content may be missing on a page that is not shown.")]
+                 "that has them. On a page that is not shown, plugins are asked for their live content first; animations may be missing.")]
     public Task<ImageContentBlock> RenderPage(
         [Description("Page number. Omit for the page shown.")] int? page = null,
         [Description("Folder name or id, to draw a page of that folder. Page then defaults to 1.")] string folder = null,
+        [Description("States to draw instead of the ones shown, as key number and name of the state. The deck does not change.")] Dictionary<string, string> states = null,
         [Description("Dial page to draw on the left strip. Omit for the one shown.")] int? leftDialPage = null,
         [Description("Dial page to draw on the right strip. Omit for the one shown.")] int? rightDialPage = null,
         [Description(WorkspaceHint)] string workspace = null,
-        [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(() =>
+        [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
     {
         Deck deck = FindDeck(device, workspace);
         DeviceHost host = deck.Host;
@@ -182,20 +183,64 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         LoupedeckDevice.Device.LoupedeckDevice hardware = host.Provider.GetRequiredService<IDeviceService>().Device
             ?? throw new McpException("The deck is not connected, so its page cannot be drawn.");
 
-        using SKBitmap bitmap = BitmapHelper.RenderTouchPage(target, config, hardware,
-            deck.WallpaperPageOf(string.IsNullOrWhiteSpace(folder) ? target : deck.CurrentPage));
-        using SKBitmap whole = WithStrips(bitmap, deck, deck.WallpaperPageOf(string.IsNullOrWhiteSpace(folder) ? target : deck.CurrentPage),
-            leftDialPage, rightDialPage);
+        TouchButtonPage background = deck.WallpaperPageOf(string.IsNullOrWhiteSpace(folder) ? target : deck.CurrentPage);
+        // Only the page shown is kept up to date.
+        if (states is { Count: > 0 } || !deck.IsShown || !ReferenceEquals(target, deck.CurrentPage))
+            target = await PreviewOf(deck, target, states ?? []);
+
+        using SKBitmap bitmap = BitmapHelper.RenderTouchPage(target, config, hardware, background);
+        using SKBitmap whole = WithStrips(bitmap, deck, background, leftDialPage, rightDialPage);
         using SKData png = whole.Encode(SKEncodedImageFormat.Png, 100);
         return ImageContentBlock.FromBytes(png.ToArray(), "image/png");
     });
+
+    /// <summary>A copy of <paramref name="page"/> with current live content, so that neither the deck nor the file changes.</summary>
+    /// <param name="states">The state to show by key number.</param>
+    private static async Task<TouchButtonPage> PreviewOf(Deck deck, TouchButtonPage page, Dictionary<string, string> states)
+    {
+        Dictionary<TouchButton, ButtonState> chosen = [];
+        foreach ((string number, string name) in states)
+        {
+            TouchButton key = FindKey(deck, page, int.TryParse(number, out int parsed) ? parsed : throw new McpException($"'{number}' is not a key number."));
+            chosen[key] = FindState(key, name);
+        }
+
+        TouchButtonPage preview = new(0);
+        foreach (TouchButton key in page.TouchButtons)
+        {
+            TouchButton copy = new(key.Index) { RuntimeKey = key.RuntimeKey };
+            ButtonSnapshot.Apply(ButtonSnapshot.Capture(key), copy);
+            copy.FolderNavTile = key.FolderNavTile;
+            copy.DisplayValue = key.DisplayValue;
+            if (chosen.TryGetValue(key, out ButtonState state))
+                copy.SetActiveState(state.Id);
+            preview.TouchButtons.Add(copy);
+        }
+
+        await deck.Host.Provider.GetRequiredService<IDynamicTextManager>().RenderOnce([.. preview.TouchButtons.Where(static k => !k.IsFolderNavTile)]);
+
+        // What was not drawn anew keeps its picture. Only now, as the original may drop it at any time.
+        foreach ((TouchButton key, TouchButton copy) in page.TouchButtons.Zip(preview.TouchButtons))
+        {
+            Dictionary<Guid, LayerBase> originals = key.States.SelectMany(static s => s.Layers).DistinctBy(static l => l.Id).ToDictionary(static l => l.Id);
+            foreach (LayerBase layer in copy.Layers ?? [])
+            {
+                if (layer is PluginLayer { RenderedBitmap: null } live && originals.GetValueOrDefault(layer.Id) is PluginLayer drawn)
+                    live.SetAnimationBitmap(drawn.RenderedBitmap);
+                else if (layer is ImageLayer { CachedImage: null } picture && originals.GetValueOrDefault(layer.Id) is ImageLayer { CachedImage: { } loaded })
+                    picture.SetResolvedImage(loaded);
+            }
+        }
+
+        return preview;
+    }
 
     // ───────── Editing ─────────
 
     [McpServerTool(Name = "set_button", Destructive = true, OpenWorld = false)]
     [Description("Changes one touch key and saves it. Give command, action or openFolder to replace what " +
                  "the key does, which also replaces its look; without them only the given parts of the look change. On a key with " +
-                 "several states this edits the state shown, or the one named.")]
+                 "several states this edits the state shown, or the one named. Fonts, bold text and outlines are set with edit_layer.")]
     public async Task<KeySummary> SetButton(
         [Description("Key number, from 1.")] int key,
         [Description("Page number. Omit for the page shown.")] int? page = null,
@@ -217,7 +262,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         [Description("Pixels the label sits below the centre of the key; negative is above.")] int? textY = null,
         [Description("Vibration of a press, by name from get_settings. Empty turns it off.")] string vibration = null,
         [Description("Run the command after the ones already there, instead of replacing them. The look stays.")] bool append = false,
-        [Description("Name of the state to edit, when there are several. Omit for the state shown.")] string state = null,
+        [Description("Name of the state to edit, when there are several. Omit for the state shown; * changes the look of all.")] string state = null,
         [Description(WorkspaceHint)] string workspace = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) =>
         (await SetButtons(
@@ -233,7 +278,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
 
     [McpServerTool(Name = "set_buttons", Destructive = true, OpenWorld = false)]
     [Description("Changes several touch keys of one page like set_button, saved together as one undo step. All edits are checked " +
-                 "before the first one is made.")]
+                 "before the first one is made. Returns the edited state of each key, with its commands only when they were changed.")]
     public Task<IReadOnlyList<KeySummary>> SetButtons(
         [Description("The keys to change, each at most once.")] IReadOnlyList<KeyEdit> edits,
         [Description("Page number. Omit for the page shown.")] int? page = null,
@@ -261,21 +306,25 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
             TouchKeyLook look = edit.ToLook();
             if (look.FindError(keySize) is { } error)
                 throw new McpException($"Key {edit.Key}: {error}");
-            // Fixed as well: a press may switch the state in the meantime.
-            ButtonState state = StateOf(target, edit.State);
+            if (edit.State == AllStates && edit.Assigns)
+                throw new McpException($"Key {edit.Key}: a command goes on one state. Name it.");
             if (edit.Append && !edit.Assigns)
                 throw new McpException($"Key {edit.Key}: append needs a command.");
             byte? vibration = VibrationOf(host, edit.Vibration);
             if (!edit.Assigns && vibration == null && look == new TouchKeyLook())
                 throw new McpException($"Key {edit.Key}: nothing to change was given.");
-            // A new command brings its own look, so only a restyled key can be checked beforehand.
-            if (!edit.Assigns && look.FindMissingPart(state) is { } missing)
-                throw new McpException($"Key {edit.Key} has no {missing} of its own to style. If a plugin draws the key, change the " +
-                                       "parameters of its command instead.");
+            // Fixed as well: a press may switch the state in the meantime.
+            foreach (ButtonState state in StatesOf(target, edit.State))
+            {
+                // A new command brings its own look, so only a restyled key can be checked beforehand.
+                if (!edit.Assigns && look.FindMissingPart(state) is { } missing)
+                    throw new McpException($"Key {edit.Key} has no {missing} of its own to style{(target.States.Count > 1 ? $" in the state '{state.Name}'" : "")}. " +
+                                           "If a plugin draws the key, change the parameters of its command instead.");
 
-            planned.Add((edit, target, state, look, edit.OpenFolder != null
-                ? LinkTo(deck, targetPage, edit)
-                : await Resolve(host, edit.Command, edit.Parameters, edit.Action, edit.Label, ButtonTargets.TouchButton)));
+                planned.Add((edit, target, state, look, edit.OpenFolder != null
+                    ? LinkTo(deck, targetPage, edit)
+                    : await Resolve(host, edit.Command, edit.Parameters, edit.Action, edit.Label, ButtonTargets.TouchButton)));
+            }
         }
 
         foreach ((KeyEdit edit, _, _, _, Assignment assignment) in planned.Where(static p => p.Assignment != null))
@@ -294,7 +343,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         if (deck.IsShown && planned.Any(p => p.Assignment?.Folder is { } link && !folders.CanLink(link.Id)))
             await host.Controller.PageManager.CloseFolders();
 
-        List<(TouchButton Key, ButtonState State)> changed = [];
+        List<(TouchButton Key, ButtonState State, bool Assigned)> changed = [];
         foreach ((KeyEdit edit, TouchButton target, ButtonState planState, TouchKeyLook look, Assignment assignment) in planned)
         {
             ButtonState state = planState;
@@ -308,7 +357,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
             // A command that manages the states may have replaced them.
             if (!target.States.Contains(state))
                 state = target.ActiveState;
-            changed.Add((target, state));
+            changed.Add((target, state, assignment != null));
             look.ApplyTo(state, keySize);
             if (edit.Vibration != null)
             {
@@ -319,7 +368,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
 
         await Save(deck);
         Lookup lookup = LookupOf(host);
-        return [.. changed.Select(c => Describe(c.Key, lookup, c.State))];
+        return [.. changed.DistinctBy(static c => c.Key).Select(c => Describe(c.Key, lookup, c.State, brief: true) with { Commands = c.Assigned ? Describe(c.State.Command, lookup) : null })];
     });
 
     [McpServerTool(Name = "clear_button", Destructive = true, Idempotent = true, OpenWorld = false)]
@@ -441,6 +490,12 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         : assignment.Value != null
             ? service.AssignAsync(assignment.Item, target, assignment.Value)
             : service.AssignAsync(assignment.Item, target);
+
+    private const string AllStates = "*";
+
+    /// <summary>The states an edit of the look is for: one, or all with <see cref="AllStates"/>.</summary>
+    private static IReadOnlyList<ButtonState> StatesOf(StatefulButton button, string name) =>
+        name == AllStates ? [.. button.States] : [StateOf(button, name)];
 
     private static ButtonState StateOf(StatefulButton button, string name) => name == null ? button.ActiveState : FindState(button, name);
 
@@ -767,14 +822,15 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         key.States.Count <= 1 && CommandBinding.IsNullOrEmpty(key.Command) && key.Layers is not { Count: > 0 } && !key.BackgroundEnabled;
 
     /// <param name="state">The state to describe; null for the one shown. The others are listed under States.</param>
-    private static KeySummary Describe(TouchButton key, Lookup lookup, ButtonState state = null)
+    /// <param name="brief">Only names the other states.</param>
+    private static KeySummary Describe(TouchButton key, Lookup lookup, ButtonState state = null, bool brief = false)
     {
         ButtonState described = state ?? key.ActiveState;
         return new KeySummary(key.Index + 1, key.States.Count > 1 ? described.Name : null, DescribeLabel(described), DescribeIcon(described),
             described.BackgroundEnabled ? described.BackColor.ToString() : null, Describe(described.Command, lookup),
             key.States.Count > 1
                 ? [
-                    .. key.States.Select(s => s == described ? Describe(key, s) : Describe(key, s) with
+                    .. key.States.Select(s => brief || s == described ? Describe(key, s) : Describe(key, s) with
                     {
                         Label = DescribeLabel(s), Icon = DescribeIcon(s), Color = s.BackgroundEnabled ? s.BackColor.ToString() : null,
                         Commands = Describe(s.Command, lookup), Layers = DescribeOtherLayers(s)
@@ -785,11 +841,12 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
     }
 
     private static LabelSummary DescribeLabel(ButtonState state) => TouchKeyLook.CaptionOf(state) is { } label
-        ? new LabelSummary(label.Text, label.TextColor.ToString(), label.TextSize, label.PositionX, label.PositionY) : null;
+        ? new LabelSummary(label.Text, label.TextColor.ToString(), label.TextSize, label.PositionX, label.PositionY, IdOf(label),
+            FontOf(label), label.Bold ? true : null, label.Italic ? true : null, OutlineOf(label)) : null;
 
     private static IconSummary DescribeIcon(ButtonState state) => TouchKeyLook.IconOf(state) is { } icon
         ? new IconSummary(icon.IsImageIcon ? null : icon.SymbolId, icon.IsTintable ? icon.Tint.ToString() : null,
-            TouchKeyLook.SizeOf(icon), icon.PositionX, icon.PositionY) : null;
+            TouchKeyLook.SizeOf(icon), icon.PositionX, icon.PositionY, IdOf(icon), OutlineOf(icon)) : null;
 
     private static StateSummary Describe(StatefulButton button, ButtonState state) => new(state.Name,
         ReferenceEquals(state, button.ActiveState), ReferenceEquals(state, button.DefaultState),
@@ -882,11 +939,12 @@ public sealed record KeySummary(int Key, string State, LabelSummary Label, IconS
 public sealed record StateSummary(string Name, bool Shown, bool Default, string AfterPress, LabelSummary Label = null,
     IconSummary Icon = null, string Color = null, IReadOnlyList<AssignedCommand> Commands = null, IReadOnlyList<LayerSummary> Layers = null);
 
-/// <summary>Size in pixels; X and Y from the centre of the key.</summary>
-public sealed record LabelSummary(string Text, string Color, int Size, int X, int Y);
+/// <summary>Size in pixels; X and Y from the centre of the key. LayerId is for edit_layer.</summary>
+public sealed record LabelSummary(string Text, string Color, int Size, int X, int Y, string LayerId, string Font = null, bool? Bold = null,
+    bool? Italic = null, string Outline = null);
 
-/// <summary>Size in percent of the key; X and Y in pixels from its centre. No id for a picture from an icon pack.</summary>
-public sealed record IconSummary(string Id, string Color, int Size, int X, int Y);
+/// <summary>Size in percent of the key; X and Y in pixels from its centre. No id for a picture from an icon pack. LayerId is for edit_layer.</summary>
+public sealed record IconSummary(string Id, string Color, int Size, int X, int Y, string LayerId, string Outline = null);
 
 /// <summary>Problem tells why a press does nothing, when that is known.</summary>
 public sealed record AssignedCommand(string Name, IReadOnlyList<string> Values, string Problem = null);

@@ -54,10 +54,10 @@ public abstract class StatefulButton : LoupedeckButton
     /// Runtime identity of this button, handed to plugins as <c>CommandContext.ButtonKey</c> on
     /// both the render path and a press, so a plugin can keep per-button state. Never serialized:
     /// a fresh key per instance is exactly the contract (stable for the session, new after a
-    /// reload).
+    /// reload). Only a copy made to draw a preview takes over the key of its original.
     /// </summary>
     [JsonIgnore]
-    public string RuntimeKey { get; } = Guid.NewGuid().ToString("N");
+    public string RuntimeKey { get; init; } = Guid.NewGuid().ToString("N");
 
     public ButtonStateMode Mode { get; set; } = ButtonStateMode.Local;
 

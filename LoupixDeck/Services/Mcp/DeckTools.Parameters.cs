@@ -4,6 +4,7 @@ using LoupixDeck.Commands;
 using LoupixDeck.Commands.Base;
 using LoupixDeck.Localization;
 using LoupixDeck.Models;
+using LoupixDeck.Models.Layers;
 using LoupixDeck.PluginSdk;
 using LoupixDeck.Services.Commands;
 using LoupixDeck.ViewModels;
@@ -43,7 +44,7 @@ public sealed partial class DeckTools
 
     [McpServerTool(Name = "set_parameters", Destructive = true, OpenWorld = false)]
     [Description("Changes parameters of a command that is already on a key, dial or LED button and saves it. Its look, its other " +
-                 "commands and the parameters not given stay.")]
+                 "commands and the parameters not given stay. Returns the changed values and the fields that came up because of them; get_parameters lists everything.")]
     public Task<CommandParameters> SetParameters(
         [Description("Number of the key, dial or LED button.")] int number,
         [Description("New values of parameters, by name from get_parameters.")] Dictionary<string, string> parameters = null,
@@ -85,6 +86,7 @@ public sealed partial class DeckTools
 
         foreach (CommandParameter form in segment.Parameters.Where(static p => p.IsForm))
             await form.RefreshFormAsync();
+        HashSet<string> known = [.. segment.Parameters.SelectMany(static p => p.Fields).Select(static f => f.Name)];
         foreach ((string name, string value) in fields ?? [])
         {
             (CommandParameter form, ParameterFormField field) = segment.Parameters
@@ -112,11 +114,43 @@ public sealed partial class DeckTools
         slot.Set(after);
         if (slot.Owner is StatefulButton button)
             host.Provider.GetRequiredService<ICommandStateMaterializer>().Reconcile(button);
+        if (slot.Owner is TouchButton touch)
+            KeepLiveLayers(touch, before, after);
         await Save(deck);
-        return Describe(segment, command);
+        CommandParameters all = Describe(segment, command);
+        return all with
+        {
+            Parameters =
+            [
+                .. all.Parameters.Select(p => p with { Choices = null, Fields = p.Fields == null ? null
+                        : [.. p.Fields.Where(f => IsGiven(fields, f.Name) || !known.Contains(f.Name)).Select(static f => f with { Choices = null })] })
+                    .Where(p => p.Fields is { Count: > 0 } || IsGiven(parameters, p.Name))
+            ]
+        };
+
+        static bool IsGiven(Dictionary<string, string> given, string name) =>
+            given?.Keys.Any(k => k.Equals(name, StringComparison.OrdinalIgnoreCase)) == true;
     });
 
     // ───────── Helpers ─────────
+
+    /// <summary>What a command draws is tied to its parameters. Without this the layer would be replaced by a new one on top,
+    /// losing its place, size and id. The old picture goes, as it shows the old parameters.</summary>
+    private static void KeepLiveLayers(TouchButton key, CommandBinding before, CommandBinding after)
+    {
+        string oldOwner = PluginLayerKey.For(before);
+        string newOwner = PluginLayerKey.For(after);
+        if (oldOwner == null || oldOwner == newOwner)
+            return;
+
+        foreach (LayerBase layer in key.States.Where(s => PluginLayerKey.For(s.Command) == newOwner).SelectMany(static s => s.Layers)
+                     .Where(l => l.OwnerKey == oldOwner).ToList())
+        {
+            layer.OwnerKey = newOwner;
+            if (layer is PluginLayer drawn)
+                drawn.RenderedBitmap = null;
+        }
+    }
 
     /// <summary>A field can offer hundreds, such as every device of a smart home.</summary>
     private const int MaxChoices = 15;

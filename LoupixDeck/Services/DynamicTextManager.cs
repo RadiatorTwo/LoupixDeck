@@ -23,6 +23,12 @@ public interface IDynamicTextManager
     /// a plugin's data arrives via push.
     /// </summary>
     void RefreshCommand(string commandName);
+
+    /// <summary>
+    /// Asks the commands of <paramref name="buttons"/> for their content once, for a picture of a page
+    /// that is not shown and so not polled. Call on the UI thread. Gives up waiting after a few seconds.
+    /// </summary>
+    Task RenderOnce(IReadOnlyList<TouchButton> buttons);
 }
 
 public sealed class DynamicTextManager : IDynamicTextManager, IDisposable
@@ -211,39 +217,8 @@ public sealed class DynamicTextManager : IDynamicTextManager, IDisposable
         {
             foreach (var button in page.TouchButtons)
             {
-                if (button == null || CommandBinding.IsNullOrEmpty(button.Command))
-                    continue;
-
-                CommandBinding chain = button.Command;
-                var name = chain.First?.Name;
-                if (string.IsNullOrEmpty(name))
-                    continue;
-
-                var command = _commandRegistry.Get(name);
-                if (command == null)
-                    continue;
-
-                var isText = command.IsDisplayCommand && command.GetText != null;
-                var isImage = command.IsImageDisplayCommand && command.RenderImage != null;
-                var isValue = command.IsValueDisplayCommand && command.GetDisplayValue != null;
-                if (!isText && !isImage && !isValue)
-                    continue;
-
-                var parms = chain.First.GetParameters();
-                var interval = command.UpdateInterval;
-                if (interval < TimeSpan.FromMilliseconds(250))
-                    interval = TimeSpan.FromMilliseconds(250);
-
-                entries.Add(new Entry
-                {
-                    Button = button,
-                    Command = command,
-                    Parameters = parms,
-                    SequenceCommands = chain.ToSequence(),
-                    Interval = interval,
-                    NextDueUtc = DateTime.UtcNow,
-                    OwnerKey = PluginLayerKey.For(button.Command)
-                });
+                if (CreateEntry(button) is { } entry)
+                    entries.Add(entry);
             }
         }
 
@@ -299,6 +274,65 @@ public sealed class DynamicTextManager : IDynamicTextManager, IDisposable
             var timer = _timer;
             _loopTask = Task.Run(() => TickLoop(timer, token), token);
         }
+    }
+
+    /// <summary>What to poll for the live content of a key, or null when its command has none.</summary>
+    private Entry CreateEntry(TouchButton button)
+    {
+        if (button == null || CommandBinding.IsNullOrEmpty(button.Command))
+            return null;
+
+        CommandBinding chain = button.Command;
+        string name = chain.First?.Name;
+        RegisteredCommand command = string.IsNullOrEmpty(name) ? null : _commandRegistry.Get(name);
+        if (command == null)
+            return null;
+
+        bool isText = command.IsDisplayCommand && command.GetText != null;
+        bool isImage = command.IsImageDisplayCommand && command.RenderImage != null;
+        bool isValue = command.IsValueDisplayCommand && command.GetDisplayValue != null;
+        if (!isText && !isImage && !isValue)
+            return null;
+
+        TimeSpan interval = command.UpdateInterval;
+        if (interval < TimeSpan.FromMilliseconds(250))
+            interval = TimeSpan.FromMilliseconds(250);
+
+        return new Entry
+        {
+            Button = button,
+            Command = command,
+            Parameters = chain.First.GetParameters(),
+            SequenceCommands = chain.ToSequence(),
+            Interval = interval,
+            NextDueUtc = DateTime.UtcNow,
+            OwnerKey = PluginLayerKey.For(button.Command)
+        };
+    }
+
+    private static readonly TimeSpan RenderOnceTimeout = TimeSpan.FromSeconds(3);
+
+    public async Task RenderOnce(IReadOnlyList<TouchButton> buttons)
+    {
+        List<Entry> entries = [.. buttons.Select(CreateEntry).Where(static e => e != null)];
+        if (entries.Count == 0)
+            return;
+
+        try
+        {
+            await Task.Run(() =>
+            {
+                foreach (Entry entry in entries)
+                    RenderEntry(entry);
+            }).WaitAsync(RenderOnceTimeout);
+        }
+        catch (TimeoutException)
+        {
+            // Draw what is there; a slow plugin must not hold up the rest.
+        }
+
+        // The content was handed over with posts to this thread, which run before this one.
+        await Dispatcher.UIThread.InvokeAsync(static () => { });
     }
 
     /// <summary>

@@ -1,6 +1,8 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using LoupixDeck.Utils;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Connections;
@@ -8,6 +10,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using ModelContextProtocol;
 
 namespace LoupixDeck.Services.Mcp;
 
@@ -92,6 +95,12 @@ public sealed class McpServerService : IMcpServerService
     public string Address => $"http://127.0.0.1:{Port}{Path}";
     public string Token => _settings.Token;
 
+    /// <summary>What is not set is left out, which keeps the answers short.</summary>
+    private static readonly JsonSerializerOptions WithoutEmptyFields = new(McpJsonUtilities.DefaultOptions)
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+    };
+
     public DateTimeOffset? PausedUntil => _approval.PausedUntil;
 
     public event Action Changed;
@@ -160,7 +169,7 @@ public sealed class McpServerService : IMcpServerService
         {
             options.ServerInfo = new() { Name = "LoupixDeck", Version = typeof(McpServerService).Assembly.GetName().Version?.ToString(3) ?? "0" };
             options.ServerInstructions = DeckTools.Instructions;
-        }).WithHttpTransport(static options => options.Stateless = true).WithTools<DeckTools>()
+        }).WithHttpTransport(static options => options.Stateless = true).WithTools<DeckTools>(WithoutEmptyFields)
             .WithRequestFilters(static filters => filters.AddCallToolFilter(McpCalls.Filter));
         builder.WebHost.UseKestrelCore().ConfigureKestrel(kestrel =>
         {

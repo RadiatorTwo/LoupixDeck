@@ -13,7 +13,7 @@ public sealed record KeyEdit
     [Description("Command name from list_commands.")]
     public string Command { get; init; }
 
-    [Description("Name of the state to edit, on a key with several. Omit for the state shown.")]
+    [Description("Name of the state to edit, on a key with several. Omit for the state shown; * changes the look of all.")]
     public string State { get; init; }
 
     [Description("Run the command after the ones the key already has, instead of replacing them. The look stays.")]
