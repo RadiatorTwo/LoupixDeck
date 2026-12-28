@@ -618,6 +618,15 @@ public class PageManager : IPageManager
         TouchButtonPages.RemoveAt(CurrentTouchPageIndex);
         Renumber(TouchButtonPages);
 
+        // The startup page is stored by index; keep it on the page it pointed at. Deleting that page
+        // leaves the start to the one that took its place.
+        if (_config.ActiveWorkspace is { } workspace)
+        {
+            if (workspace.StartupTouchPageIndex > CurrentTouchPageIndex)
+                workspace.StartupTouchPageIndex--;
+            workspace.StartupTouchPageIndex = Math.Clamp(workspace.StartupTouchPageIndex, 0, TouchButtonPages.Count - 1);
+        }
+
         if (CurrentTouchPageIndex < TouchButtonPages.Count)
         {
             await ShowTouchPageNowAt(CurrentTouchPageIndex);

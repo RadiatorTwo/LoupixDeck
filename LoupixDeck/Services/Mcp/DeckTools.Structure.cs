@@ -40,6 +40,9 @@ public sealed partial class DeckTools
         if (operation == PageOperation.Move && position == null)
             throw new McpException("Move needs a position.");
 
+        // The startup page is stored by index. It is looked up again after the pages changed.
+        TouchButtonPage startup = deck.Workspace.TouchButtonPages.ElementAtOrDefault(deck.Workspace.StartupTouchPageIndex);
+
         if (!deck.IsShown)
         {
             if (operation == PageOperation.Show)
@@ -50,6 +53,7 @@ public sealed partial class DeckTools
                 : EditHidden(deck.DialPages(DialSideOf(host, kind)), deck.CurrentDialPage(DialSideOf(host, kind)),
                     () => manager.CreateRotaryPage(DialSideOf(host, kind)),
                     p => PageCloner.Clone(p, host.Provider.GetRequiredService<IDeviceService>().RotaryButtonCount, manager.SideRotaryButtonCount));
+            KeepStartupPage();
             await Save(deck);
             return names;
         }
@@ -94,6 +98,7 @@ public sealed partial class DeckTools
 
             if (name != null && operation is PageOperation.Add or PageOperation.Duplicate or PageOperation.Rename)
                 (operation == PageOperation.Rename ? target : manager.CurrentTouchButtonPage).Name = name ?? string.Empty;
+            KeepStartupPage();
             await Save(deck);
             return [.. pages.Select(static p => p.PageName)];
         }
@@ -138,6 +143,14 @@ public sealed partial class DeckTools
         await Save(deck);
         return [.. dialPages.Select(static p => p.PageName)];
 
+        // A deleted startup page leaves the start to the page that took its place.
+        void KeepStartupPage()
+        {
+            ObservableCollection<TouchButtonPage> all = deck.Workspace.TouchButtonPages;
+            int now = all.IndexOf(startup);
+            deck.Workspace.StartupTouchPageIndex = now >= 0 ? now : Math.Clamp(deck.Workspace.StartupTouchPageIndex, 0, Math.Max(all.Count - 1, 0));
+        }
+
         // The page manager works on what the deck shows.
         IReadOnlyList<string> EditHidden<T>(ObservableCollection<T> pages, int shownIndex, Func<T> create, Func<T, T> clone) where T : ButtonPageBase
         {
@@ -153,8 +166,6 @@ public sealed partial class DeckTools
                 case PageOperation.Duplicate:
                     edited = clone(edited);
                     pages.Insert(index + 1, edited);
-                    if (kind == PageKind.Touch && deck.Workspace.StartupTouchPageIndex > index)
-                        deck.Workspace.StartupTouchPageIndex++;
                     break;
                 case PageOperation.Move:
                     MovePage(pages, index, position.Value, shownIndex);
