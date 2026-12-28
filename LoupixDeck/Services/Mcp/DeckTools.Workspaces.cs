@@ -53,6 +53,13 @@ public sealed partial class DeckTools
 
     private Deck FindDeck(string device, string workspace)
     {
+        Deck deck = SearchDeck(device, workspace);
+        McpCalls.ReportWorkspace($"{deck.Profile.Name}/{deck.Workspace.Name}{(deck.IsShown ? " (shown)" : " (not shown)")}");
+        return deck;
+    }
+
+    private Deck SearchDeck(string device, string workspace)
+    {
         DeviceHost host = FindDevice(device);
         LoupedeckConfig config = host.Controller.Config;
         if (string.IsNullOrWhiteSpace(workspace))

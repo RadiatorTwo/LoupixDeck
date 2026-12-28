@@ -19,7 +19,7 @@ public sealed partial class DeckTools
     [McpServerTool(Name = "edit_layer", Destructive = true, OpenWorld = false)]
     [Description("Adds, changes, reorders or deletes one layer of a touch key, or of a side strip that shows tap zones, and saves it. " +
                  "The command stays. Use it for pictures and for keys with several icons or texts. Layers are drawn from number 1 up. " +
-                 "Returns the layers of the state that is shown.")]
+                 "Returns the layers of the state.")]
     public Task<IReadOnlyList<LayerSummary>> EditLayer(
         [Description("Add, Change, Move or Delete.")] LayerOperation operation,
         [Description("Key number, from 1. Omit for a strip.")] int? key = null,
@@ -37,6 +37,7 @@ public sealed partial class DeckTools
         [Description("False hides the layer without deleting it.")] bool? visible = null,
         [Description("Page number, for a strip the dial page. Omit for the page shown.")] int? page = null,
         [Description("Folder of a key, by name or id.")] string folder = null,
+        [Description("Name of the state to edit, when there are several. Omit for the state shown.")] string state = null,
         [Description(WorkspaceHint)] string workspace = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi<IReadOnlyList<LayerSummary>>(async () =>
     {
@@ -51,7 +52,8 @@ public sealed partial class DeckTools
             : FindKey(deck, FindPage(deck, page, folder), key.Value);
         int width = strip != null ? geometry.StripWidth : geometry.KeySize;
         int height = strip != null ? geometry.PanelHeight : geometry.KeySize;
-        ObservableCollection<LayerBase> layers = target.Layers;
+        ButtonState edited = StateOf(target, state);
+        ObservableCollection<LayerBase> layers = edited.Layers;
 
         bool styles = image != null || icon != null || text != null || color != null || size != null || x != null || y != null
                       || rotation != null || visible != null;
@@ -99,16 +101,15 @@ public sealed partial class DeckTools
                 layers.Move(layer.Value - 1, to.Value - 1);
                 break;
             default:
-                if (chosen.IsOwnedBy(target.Command))
+                if (chosen.IsOwnedBy(edited.Command))
                     throw new McpException("The command of this key draws this layer and would bring it back. Hide it with Change and visible false.");
                 layers.Remove(chosen);
                 break;
         }
 
-        // Not on the button: that would also show its default state again.
-        target.ActiveState.RewireLayerHandlers();
+        edited.RewireLayerHandlers();
         await Save(deck);
-        return DescribeLayers(target);
+        return DescribeLayers(edited);
 
         // Everything is checked before the first change.
         void CheckLook(LayerBase subject)
@@ -185,7 +186,7 @@ public sealed partial class DeckTools
 
     private const int MaxLayerSize = 500;
 
-    private static IReadOnlyList<LayerSummary> DescribeLayers(TouchButton button) =>
+    private static IReadOnlyList<LayerSummary> DescribeLayers(ButtonState button) =>
     [
         .. (button?.Layers ?? []).Select((l, i) => new LayerSummary(i + 1, l.LayerKind, l.Name, (l as TextLayer)?.Text,
             l is SymbolLayer { IsImageIcon: false } symbol ? symbol.SymbolId : null,
@@ -199,8 +200,8 @@ public sealed partial class DeckTools
             l.PositionX, l.PositionY, l.Rotation, l.Visible, l.IsOwnedBy(button.Command)))
     ];
 
-    /// <summary>The layers of a key, or null when its label and icon already tell everything.</summary>
-    private static IReadOnlyList<LayerSummary> DescribeOtherLayers(TouchButton key)
+    /// <summary>The layers of a state, or null when its label and icon already tell everything.</summary>
+    private static IReadOnlyList<LayerSummary> DescribeOtherLayers(ButtonState key)
     {
         LayerBase label = TouchKeyLook.CaptionOf(key);
         LayerBase icon = TouchKeyLook.IconOf(key);

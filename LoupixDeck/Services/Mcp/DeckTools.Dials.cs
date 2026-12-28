@@ -47,6 +47,7 @@ public sealed partial class DeckTools
         [Description("Clicks needed for one step, 1 to 20.")] int? clicksPerStep = null,
         [Description("Steps for each click, 1 to 20.")] int? stepsPerClick = null,
         [Description("Repeat the step on a fast turn.")] bool? accelerate = null,
+        [Description("Run the command after the ones the gesture already has, instead of replacing them.")] bool append = false,
         [Description(WorkspaceHint)] string workspace = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
     {
@@ -74,6 +75,8 @@ public sealed partial class DeckTools
             && accelerate == null)
             throw new McpException("Nothing to change was given.");
         CommandBinding binding = assignment == null || group ? null : BindingOf(host, assignment);
+        if (append && binding == null)
+            throw new McpException("append needs a single command.");
         if (assignment != null)
             await Approve(host, PlaceOf(deck, slot, dial), assignment);
 
@@ -92,11 +95,14 @@ public sealed partial class DeckTools
         {
             switch (gesture)
             {
-                case DialGesture.Press: target.Command = binding; break;
-                case DialGesture.TurnLeft: target.RotaryLeftCommand = binding; break;
-                case DialGesture.TurnRight: target.RotaryRightCommand = binding; break;
-                case DialGesture.Turn: target.RotaryLeftCommand = target.RotaryRightCommand = binding; break;
-                case DialGesture.StripTap: target.StripTapCommand = binding; break;
+                case DialGesture.Press: target.Command = With(target.Command); break;
+                case DialGesture.TurnLeft: target.RotaryLeftCommand = With(target.RotaryLeftCommand); break;
+                case DialGesture.TurnRight: target.RotaryRightCommand = With(target.RotaryRightCommand); break;
+                case DialGesture.Turn:
+                    target.RotaryLeftCommand = With(target.RotaryLeftCommand);
+                    target.RotaryRightCommand = With(target.RotaryRightCommand);
+                    break;
+                case DialGesture.StripTap: target.StripTapCommand = With(target.StripTapCommand); break;
             }
 
             if (string.IsNullOrEmpty(target.DisplayText))
@@ -119,6 +125,8 @@ public sealed partial class DeckTools
         target.Accelerate = accelerate ?? target.Accelerate;
         await Save(deck);
         return Describe(dial, target, host.Provider.GetRequiredService<ICommandRegistry>());
+
+        CommandBinding With(CommandBinding existing) => append ? new CommandBinding((existing ?? CommandBinding.Empty).Concat(binding)) : binding;
     });
 
     [McpServerTool(Name = "clear_dial", Destructive = true, Idempotent = true, OpenWorld = false)]
@@ -246,6 +254,8 @@ public sealed partial class DeckTools
         [Description("Path from list_actions (control Led), instead of command.")] string action = null,
         [Description("Colour of the light. #000000 is off.")] string color = null,
         [Description("Remove the command and the colour first.")] bool clear = false,
+        [Description("Run the command after the ones already there, instead of replacing them. The look stays.")] bool append = false,
+        [Description("Name of the state to edit, when there are several. Omit for the state shown.")] string state = null,
         [Description(WorkspaceHint)] string workspace = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
     {
@@ -253,6 +263,11 @@ public sealed partial class DeckTools
         DeviceHost host = deck.Host;
         SimpleButton target = FindLed(deck, button);
         Color? light = ParseColor(color);
+        if (state != null && clear)
+            throw new McpException("clear removes every state, so do not give one.");
+        if (append && command == null && action == null)
+            throw new McpException("append needs a command.");
+        StateOf(target, state);
         Assignment assignment = await Resolve(host, command, parameters, action, null, ButtonTargets.SimpleButton);
         if (assignment == null && light == null && !clear)
             throw new McpException("Nothing to change was given.");
@@ -268,11 +283,14 @@ public sealed partial class DeckTools
             throw new McpException("The button is gone. Nothing was changed.");
         if (clear)
             ButtonContentReset.ClearSimpleContent(target);
-        if (assignment != null && !await Assign(host.Provider.GetRequiredService<IPanelAssignmentService>(), assignment, target))
+        ButtonState edited = StateOf(target, state);
+        if (assignment != null && !await AssignTo(host, assignment, target, edited, append))
             throw new McpException("The command cannot be put on this button.");
-        target.ButtonColor = light ?? target.ButtonColor;
+        if (!target.States.Contains(edited))
+            edited = target.ActiveState;
+        edited.LedColor = light ?? edited.LedColor;
         await Save(deck);
-        return Describe(target, button, host.Provider.GetRequiredService<ICommandRegistry>());
+        return Describe(target, button, host.Provider.GetRequiredService<ICommandRegistry>(), edited);
     });
 
     // ───────── Finding them ─────────
@@ -381,7 +399,7 @@ public sealed partial class DeckTools
                 },
                 [.. page.RotaryButtons.Select((d, i) => Describe(i + FirstDialOf(deck.Host, side), d, registry)).Where(static d => !d.IsEmpty)],
                 side == RotarySide.Both ? null : DescribeZones(page, registry),
-                page.StripCanvas?.Layers is { Count: > 0 } ? DescribeLayers(page.StripCanvas) : null)))
+                page.StripCanvas?.Layers is { Count: > 0 } ? DescribeLayers(page.StripCanvas.ActiveState) : null)))
     ];
 
     private static DialSummary DescribeWheel(Deck deck, ICommandRegistry registry) =>
@@ -397,9 +415,17 @@ public sealed partial class DeckTools
             .Select(i => new ZoneSummary(i + 1, Describe(page.GetStripSegmentCommand(i), registry))).Where(static z => z.Commands.Count > 0)
     ];
 
-    private static LedSummary Describe(SimpleButton button, int number, ICommandRegistry registry) =>
-        new(number, button.Id.ToString(), button.ButtonColor.ToString(), Describe(button.Command, registry),
-            button.States.Count > 1 ? [.. button.States.Select(s => Describe(button, s))] : null);
+    private static LedSummary Describe(SimpleButton button, int number, ICommandRegistry registry, ButtonState state = null)
+    {
+        ButtonState described = state ?? button.ActiveState;
+        return new LedSummary(number, button.Id.ToString(), button.States.Count > 1 ? described.Name : null, described.LedColor.ToString(),
+            Describe(described.Command, registry), button.States.Count > 1
+                ? [
+                    .. button.States.Select(s => s == described ? Describe(button, s)
+                        : Describe(button, s) with { Color = s.LedColor.ToString(), Commands = Describe(s.Command, registry) })
+                ]
+                : null);
+    }
 
     /// <summary>Draws the strips of the current dial pages into the picture of a touch page, over the wallpapers of
     /// <paramref name="wallpaperPage"/>.</summary>

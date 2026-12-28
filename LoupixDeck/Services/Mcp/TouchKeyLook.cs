@@ -48,7 +48,7 @@ public sealed record TouchKeyLook
     }
 
     /// <summary>The part this wants to style although <paramref name="key"/> has none, or null.</summary>
-    public string FindMissingPart(TouchButton key)
+    public string FindMissingPart(ButtonState key)
     {
         if ((IconColor != null || IconSize != null || IconX != null || IconY != null)
             && string.IsNullOrEmpty(Icon) && (Icon != null || IconOf(key) == null))
@@ -64,17 +64,30 @@ public sealed record TouchKeyLook
         (int)Math.Round(100 * Math.Max(icon.EffectiveScaleX, icon.EffectiveScaleY));
 
     /// <summary>The caption of <paramref name="key"/> that is its own, not one a command keeps up to date.</summary>
-    public static TextLayer CaptionOf(TouchButton key) =>
+    public static TextLayer CaptionOf(ButtonState key) =>
         key.Layers?.OfType<TextLayer>().FirstOrDefault(static l => !l.IsCommandOwned);
 
-    public static SymbolLayer IconOf(TouchButton key) =>
+    public static SymbolLayer IconOf(ButtonState key) =>
         key.Layers?.OfType<SymbolLayer>().FirstOrDefault(static l => !l.IsCommandOwned);
 
-    /// <summary>Changes the active state of <paramref name="key"/>. Other layers stay.</summary>
-    public void ApplyTo(TouchButton key, int keySize)
+    /// <summary>Changes one state of a key. Other layers stay.</summary>
+    public void ApplyTo(ButtonState key, int keySize)
     {
         TextLayer caption = CaptionOf(key);
         SymbolLayer icon = IconOf(key);
+
+        // Taking a part away leaves the other one where it is.
+        if (Label is { Length: 0 } && caption != null)
+        {
+            key.Layers.Remove(caption);
+            caption = null;
+        }
+
+        if (Icon is { Length: 0 } && icon != null)
+        {
+            key.Layers.Remove(icon);
+            icon = null;
+        }
 
         bool sameParts = (Label == null || (Label.Length > 0) == (caption != null))
                          && (Icon == null || (Icon.Length > 0) == (icon != null));
@@ -135,7 +148,7 @@ public sealed record TouchKeyLook
 
     /// <summary>A caption or icon comes or goes, so both are laid out anew, the way the app does it for
     /// a new command. What stays keeps its content and colour.</summary>
-    private (TextLayer, SymbolLayer) Rebuild(TouchButton key, TextLayer caption, SymbolLayer icon, int keySize)
+    private (TextLayer, SymbolLayer) Rebuild(ButtonState key, TextLayer caption, SymbolLayer icon, int keySize)
     {
         string label = Label ?? caption?.Text ?? string.Empty;
         string symbolId = Icon ?? icon?.SymbolId ?? string.Empty;
@@ -161,8 +174,7 @@ public sealed record TouchKeyLook
             key.Layers.Add(newIcon);
         if (newCaption != null)
             key.Layers.Add(newCaption);
-        // Not on the key: that would also show its default state again.
-        key.ActiveState?.RewireLayerHandlers();
+        key.RewireLayerHandlers();
         return (newCaption, newIcon);
     }
 

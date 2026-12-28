@@ -13,6 +13,12 @@ public sealed record KeyEdit
     [Description("Command name from list_commands.")]
     public string Command { get; init; }
 
+    [Description("Name of the state to edit, on a key with several. Omit for the state shown.")]
+    public string State { get; init; }
+
+    [Description("Run the command after the ones the key already has, instead of replacing them. The look stays.")]
+    public bool Append { get; init; }
+
     [Description("Values for the parameters of command, by name.")]
     public Dictionary<string, string> Parameters { get; init; }
 

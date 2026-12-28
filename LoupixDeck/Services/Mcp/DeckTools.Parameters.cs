@@ -25,15 +25,16 @@ public sealed partial class DeckTools
         [Description("Number of the key, dial or LED button.")] int number,
         [Description("Key, Dial or Led.")] ControlKind control = ControlKind.Key,
         [Description("For a dial: Press, TurnLeft, TurnRight or StripTap.")] DialGesture gesture = DialGesture.Press,
-        [Description("Lists only choices of form fields with this text. For fields where totalChoices is more than what is listed.")] string search = null,
+        [Description("Lists only choices of form fields with this text. Without it a field lists its first 15; totalChoices tells how many there are.")] string search = null,
         [Description("Page number. Omit for the page shown.")] int? page = null,
         [Description("Folder of a key, by name or id.")] string folder = null,
+        [Description("Name of the state of a key or LED button, when there are several. Omit for the state shown.")] string state = null,
         [Description(WorkspaceHint)] string workspace = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi<IReadOnlyList<CommandParameters>>(async () =>
     {
         Deck deck = FindDeck(device, workspace);
         DeviceHost host = deck.Host;
-        CommandSlot slot = FindCommands(deck, control, number, gesture, page, folder);
+        CommandSlot slot = FindCommands(deck, control, number, gesture, page, folder, state);
         List<CommandParameters> commands = [];
         foreach (CommandCall call in slot.Commands)
             commands.Add(Describe(await OpenSegment(host, call), commands.Count + 1, search));
@@ -52,6 +53,7 @@ public sealed partial class DeckTools
         [Description("For a dial: Press, TurnLeft, TurnRight or StripTap.")] DialGesture gesture = DialGesture.Press,
         [Description("Page number. Omit for the page shown.")] int? page = null,
         [Description("Folder of a key, by name or id.")] string folder = null,
+        [Description("Name of the state of a key or LED button, when there are several. Omit for the state shown.")] string state = null,
         [Description(WorkspaceHint)] string workspace = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
     {
@@ -60,7 +62,7 @@ public sealed partial class DeckTools
 
         Deck deck = OpenForEditing(device, workspace);
         DeviceHost host = deck.Host;
-        CommandSlot slot = FindCommands(deck, control, number, gesture, page, folder);
+        CommandSlot slot = FindCommands(deck, control, number, gesture, page, folder, state);
         if (control == ControlKind.Key)
             EnsureEditableKey(deck, page, folder);
         EnsureRange(command, 1, slot.Commands.Count, "command");
@@ -101,7 +103,7 @@ public sealed partial class DeckTools
         EnsureRunning(host);
         if (!deck.Exists)
             throw new McpException("The workspace is gone. Nothing was changed.");
-        CommandSlot now = FindCommands(deck, control, number, gesture, slot.Page, folder);
+        CommandSlot now = FindCommands(deck, control, number, gesture, slot.Page, folder, state);
         if (!ReferenceEquals(now.Owner, slot.Owner) || !Equals(now.Commands, before))
             throw new McpException("The control was changed meanwhile. Nothing was changed.");
         slot.Set(after);
@@ -113,16 +115,22 @@ public sealed partial class DeckTools
 
     // ───────── Helpers ─────────
 
+    /// <summary>A field can offer hundreds, such as every device of a smart home.</summary>
+    private const int MaxChoices = 15;
+
     /// <summary>The commands of one control and how a press runs them.</summary>
     /// <param name="Page">The page they are on, so that it can be found again after waiting.</param>
     private sealed record CommandSlot(LoupedeckButton Owner, CommandBinding Commands, Action<CommandBinding> Set, string Place, int? Page,
         ButtonTargets Target, int? Source = null, int Ticks = 0, string ButtonKey = null);
 
-    private static CommandSlot FindCommands(Deck deck, ControlKind control, int number, DialGesture gesture, int? page, string folder)
+    private static CommandSlot FindCommands(Deck deck, ControlKind control, int number, DialGesture gesture, int? page, string folder,
+        string state = null)
     {
         CommandSlot slot;
         switch (control)
         {
+            case ControlKind.Dial when state != null:
+                throw new McpException("A dial has no states.");
             case ControlKind.Dial:
                 DialSlot found = FindDial(deck, number, page);
                 RotaryButton dial = found.Button;
@@ -140,13 +148,13 @@ public sealed partial class DeckTools
                 break;
             case ControlKind.Led:
                 SimpleButton led = FindLed(deck, number);
-                slot = new CommandSlot(led, led.Command, c => led.Command = c, deck.Prefix + Loc.Tr("Mcp_PlaceLed", number), null,
+                slot = new CommandSlot(led, StateOf(led, state).Command, c => SetCommand(led, StateOf(led, state), c), deck.Prefix + Loc.Tr("Mcp_PlaceLed", number), null,
                     ButtonTargets.SimpleButton, ButtonKey: led.RuntimeKey);
                 break;
             default:
                 TouchButtonPage keys = FindPage(deck, page, folder, forEditing: false);
                 TouchButton key = FindKey(deck, keys, number);
-                slot = new CommandSlot(key, key.Command, c => key.Command = c,
+                slot = new CommandSlot(key, StateOf(key, state).Command, c => SetCommand(key, StateOf(key, state), c),
                     Loc.Tr("Mcp_PlaceKey", PlaceOf(deck, keys), number),
                     page ?? (string.IsNullOrWhiteSpace(folder) ? deck.Workspace.TouchButtonPages.IndexOf(keys) + 1 : 1),
                     ButtonTargets.TouchButton, ButtonKey: key.RuntimeKey);
@@ -154,6 +162,15 @@ public sealed partial class DeckTools
         }
 
         return CommandBinding.IsNullOrEmpty(slot.Commands) ? throw new McpException("There is no command on it.") : slot;
+    }
+
+    private static void SetCommand(StatefulButton button, ButtonState state, CommandBinding commands)
+    {
+        // The button mirrors the command of the state shown.
+        if (state == button.ActiveState)
+            button.Command = commands;
+        else
+            state.Command = commands;
     }
 
     /// <summary>Refuses a key in a folder that belongs to the master of a companion deck.</summary>
@@ -183,7 +200,7 @@ public sealed partial class DeckTools
                             ? [
                                 .. f.Choices.Where(c => string.IsNullOrWhiteSpace(search) || c.Label.Contains(search, StringComparison.OrdinalIgnoreCase)
                                                         || c.Value.Contains(search, StringComparison.OrdinalIgnoreCase))
-                                    .Take(MaxResults).Select(static c => new ChoiceSummary(c.Value, c.Label))
+                                    .Take(string.IsNullOrWhiteSpace(search) ? MaxChoices : MaxResults).Select(static c => new ChoiceSummary(c.Value, c.Label))
                             ]
                             : null, f.IsChoice ? f.Choices.Count : null))
                 ]

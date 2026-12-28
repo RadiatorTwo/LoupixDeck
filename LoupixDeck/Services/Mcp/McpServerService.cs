@@ -147,7 +147,8 @@ public sealed class McpServerService : IMcpServerService
         {
             options.ServerInfo = new() { Name = "LoupixDeck", Version = typeof(McpServerService).Assembly.GetName().Version?.ToString(3) ?? "0" };
             options.ServerInstructions = DeckTools.Instructions;
-        }).WithHttpTransport(static options => options.Stateless = true).WithTools<DeckTools>();
+        }).WithHttpTransport(static options => options.Stateless = true).WithTools<DeckTools>()
+            .WithRequestFilters(static filters => filters.AddCallToolFilter(McpCalls.Filter));
         builder.WebHost.UseKestrelCore().ConfigureKestrel(kestrel =>
         {
             kestrel.AddServerHeader = false;

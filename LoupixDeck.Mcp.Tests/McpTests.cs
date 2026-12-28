@@ -126,15 +126,15 @@ public sealed class McpTests : IDisposable
     public void A_look_resizes_and_moves_only_what_it_names()
     {
         TouchButton key = new(0);
-        new TouchKeyLook { Label = "Light", Icon = "lightbulb", IconColor = Colors.Red }.ApplyTo(key, 90);
-        SymbolLayer icon = TouchKeyLook.IconOf(key);
-        TextLayer label = TouchKeyLook.CaptionOf(key);
+        new TouchKeyLook { Label = "Light", Icon = "lightbulb", IconColor = Colors.Red }.ApplyTo(key.ActiveState, 90);
+        SymbolLayer icon = TouchKeyLook.IconOf(key.ActiveState);
+        TextLayer label = TouchKeyLook.CaptionOf(key.ActiveState);
         double ratio = icon.EffectiveScaleX / icon.EffectiveScaleY;
         int labelY = label.PositionY;
 
-        new TouchKeyLook { IconSize = 80, IconY = -5, TextSize = 30 }.ApplyTo(key, 90);
+        new TouchKeyLook { IconSize = 80, IconY = -5, TextSize = 30 }.ApplyTo(key.ActiveState, 90);
 
-        Assert.Same(icon, TouchKeyLook.IconOf(key));
+        Assert.Same(icon, TouchKeyLook.IconOf(key.ActiveState));
         Assert.Equal(80, TouchKeyLook.SizeOf(icon));
         Assert.Equal(ratio, icon.EffectiveScaleX / icon.EffectiveScaleY, 6);
         Assert.Equal(-5, icon.PositionY);
@@ -154,9 +154,9 @@ public sealed class McpTests : IDisposable
         Assert.Null(new TouchKeyLook { IconSize = 60, IconX = 10, TextSize = 14, TextY = 30 }.FindError(90));
 
         TouchButton empty = new(0);
-        Assert.Equal("icon", new TouchKeyLook { IconSize = 60 }.FindMissingPart(empty));
-        Assert.Equal("label", new TouchKeyLook { TextSize = 14 }.FindMissingPart(empty));
-        Assert.Null(new TouchKeyLook { Icon = "lightbulb", IconSize = 60 }.FindMissingPart(empty));
+        Assert.Equal("icon", new TouchKeyLook { IconSize = 60 }.FindMissingPart(empty.ActiveState));
+        Assert.Equal("label", new TouchKeyLook { TextSize = 14 }.FindMissingPart(empty.ActiveState));
+        Assert.Null(new TouchKeyLook { Icon = "lightbulb", IconSize = 60 }.FindMissingPart(empty.ActiveState));
     }
 
     [Theory]
@@ -179,10 +179,10 @@ public sealed class McpTests : IDisposable
         key.States.Add(on);
         key.SetActiveState(on.Id);
 
-        new TouchKeyLook { Label = "On" }.ApplyTo(key, 90);
+        new TouchKeyLook { Label = "On" }.ApplyTo(key.ActiveState, 90);
 
         Assert.Same(on, key.ActiveState);
-        Assert.Equal("On", TouchKeyLook.CaptionOf(key).Text);
+        Assert.Equal("On", TouchKeyLook.CaptionOf(key.ActiveState).Text);
     }
 
     private static Macro ParseSteps(string steps) => MacroSteps.Parse(new MacroManager(new MacroGlobalVariables()), "Test", steps);
@@ -242,5 +242,34 @@ public sealed class McpTests : IDisposable
 
         Assert.Contains("Ctrl+C", steps);
         Assert.Equal(steps, MacroSteps.Format(macros, ParseSteps(steps)));
+    }
+
+    [Fact]
+    public void Removing_the_label_or_the_icon_leaves_the_other_where_it_is()
+    {
+        ButtonState key = new TouchButton(0).ActiveState;
+        new TouchKeyLook { Label = "Light", Icon = "lightbulb", IconSize = 38, IconY = -18 }.ApplyTo(key, 90);
+        new TouchKeyLook { Label = "" }.ApplyTo(key, 90);
+        Assert.Null(TouchKeyLook.CaptionOf(key));
+        Assert.Equal((38, -18), (TouchKeyLook.SizeOf(TouchKeyLook.IconOf(key)), TouchKeyLook.IconOf(key).PositionY));
+
+        new TouchKeyLook { Label = "Light", TextSize = 11, TextY = 30 }.ApplyTo(key, 90);
+        new TouchKeyLook { Icon = "" }.ApplyTo(key, 90);
+        Assert.Null(TouchKeyLook.IconOf(key));
+        Assert.Equal((11, 30), (TouchKeyLook.CaptionOf(key).TextSize, TouchKeyLook.CaptionOf(key).PositionY));
+    }
+
+    [Theory]
+    [InlineData("""{"key":1,"edits":[{"key":2,"parameters":{"any":"x"}}]}""", null)]
+    [InlineData("""{"target":1}""", "There is no field 'target'. Allowed: key, edits.")]
+    [InlineData("""{"edits":[{"key":2},{"kee":2}]}""", "There is no field 'kee' in edits[1]. Allowed: key, parameters.")]
+    public void Unknown_fields_are_found_also_inside_a_list(string arguments, string problem)
+    {
+        const string schema = """
+            {"type":"object","properties":{"key":{"type":"integer"},"edits":{"type":"array","items":{"type":"object","properties":
+            {"key":{"type":"integer"},"parameters":{"type":"object","additionalProperties":{"type":"string"}}}}}}}
+            """;
+        Assert.Equal(problem, McpCalls.FindUnknown(System.Text.Json.JsonDocument.Parse(schema).RootElement,
+            System.Text.Json.JsonDocument.Parse(arguments).RootElement));
     }
 }
