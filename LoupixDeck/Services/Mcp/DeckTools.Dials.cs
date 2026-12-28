@@ -428,7 +428,7 @@ public sealed partial class DeckTools
             Describe(described.Command, lookup), button.States.Count > 1
                 ? [
                     .. button.States.Select(s => s == described ? Describe(button, s)
-                        : Describe(button, s) with { Color = s.LedColor.ToString(), Commands = Describe(s.Command, lookup) })
+                        : Describe(button, s) with { Color = s.LedColor.ToString(), Commands = OtherCommands(s, described, lookup) })
                 ]
                 : null);
     }

@@ -67,6 +67,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
     [McpServerTool(Name = "get_layout", ReadOnly = true, OpenWorld = false)]
     [Description("Returns the profiles and workspaces of a deck, and the content of one workspace: touch pages, folders, " +
                  "dial pages and LED buttons. What is not listed is empty. A command with a problem does nothing when pressed. " +
+                 "A state listed without commands has the same ones as its button. " +
                  "Narrow it down with page, key and folder when you need only a part. " +
                  "Icon sizes are percent of the key, label sizes pixels, x and y pixels from the centre of the key.")]
     public Task<DeckLayout> GetLayout(
@@ -839,7 +840,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
                     .. key.States.Select(s => brief || s == described ? Describe(key, s) : Describe(key, s) with
                     {
                         Label = DescribeLabel(s), Icon = DescribeIcon(s), Color = s.BackgroundEnabled ? s.BackColor.ToString() : null,
-                        Commands = Describe(s.Command, lookup), Layers = DescribeOtherLayers(s)
+                        Commands = OtherCommands(s, described, lookup), Layers = DescribeOtherLayers(s)
                     })
                 ]
                 : null,
@@ -859,6 +860,10 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         state.Transition?.Kind == StateTransitionKind.Specific
             ? button.States.FirstOrDefault(s => s.Id == state.Transition.TargetStateId)?.Name
             : state.Transition?.Kind.ToString());
+
+    /// <summary>The commands of a state, or null when they are the same as those of the state described before it.</summary>
+    private static IReadOnlyList<AssignedCommand> OtherCommands(ButtonState state, ButtonState described, Lookup lookup) =>
+        (state.Command ?? CommandBinding.Empty).Equals(described.Command ?? CommandBinding.Empty) ? null : Describe(state.Command, lookup);
 
     private static IReadOnlyList<AssignedCommand> Describe(CommandBinding commands, Lookup lookup) =>
         [.. (commands ?? CommandBinding.Empty).Select(c => Describe(c, lookup))];
@@ -941,7 +946,7 @@ public sealed record KeySummary(int Key, string State, LabelSummary Label, IconS
     IReadOnlyList<AssignedCommand> Commands, IReadOnlyList<StateSummary> States, IReadOnlyList<LayerSummary> Layers);
 
 /// <summary>One of several looks and commands of a key or LED button. AfterPress is what a press switches to. The look and
-/// commands are given for the states the button itself does not describe already; Color is the background or the light.</summary>
+/// commands are given for the states the button itself does not describe already, commands only when they differ; Color is the background or the light.</summary>
 public sealed record StateSummary(string Name, bool Shown, bool Default, string AfterPress, LabelSummary Label = null,
     IconSummary Icon = null, string Color = null, IReadOnlyList<AssignedCommand> Commands = null, IReadOnlyList<LayerSummary> Layers = null);
 
