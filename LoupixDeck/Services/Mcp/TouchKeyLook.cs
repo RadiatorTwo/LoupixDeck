@@ -104,8 +104,8 @@ public sealed record TouchKeyLook
             if (Label != null)
             {
                 caption.Name = caption.Text = Label;
-                // A layer that shows a live value would go on drawing that instead.
-                if (caption.IsDynamicText)
+                // A layer that shows a live value or the text of a command would go on drawing that instead.
+                if (caption.TextSource != TextSource.Static)
                     caption.TextSource = TextSource.Static;
             }
             if (TextColor is { } textColor)
