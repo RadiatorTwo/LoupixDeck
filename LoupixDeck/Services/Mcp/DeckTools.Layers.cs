@@ -234,6 +234,8 @@ public sealed partial class DeckTools
                     throw new McpException("Give one of image, icon and text.");
                 chosen = edit.Image != null ? new ImageLayer() : edit.Icon != null ? new SymbolLayer()
                     : new TextLayer { BoxWidth = width, FontFamily = TextFontSettings.DefaultFamily };
+                // The defaults may turn on the gradient, shadow or outline that the edit only adjusts.
+                LayerDefaults.ApplyIconStyle(chosen as SymbolLayer);
                 CheckLook(chosen);
                 switch (chosen)
                 {
