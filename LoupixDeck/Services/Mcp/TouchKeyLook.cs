@@ -133,7 +133,8 @@ public sealed record TouchKeyLook
                 icon.FitScaleToGlyph(size);
             }
 
-            if (!ownName)
+            // An icon from an icon pack has no symbol to be named after.
+            if (!ownName && (!icon.IsImageIcon || caption is { Text.Length: > 0 }))
                 icon.Name = caption is { Text.Length: > 0 } ? caption.Text : icon.SymbolId;
 
             if (IconColor is { } iconColor)
