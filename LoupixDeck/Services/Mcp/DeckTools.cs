@@ -121,18 +121,24 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
     public Task<SearchResult<CommandSummary>> ListCommands(
         [Description("Words to look for in name, group and description. Omit for all.")] string search = null,
         [Description("The kind of control the command is for.")] ControlKind control = ControlKind.Key,
-        [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(() =>
+        [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
     {
         DeviceHost host = FindDevice(device);
         IServiceProvider services = host.Provider;
         ICommandParameterOptions options = services.GetRequiredService<ICommandParameterOptions>();
         ICommandRegistry registry = services.GetRequiredService<ICommandRegistry>();
-        return Limit(registry.GetAll()
+        SearchResult<CommandSummary> found = Limit(registry.GetAll()
             .Where(c => c.Info != null && (IdCommands.Contains(c.CommandName) || (!c.HiddenFromMenu && !c.Info.Hidden)) && WorksOn(host, c, TargetOf(control))
                         && Matches(search, c.CommandName, c.Info.DisplayName, c.Info.Group, c.Info.Description))
             .Select(c => new CommandSummary(c.CommandName, c.Info.DisplayName, c.Info.Group, c.Info.Description,
                 c.Info.OwnerPluginId, GuardedCommands.Contains(registry, c.CommandName),
                 [.. c.Info.Parameters.Select(p => Describe(p, options))])), MaxResults);
+        if (found.Total > 0)
+            return found;
+
+        // Single lights or scenes are only among the actions, and agents tend to stop at this list.
+        int actions = (await LoadActions(host, TargetOf(control))).Count(a => Matches(search, a.Path));
+        return actions == 0 ? found : found with { Hint = $"No command found, but list_actions has {actions} for this search." };
     });
 
     [McpServerTool(Name = "list_actions", ReadOnly = true, OpenWorld = false)]
@@ -957,4 +963,4 @@ public sealed record ParameterSummary(string Name, string Type, string Default, 
 public sealed record ActionSummary(string Path, string Command, string Description);
 
 /// <summary>The first results, and how many there are in total.</summary>
-public sealed record SearchResult<T>(int Total, IReadOnlyList<T> Items);
+public sealed record SearchResult<T>(int Total, IReadOnlyList<T> Items, string Hint = null);
