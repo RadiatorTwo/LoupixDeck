@@ -166,8 +166,6 @@ public sealed partial class DeckTools
         string plugin = changes.ScreensaverPlugin == null ? null
             : host.Provider.GetRequiredService<IScreensaverProviderRegistry>().Get(changes.ScreensaverPlugin)?.Id
               ?? throw new McpException($"There is no screensaver '{changes.ScreensaverPlugin}'. Use list_plugins.");
-        if (plugin != null)
-            EnsureEnabled(host, p => p.ScreensaverProviders.Any(s => s.Id == plugin), "screensaver");
         bool hasContent = plugin != null || !string.IsNullOrEmpty(changes.ScreensaverVideo)
             || (changes.ScreensaverVideo == null && !string.IsNullOrEmpty(
                 config.ScreensaverSource == ScreensaverSourceKind.Plugin ? config.ScreensaverPluginId : config.ScreensaverVideoPath));
@@ -215,7 +213,7 @@ public sealed partial class DeckTools
     [McpServerTool(Name = "list_plugins", ReadOnly = true, OpenWorld = false)]
     [Description("Lists the installed plugins with their state, and the side strips and screensavers they offer. " +
                  "Their commands are in list_commands and list_actions. A plugin is enabled for each deck by the user in the " +
-                 "settings; one that is not enabled offers this deck nothing.")]
+                 "settings; the commands and actions of one that is not enabled are not offered on this deck.")]
     public Task<IReadOnlyList<PluginSummary>> ListPlugins(
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi<IReadOnlyList<PluginSummary>>(() =>
     {
@@ -234,15 +232,6 @@ public sealed partial class DeckTools
     /// <summary>Plugins are loaded once for all decks; each deck uses the ones enabled for it.</summary>
     private static bool IsEnabled(DeviceHost host, string pluginId) =>
         host.Controller.Config.EnabledPlugins?.Any(id => string.Equals(id, pluginId, StringComparison.OrdinalIgnoreCase)) == true;
-
-    /// <summary>Refuses a strip or screensaver whose plugin this deck does not use, since it would stay empty.</summary>
-    private static void EnsureEnabled(DeviceHost host, Func<LoadedPlugin, bool> offers, string what)
-    {
-        LoadedPlugin owner = host.Provider.GetRequiredService<IPluginManager>().Plugins.FirstOrDefault(offers);
-        if (owner != null && !IsEnabled(host, owner.Manifest?.Id))
-            throw new McpException($"The plugin '{owner.Manifest?.Name}' of this {what} is not enabled on this deck. " +
-                                   "The user enables it in the settings under Plugins.");
-    }
 
     /// <summary>The pattern of that name; null when none is asked for.</summary>
     private static byte? VibrationOf(DeviceHost host, string name)
@@ -375,7 +364,7 @@ public sealed record DeckSettings
     };
 }
 
-/// <summary>Enabled says whether this deck uses the plugin.</summary>
+/// <summary>Enabled says whether this deck offers the commands of the plugin.</summary>
 public sealed record PluginSummary(string Id, string Name, string Version, string Status, bool Enabled, string Problem,
     IReadOnlyList<OfferSummary> Strips, IReadOnlyList<OfferSummary> Screensavers);
 

@@ -161,10 +161,8 @@ public sealed partial class DeckTools
         if (mode == StripContent.Plugin)
         {
             string id = plugin ?? target.StripPluginId;
-            string strip = host.Provider.GetRequiredService<ISideStripProviderRegistry>().Get(id ?? string.Empty)?.Id
-                           ?? throw new McpException($"There is no strip plugin '{id}'. Use list_plugins.");
-            EnsureEnabled(host, p => p.SideStripProviders.Any(s => s.Id == strip), "strip");
-            target.StripPluginId = strip;
+            target.StripPluginId = host.Provider.GetRequiredService<ISideStripProviderRegistry>().Get(id ?? string.Empty)?.Id
+                                   ?? throw new McpException($"There is no strip plugin '{id}'. Use list_plugins.");
         }
         else if (plugin != null)
         {
