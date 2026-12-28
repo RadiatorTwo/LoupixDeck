@@ -108,6 +108,66 @@ public static class DeckDockLayout
             screens.Any(s => s.ContainsExclusive(across));
     }
 
+    /// <summary>Where an invisible window has to be that notices the pointer at the outer edge of a hidden bar.
+    /// It takes the clicks there, so it is no larger than needed.</summary>
+    /// <param name="edge">The edge the bar is docked to.</param>
+    /// <param name="bar">The bar.</param>
+    /// <param name="screen">The bounds of the screen of the bar.</param>
+    /// <param name="screens">The bounds of all screens.</param>
+    /// <param name="scaling">The scaling of the screen of the bar.</param>
+    public static PixelRect Trap(DeckDock edge, PixelRect bar, PixelRect screen, IReadOnlyList<PixelRect> screens, double scaling)
+    {
+        const int AtEnd = 2;
+        // Larger where nothing stops the pointer, which is at a panel or another screen.
+        const double InTheWay = 5;
+
+        PixelRect beyond = edge switch
+        {
+            DeckDock.Top => new PixelRect(bar.X, screen.Y - 1, bar.Width, 1),
+            DeckDock.Bottom => new PixelRect(bar.X, screen.Bottom, bar.Width, 1),
+            DeckDock.Left => new PixelRect(screen.X - 1, bar.Y, 1, bar.Height),
+            _ => new PixelRect(screen.Right, bar.Y, 1, bar.Height)
+        };
+        bool stops = Bar(edge, screen, 1).Intersects(bar) && !screens.Any(s => s.Intersects(beyond));
+        return Bar(edge, bar, stops ? AtEnd : (int)Math.Ceiling(InTheWay * scaling));
+    }
+
+    /// <summary>The part of a screen its panels leave free, from what the compositor says in coordinates of its
+    /// own. X11 windows see the same screens, enlarged by one factor and starting at zero.</summary>
+    /// <param name="screen">The bounds of the screen.</param>
+    /// <param name="screens">The bounds of all screens.</param>
+    /// <param name="areas">Each screen with its free part, as the compositor sees them.</param>
+    /// <returns>Null when the screen is not among them.</returns>
+    public static PixelRect? FreePart(PixelRect screen, IReadOnlyList<PixelRect> screens, IReadOnlyList<(PixelRect Screen, PixelRect Free)> areas)
+    {
+        if (areas.Count == 0 || screens.Count == 0)
+            return null;
+
+        PixelRect seen = screens.Aggregate(static (a, b) => a.Union(b));
+        PixelRect told = areas.Select(static a => a.Screen).Aggregate(static (a, b) => a.Union(b));
+        if (told.Width <= 0 || told.Height <= 0)
+            return null;
+
+        double factor = (double)seen.Width / told.Width;
+        foreach ((PixelRect from, PixelRect free) in areas)
+        {
+            PixelPoint center = new(
+                seen.X + (int)((from.X + (from.Width / 2.0) - told.X) * factor),
+                seen.Y + (int)((from.Y + (from.Height / 2.0) - told.Y) * factor));
+            if (!screen.ContainsExclusive(center))
+                continue;
+
+            // By the space that is taken at each side, so that rounding leaves no gap at a side without a panel.
+            return Sides(
+                screen.X + (int)Math.Ceiling((free.X - from.X) * factor),
+                screen.Y + (int)Math.Ceiling((free.Y - from.Y) * factor),
+                screen.Right - (int)Math.Ceiling((from.Right - free.Right) * factor),
+                screen.Bottom - (int)Math.Ceiling((from.Bottom - free.Bottom) * factor));
+        }
+
+        return null;
+    }
+
     /// <summary>The part of a working area that is left for one more bar. The working area may or may not
     /// leave out the docked decks already, depending on when it was read.</summary>
     /// <param name="screen">The bounds of the screen.</param>

@@ -133,4 +133,35 @@ public sealed class DeckDockLayoutTests
         File.WriteAllText(path, File.ReadAllText(path).Replace("\"left\"", "\"middle\""));
         Assert.Equal(DeckDock.None, new RemoteDeviceStore(path).Devices.Single().Window.DockEdge);
     }
+
+    [Fact]
+    public void TheTrapIsThinWhereThePointerStops()
+    {
+        Assert.Equal(new PixelRect(0, 1078, 1920, 2),
+            DeckDockLayout.Trap(DeckDock.Bottom, new PixelRect(0, 880, 1920, 200), Main, [Main, Second], 1));
+        Assert.Equal(new PixelRect(0, 0, 2, 1080),
+            DeckDockLayout.Trap(DeckDock.Left, new PixelRect(0, 0, 200, 1080), Main, [Main, Second], 2));
+        // Another screen adjoins.
+        Assert.Equal(new PixelRect(1910, 0, 10, 1080),
+            DeckDockLayout.Trap(DeckDock.Right, new PixelRect(1720, 0, 200, 1080), Main, [Main, Second], 2));
+        // A panel lies between the bar and the edge, so the trap lies beside the panel and not on it.
+        Assert.Equal(new PixelRect(0, 1031, 1920, 5),
+            DeckDockLayout.Trap(DeckDock.Bottom, new PixelRect(0, 836, 1920, 200), Main, [Main], 1));
+    }
+
+    [Fact]
+    public void TheFreePartFollowsTheScalingOfTheCompositor()
+    {
+        // Two screens at 150 %: X11 sees them larger. A panel of 40 at the bottom of the second.
+        PixelRect first = new(0, 0, 2880, 1620);
+        PixelRect second = new(2880, 0, 1920, 1080);
+        (PixelRect, PixelRect)[] areas =
+        [
+            (new PixelRect(0, 0, 1920, 1080), new PixelRect(0, 0, 1920, 1080)),
+            (new PixelRect(1920, 0, 1280, 720), new PixelRect(1920, 0, 1280, 680))
+        ];
+        Assert.Equal(first, DeckDockLayout.FreePart(first, [first, second], areas));
+        Assert.Equal(new PixelRect(2880, 0, 1920, 1020), DeckDockLayout.FreePart(second, [first, second], areas));
+        Assert.Null(DeckDockLayout.FreePart(first, [first], []));
+    }
 }

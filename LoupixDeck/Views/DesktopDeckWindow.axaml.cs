@@ -175,7 +175,8 @@ public partial class DesktopDeckWindow : Window
         if (service.Desktop.Open(id) is not { } client)
             return;
 
-        DesktopDeckViewModel viewModel = new(service, id, client, ScreenEdgeReservation.IsSupported);
+        DesktopDeckViewModel viewModel = new(service, id, client, ScreenEdgeReservation.IsSupported, ScreenEdgeReservation.CanReserve,
+            ScreenEdgeReservation.IsOnTopByItself);
         DesktopDeckWindow window = new(service, viewModel);
         if (window._dock == DeckDock.None)
             window.Place(service.Desktop.WindowOf(id), client.Link.Shape);
