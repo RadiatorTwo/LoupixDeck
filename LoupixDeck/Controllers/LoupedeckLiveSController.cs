@@ -1432,6 +1432,10 @@ public partial class LoupedeckLiveSController(
 
         var side = ToRotarySide(e.Side);
 
+        // The finger belongs to a plugin that claimed its touch (#844): its way along the strip is
+        // no swipe.
+        if (IsStripTouchClaimed(side)) return;
+
         // A plugin-override strip owns its gestures: the provider decides whether to
         // page (via the context callbacks) or consume the swipe. Inside a folder that is the
         // folder's own strip session.
@@ -1900,6 +1904,9 @@ public partial class LoupedeckLiveSController(
         DetachStripAt(1);
         DetachSegmentAt(0);
         DetachSegmentAt(1);
+        // An exclusive provider is not detached, but it loses a strip touch all the same when the
+        // strips go dark or are taken over (#844).
+        StripTouches.Revalidate();
     }
 
     /// <summary>
@@ -2032,6 +2039,8 @@ public partial class LoupedeckLiveSController(
     private void DetachStripAt(int idx)
     {
         var session = _stripSession[idx];
+        // A touch the session follows ends here, while the session can still be told (#844).
+        StripTouches.CancelFor(session);
         _stripSession[idx] = null;
         _stripProvider[idx] = null;
         _stripPage[idx] = null;
@@ -2609,9 +2618,13 @@ public partial class LoupedeckLiveSController(
         {
             // A side-strip swipe-follow drag commits/snaps-back (or taps) on release;
             // non-animated strips (plugin-override / single-page segmented) resolve their
-            // deferred tap-vs-swipe here so a swipe doesn't fire the strip command.
-            HandleStripDragEnd(e.ChangedTouch);
-            HandleStripTapEnd(e.ChangedTouch);
+            // deferred tap-vs-swipe here so a swipe doesn't fire the strip command. A touch a
+            // plugin claimed (#844) is neither: the plugin got its end frame.
+            if (!EndStripTouch(e.ChangedTouch))
+            {
+                HandleStripDragEnd(e.ChangedTouch);
+                HandleStripTapEnd(e.ChangedTouch);
+            }
 
             foreach (var touch in e.Touches)
             {
@@ -2630,6 +2643,10 @@ public partial class LoupedeckLiveSController(
             return;
 
         if (StopFullDisplayOnInput()) return;
+
+        // A plugin that follows the finger on a side strip (#844) sees the frame first. Once it has
+        // claimed the touch, nothing below runs for that finger, wherever it slides to.
+        if (OfferStripTouch(e)) return;
 
         // Exclusive mode freezes folder navigation, so the folder path only applies when
         // no provider is active at all. Slots the provider does not claim (#127) fall
@@ -3024,6 +3041,8 @@ public partial class LoupedeckLiveSController(
         {
             RefreshDialValues();
             UpdateRemotePages();
+            // The strips may have changed hands; a touch followed by the previous owner ends (#844).
+            StripTouches.Revalidate();
         }
 
         // A takeover that claims the side displays owns the strips too: stop any

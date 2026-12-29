@@ -1256,6 +1256,7 @@ public class LoupedeckDevice
             Target = GetTarget(x, y)
         };
 
+        bool began = false;
         if (eventType == Constants.TouchEventType.TOUCH_END)
         {
             _touches.Remove(touchId);
@@ -1271,6 +1272,7 @@ public class LoupedeckDevice
         {
             if (!_touches.ContainsKey(touchId))
             {
+                began = true;
                 eventType = Constants.TouchEventType.TOUCH_START;
                 if (HasSideStrips)
                     _touchStarts[touchId] = (x, y);
@@ -1282,7 +1284,8 @@ public class LoupedeckDevice
         {
             EventType = eventType,
             Touches = _touches.Values.ToList(),
-            ChangedTouch = touch
+            ChangedTouch = touch,
+            Began = began
         });
     }
 
