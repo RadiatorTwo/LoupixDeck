@@ -76,6 +76,12 @@ var razerGeom = (VW: 900, VH: 600, BX: 80, BY: 50, BW: 740, BH: 505, BR: 42);
 // (19 mm) at 114 units. See RazerStreamControllerXLayout.axaml, which places the bezel and
 // the keys on the same scale.
 var razerXGeom = (VW: 720, VH: 520, BX: 27, BY: 14, BW: 666, BH: 492, BR: 46);
+// MX Creative Keypad: a plain rounded slab, taller than wide. Nobody measured the device for
+// this: 405 x 477 units is three key caps of 105 with gaps of 15, a row of buttons 69 high
+// below them and margins of 30 at the sides and 24 above and below, which comes close to the
+// 77.9 x 91.7 mm the manufacturer states. The space around the body is the one the Razer X
+// leaves for its shadow. See MxCreativeKeypadLayout.axaml, which places the keys on this scale.
+var mxKeypadGeom = (VW: 459, VH: 505, BX: 27, BY: 14, BW: 405, BH: 477, BR: 34);
 
 string texDark = Path.Combine(toolDir, "texture-no-light.png");
 string texLight = Path.Combine(toolDir, "texture-light.png");
@@ -114,6 +120,16 @@ var allVariants = new Dictionary<string, Variant>
         Output: Path.Combine(assetsDir, "razer-x-gehaeuse-light.svg"),
         Dark: 0.92, Grain: 0.5,
         BodyFill: "#d9d9d9", VignetteScale: 0.55, SheenScale: 0.5, Geom: razerXGeom),
+    ["mx-keypad-dark"] = new(
+        Name: "mx-keypad-dark", Input: texDark,
+        Output: Path.Combine(assetsDir, "mx-keypad-gehaeuse.svg"),
+        Dark: 0.6, Grain: 0.5,
+        BodyFill: "#151414", VignetteScale: 1.0, SheenScale: 1.0, Geom: mxKeypadGeom),
+    ["mx-keypad-light"] = new(
+        Name: "mx-keypad-light", Input: texLight,
+        Output: Path.Combine(assetsDir, "mx-keypad-gehaeuse-light.svg"),
+        Dark: 0.92, Grain: 0.5,
+        BodyFill: "#d9d9d9", VignetteScale: 0.55, SheenScale: 0.5, Geom: mxKeypadGeom),
 };
 
 // Group selectors expand to one or more concrete variants; single names map 1:1.
@@ -122,7 +138,12 @@ string[] selected = opts.Variant switch
     "both" => ["dark", "light"],
     "razer" => ["razer-dark", "razer-light"],
     "razer-x" => ["razer-x-dark", "razer-x-light"],
-    "all" => ["dark", "light", "razer-dark", "razer-light", "razer-x-dark", "razer-x-light"],
+    "mx-keypad" => ["mx-keypad-dark", "mx-keypad-light"],
+    "all" =>
+    [
+        "dark", "light", "razer-dark", "razer-light", "razer-x-dark", "razer-x-light",
+        "mx-keypad-dark", "mx-keypad-light"
+    ],
     _ => [opts.Variant],
 };
 var variants = selected.Select(n => allVariants[n]).ToList();
@@ -317,11 +338,13 @@ static Options? ParseArgs(string[] args)
                 o.Variant = Next().ToLowerInvariant();
                 if (o.Variant is not ("dark" or "light" or "both"
                     or "razer-dark" or "razer-light" or "razer"
-                    or "razer-x-dark" or "razer-x-light" or "razer-x" or "all"))
+                    or "razer-x-dark" or "razer-x-light" or "razer-x"
+                    or "mx-keypad-dark" or "mx-keypad-light" or "mx-keypad" or "all"))
                 {
                     throw new ArgumentException(
                         "--variant must be dark, light, both, razer-dark, razer-light, razer, "
-                        + "razer-x-dark, razer-x-light, razer-x or all");
+                        + "razer-x-dark, razer-x-light, razer-x, mx-keypad-dark, mx-keypad-light, "
+                        + "mx-keypad or all");
                 }
 
                 break;
@@ -332,7 +355,7 @@ static Options? ParseArgs(string[] args)
             case "--grain": o.Grain = double.Parse(Next(), CultureInfo.InvariantCulture); break;
             case "-h" or "--help":
                 Console.WriteLine("Regenerates the device body SVGs (Live S + Razer, Dark + Light) from matte textures.");
-                Console.WriteLine("Options: --variant <dark|light|both|razer-dark|razer-light|razer|razer-x-dark|razer-x-light|razer-x|all> --input <path> --output <path> --width <int> --dark <0..1> --grain <0..1>");
+                Console.WriteLine("Options: --variant <dark|light|both|razer-dark|razer-light|razer|razer-x-dark|razer-x-light|razer-x|mx-keypad-dark|mx-keypad-light|mx-keypad|all> --input <path> --output <path> --width <int> --dark <0..1> --grain <0..1>");
                 Console.WriteLine("Defaults reproduce the committed SVGs (width 1100; dark 0.6/grain 0.5 for dark, dark 0.92/grain 0.5 for light).");
                 return null;
             default:
