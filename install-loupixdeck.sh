@@ -381,7 +381,8 @@ if [ -d /etc/udev/rules.d ]; then
 # (/dev/ttyACM*), so EVERY supported VID/PID needs a 'tty' rule — without it,
 # opening the port fails for a user who is not in the 'dialout' group. The 'usb'
 # rule grants access to the raw USB node used for detection/hot-plug. Keep this
-# list in sync with DeviceRegistry.SupportedDevices.
+# list in sync with DeviceRegistry.SupportedDevices. A device that is driven over
+# USB HID has no serial port and gets a 'hidraw' rule instead.
 
 # Loupedeck Live (2ec2:0004)
 SUBSYSTEM=="usb", ATTRS{idVendor}=="2ec2", ATTRS{idProduct}=="0004", MODE="0666"
@@ -404,6 +405,9 @@ SUBSYSTEM=="tty", ATTRS{idVendor}=="1532", ATTRS{idProduct}=="0d09", MODE="0666"
 # The X also needs its HID interface readable: its firmware stalls the serial key frames
 # until the HID reports are drained, and on Linux only LoupixDeck does that.
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1532", ATTRS{idProduct}=="0d09", MODE="0666"
+# MX Creative Keypad (046d:c354). Driven over USB HID alone, so it needs only its hidraw
+# nodes. Experimental: this rule was never tried with a device.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="046d", ATTRS{idProduct}=="c354", MODE="0666"
 # uinput – virtual keyboard/mouse for macro execution (granted to the 'input' group)
 KERNEL=="uinput", SUBSYSTEM=="misc", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"
 EOF
