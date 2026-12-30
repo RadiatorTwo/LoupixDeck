@@ -79,7 +79,7 @@ public sealed class MxCreativeKeypadDevice : LoupedeckDevice
         : base(null, path, 0, autoConnect: false, reconnectInterval)
     {
         _virtual = VirtualDevice.IsVirtualPort(path);
-        _serial = MxKeypadPort.SerialOf(path);
+        _serial = HidPort.SerialOf(path);
         _createTransport = createTransport ?? (() => new HidSharpMxKeypadTransport(_serial));
         _options = options;
         _screen = _virtual ? null : new MxKeypadScreen();

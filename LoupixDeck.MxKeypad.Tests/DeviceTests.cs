@@ -2,6 +2,7 @@ using LoupixDeck.LoupedeckDevice;
 using LoupixDeck.LoupedeckDevice.Device;
 using LoupixDeck.LoupedeckDevice.MxKeypad;
 using LoupixDeck.Registry;
+using LoupixDeck.Utils;
 using SkiaSharp;
 using static LoupixDeck.MxKeypad.Tests.SessionTests;
 
@@ -12,7 +13,7 @@ namespace LoupixDeck.MxKeypad.Tests;
 /// </summary>
 public class DeviceTests
 {
-    private const string Port = "hid:046d:c354";
+    private static readonly string Port = HidPort.For("046d", "c354");
     private const int ReconnectMs = 60;
 
     private static MxCreativeKeypadDevice Start(FakeKeypad keypad, MxKeypadOptions options = null) =>
@@ -109,15 +110,19 @@ public class DeviceTests
     [Fact]
     public void The_port_name_carries_the_serial_number()
     {
-        Assert.Equal("hid:046d:c354", MxKeypadPort.For(null));
-        Assert.Equal("hid:046d:c354:2504ABC", MxKeypadPort.For(" 2504ABC "));
-        Assert.Null(MxKeypadPort.SerialOf("hid:046d:c354"));
-        Assert.Equal("2504ABC", MxKeypadPort.SerialOf("hid:046d:c354:2504ABC"));
-        Assert.Null(MxKeypadPort.SerialOf("COM4"));
-        Assert.Null(MxKeypadPort.SerialOf("virtual:mx-creative-keypad"));
-        Assert.Null(MxKeypadPort.SerialOf(null));
-        Assert.True(MxKeypadPort.IsHidPort("HID:046d:c354"));
-        Assert.False(MxKeypadPort.IsHidPort("/dev/ttyACM0"));
+        Assert.Equal("hid:046d:c354", HidPort.For("046D", "C354"));
+        Assert.Equal("hid:046d:c354", HidPort.For("046d", "c354", "  "));
+        Assert.Equal("hid:046d:c354:2504ABC", HidPort.For("046d", "c354", " 2504ABC "));
+        Assert.Null(HidPort.SerialOf("hid:046d:c354"));
+        Assert.Null(HidPort.SerialOf("hid:046d:c354:"));
+        Assert.Equal("2504ABC", HidPort.SerialOf("hid:046d:c354:2504ABC"));
+        Assert.Equal("a:b", HidPort.SerialOf("hid:046d:c354:a:b"));
+        Assert.Null(HidPort.SerialOf("COM4"));
+        Assert.Null(HidPort.SerialOf("virtual:mx-creative-keypad"));
+        Assert.Null(HidPort.SerialOf(null));
+        Assert.True(HidPort.IsHidPort("HID:046d:c354"));
+        Assert.False(HidPort.IsHidPort("/dev/ttyACM0"));
+        Assert.False(HidPort.IsHidPort(null));
     }
 
     [Fact]
