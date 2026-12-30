@@ -50,8 +50,8 @@ public sealed class FakeKeypad : IMxKeypadTransport
     /// <summary>How many of the next images are answered with "busy" and not shown.</summary>
     public int BusyAnswers { get; set; }
 
-    /// <summary>Images that hold more than this many packets are answered with "busy".</summary>
-    public int MaxPacketsAccepted { get; set; } = int.MaxValue;
+    /// <summary>Images wider than this are answered with "busy", as if the keypad only took single keys.</summary>
+    public int MaxWidthAccepted { get; set; } = int.MaxValue;
 
     /// <summary>Image packets get no answer.</summary>
     public bool SilentImages { get; set; }
@@ -251,6 +251,13 @@ public sealed class FakeKeypad : IMxKeypadTransport
             return Screen.GetPixel(x, y);
     }
 
+    /// <summary>Changes how the keypad behaves while the driver is using it.</summary>
+    public void Change(Action<FakeKeypad> change)
+    {
+        lock (_gate)
+            change(this);
+    }
+
     /// <summary>A copy of what was recorded so far, safe to look at while the driver keeps writing.</summary>
     public T Snapshot<T>(Func<FakeKeypad, T> read)
     {
@@ -385,7 +392,7 @@ public sealed class FakeKeypad : IMxKeypadTransport
         {
             long now = Environment.TickCount64;
             bool tooFast = MinImageIntervalMs > 0 && now - _lastImageTicks < MinImageIntervalMs;
-            bool busy = tooFast || number > MaxPacketsAccepted;
+            bool busy = tooFast || _target.Width > MaxWidthAccepted;
             if (!busy && BusyAnswers > 0)
             {
                 BusyAnswers--;
