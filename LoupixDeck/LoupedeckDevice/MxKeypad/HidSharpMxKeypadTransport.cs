@@ -47,6 +47,15 @@ public sealed class HidSharpMxKeypadTransport(string serial = null) : IMxKeypadT
     /// </summary>
     public static List<MxKeypadHidInterface> ListInterfaces() => Enumerate().Select(e => e.Info).ToList();
 
+    /// <summary>
+    /// Only the paths of those nodes, without asking the devices anything. For a watcher
+    /// that has to notice a keypad being plugged in or pulled.
+    /// </summary>
+    public static List<string> ListPaths() =>
+        DeviceList.Local.GetHidDevices(MxKeypadProtocol.VendorId, MxKeypadProtocol.ProductId)
+            .Select(device => device.DevicePath)
+            .ToList();
+
     /// <inheritdoc />
     public void Open()
     {

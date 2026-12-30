@@ -11,8 +11,9 @@ namespace LoupixDeck.Services.HotPlug;
 /// native mechanism per OS (issue #116 phase 3b):
 ///   • Windows: WMI <c>Win32_DeviceChangeEvent</c> (extrinsic push event, backed by
 ///     WM_DEVICECHANGE — no polling, ~0 % idle cost).
-///   • Linux:   a long-running <c>udevadm monitor</c> subprocess on the tty subsystem.
-///   • macOS:   a cheap poll of the <c>/dev/cu.*</c> serial nodes (issue #354).
+///   • Linux:   a long-running <c>udevadm monitor</c> subprocess on the tty and hidraw subsystems.
+///   • macOS:   a cheap poll of the <c>/dev/cu.*</c> serial nodes (issue #354) and of the HID
+///     nodes of the models that are HID devices.
 ///   • Other:   a no-op watcher (hot-plug simply disabled).
 /// Each only signals "something changed"; the manager rescans + diffs.
 /// </summary>
@@ -100,13 +101,19 @@ internal sealed class WmiDeviceWatcher : IDeviceWatcher
 #endif
 
 /// <summary>
-/// Linux hot-plug by tailing <c>udevadm monitor --udev --subsystem-match=tty</c>.
+/// Linux hot-plug by tailing <c>udevadm monitor --udev --subsystem-match=tty --subsystem-match=hidraw</c>.
 /// Reusing udevadm (already used for device enumeration) avoids a hand-rolled
-/// netlink socket; every emitted line means a tty add/remove just happened, so we
+/// netlink socket; every emitted line means a tty or hidraw add/remove just happened, so we
 /// simply signal a rescan. The subprocess is killed on dispose.
+///
+/// hidraw is there for the models that are USB HID devices (MX Creative Keypad), which never
+/// get a tty. Several matches are alternatives to udevadm, so the tty events arrive as before;
+/// another HID device being plugged in costs one more rescan.
 /// </summary>
 internal sealed class UdevDeviceWatcher : IDeviceWatcher
 {
+    internal const string MonitorArguments = "monitor --udev --subsystem-match=tty --subsystem-match=hidraw";
+
     private Process _proc;
 
     public event Action DevicesChanged;
@@ -120,7 +127,7 @@ internal sealed class UdevDeviceWatcher : IDeviceWatcher
                 StartInfo = new ProcessStartInfo
                 {
                     FileName = "udevadm",
-                    Arguments = "monitor --udev --subsystem-match=tty",
+                    Arguments = MonitorArguments,
                     RedirectStandardOutput = true,
                     UseShellExecute = false,
                     CreateNoWindow = true
@@ -169,6 +176,9 @@ internal sealed class UdevDeviceWatcher : IDeviceWatcher
 /// is attached, so a change in that set is exactly the "rescan" signal the manager needs.
 /// A directory listing every <see cref="PollMs"/> costs next to nothing and needs no
 /// IOKit interop; the expensive <c>ioreg</c> scan only runs once the set actually changed.
+///
+/// A model that is a USB HID device (MX Creative Keypad) publishes no <c>cu.*</c> node, so the
+/// paths of its HID nodes are part of the set. Not verified on a Mac with such a device.
 /// </summary>
 internal sealed class MacDeviceWatcher : IDeviceWatcher
 {
@@ -178,6 +188,7 @@ internal sealed class MacDeviceWatcher : IDeviceWatcher
     private Timer _timer;
     private HashSet<string> _known;
     private bool _polling;
+    private bool _hidFailed;
 
     public event Action DevicesChanged;
 
@@ -185,9 +196,9 @@ internal sealed class MacDeviceWatcher : IDeviceWatcher
     {
         try
         {
-            _known = ListCalloutNodes();
+            _known = ListNodes();
             _timer = new Timer(_ => Poll(), null, PollMs, PollMs);
-            Console.WriteLine($"[HotPlug] macOS device watcher started (polling /dev/cu.* every {PollMs} ms).");
+            Console.WriteLine($"[HotPlug] macOS device watcher started (polling /dev/cu.* and HID every {PollMs} ms).");
         }
         catch (Exception ex)
         {
@@ -207,11 +218,11 @@ internal sealed class MacDeviceWatcher : IDeviceWatcher
 
         try
         {
-            HashSet<string> current = ListCalloutNodes();
+            HashSet<string> current = ListNodes();
             if (current.SetEquals(_known)) return;
 
             _known = current;
-            Console.WriteLine("[HotPlug] macOS /dev/cu.* set changed");
+            Console.WriteLine("[HotPlug] macOS device node set changed");
             DevicesChanged?.Invoke();
         }
         catch (Exception ex)
@@ -224,8 +235,26 @@ internal sealed class MacDeviceWatcher : IDeviceWatcher
         }
     }
 
-    private static HashSet<string> ListCalloutNodes()
-        => new(Directory.EnumerateFileSystemEntries("/dev", "cu.*"), StringComparer.Ordinal);
+    private HashSet<string> ListNodes()
+    {
+        HashSet<string> nodes = new(Directory.EnumerateFileSystemEntries("/dev", "cu.*"), StringComparer.Ordinal);
+
+        // The HID list is a second source: when it cannot be read, the serial nodes still count.
+        try
+        {
+            foreach (string path in LoupedeckDevice.MxKeypad.HidSharpMxKeypadTransport.ListPaths())
+                nodes.Add("hid:" + path);
+            _hidFailed = false;
+        }
+        catch (Exception ex)
+        {
+            if (!_hidFailed)
+                Console.WriteLine($"[HotPlug] macOS HID nodes could not be listed: {ex.Message}");
+            _hidFailed = true;
+        }
+
+        return nodes;
+    }
 
     public void Dispose()
     {
