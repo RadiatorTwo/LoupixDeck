@@ -49,6 +49,8 @@ public static class DeviceRegistry
         new("Razer Stream Controller X", "1532", "0d09", typeof(RazerStreamControllerXDevice), RazerStreamControllerXDevice.KnownGeometry),
         new("Loupedeck CT", "2ec2", "0003", typeof(LoupedeckCtDevice), LoupedeckCtDevice.KnownGeometry, HasWheel: true),
         new("Loupedeck CT", "2ec2", "0007", typeof(LoupedeckCtDevice), LoupedeckCtDevice.KnownGeometry, HasWheel: true),
+        // A USB HID device, not a serial one. Not verified on hardware.
+        new("MX Creative Keypad", "046d", "c354", typeof(MxCreativeKeypadDevice), MxCreativeKeypadDevice.KnownGeometry),
         // No USB ids, so a scan never finds it. They only have to lead back to this entry.
         new("Remote Deck", "remote", "deck", typeof(RemoteDeckDevice), RemoteDeckDevice.KnownGeometry)
     ];

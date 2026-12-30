@@ -4258,6 +4258,19 @@ public partial class LoupedeckLiveSController(
             return ctResult;
         }
 
+        // The MX Creative Keypad has two buttons below its keys, which page through the keys
+        // the way its own software uses them.
+        if (device is LoupedeckDevice.Device.MxCreativeKeypadDevice)
+        {
+            return
+            [
+                await CreateSimpleButton(Constants.ButtonType.BUTTON0, Avalonia.Media.Colors.Black,
+                    "System.PreviousPage"),
+                await CreateSimpleButton(Constants.ButtonType.BUTTON1, Avalonia.Media.Colors.Black,
+                    "System.NextPage")
+            ];
+        }
+
         // The eight-button devices (Razer Stream Controller and Loupedeck Live, which
         // subclasses it) default their buttons to numeric profile (touch-page) selectors;
         // the six-button Live S keeps the classic page-nav layout.

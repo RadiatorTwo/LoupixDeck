@@ -244,6 +244,8 @@ public sealed class MxKeypadSession : IDisposable
             Initialize();
             while (!_stopping)
                 Step();
+            _handingBack = true;
+            FinishBlank();
             HandBack();
         }
         catch (MxKeypadTransportException ex)
@@ -666,12 +668,25 @@ public sealed class MxKeypadSession : IDisposable
         }
     }
 
+    /// <summary>
+    /// The application turns the brightness to 0 right before it closes the device. That must
+    /// still reach the keypad, or it keeps showing the last page.
+    /// </summary>
+    private void FinishBlank()
+    {
+        if (!_blankWanted)
+            return;
+
+        ApplyBrightness();
+        for (int i = 0; i < 4 && !_blankShown; i++)
+            ApplyBlank();
+    }
+
     private void HandBack()
     {
         if (_keysIndex == 0)
             return;
 
-        _handingBack = true;
         int timeout = Math.Max(50, _options.CloseTimeoutMs / 4);
         Request(MxKeypadProtocol.BuildSetReporting(_keysIndex, MxKeypadProtocol.LeftSideButton, divert: false), timeout);
         Request(MxKeypadProtocol.BuildSetReporting(_keysIndex, MxKeypadProtocol.RightSideButton, divert: false), timeout);
