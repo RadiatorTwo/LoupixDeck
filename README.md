@@ -499,4 +499,6 @@ LoupixDeck is available under the [MIT License](LICENSE). Third-party components
 
 The Loupedeck profile import is a C# port of [loupedeck-to-loupixdeck](https://github.com/Vencite/loupedeck-to-loupixdeck) by Vencite, used under the MIT License (Copyright (c) 2026 Vencite).
 
+The MX Creative Keypad is reached through [HidSharp](https://www.nuget.org/packages/HidSharp) by James F. Bellinger, used under the Apache License 2.0 (Copyright 2010-2025 James F. Bellinger). Its driver ports parts of [node-logitech-mx-creative-console](https://github.com/Julusian/node-logitech-mx-creative-console) (Copyright (c) 2024 Julian Waller) and of [keydeck](https://github.com/martijnvanonz/keydeck) (Copyright (c) 2026 Martijn van Onzenoort), both used under the MIT License.
+
 The bundled icon fonts come from [Pictogrammers](https://pictogrammers.com/): Material Design Icons under the Pictogrammers Free License, Material Design Light under the SIL Open Font License 1.1. `tools/UpdateMdiFont/update-mdi-font.ps1` checks and updates both fonts.
