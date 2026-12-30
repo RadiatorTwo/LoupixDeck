@@ -78,6 +78,23 @@ public static partial class MxKeypadHidSelection
         return groups.Select(g => (IReadOnlyList<MxKeypadHidInterface>)g.Nodes).ToList();
     }
 
+    /// <summary>
+    /// The connected keypads, each with its nodes: every group of nodes that offers all the
+    /// reports. Where none does, the nodes are taken as one keypad: either its nodes did not
+    /// group the way they are expected to, or it cannot be used, which opening it then says.
+    /// </summary>
+    public static IReadOnlyList<IReadOnlyList<MxKeypadHidInterface>> Keypads(
+        IEnumerable<MxKeypadHidInterface> interfaces)
+    {
+        List<MxKeypadHidInterface> all = interfaces.Where(n => n != null).ToList();
+        if (all.Count == 0)
+            return [];
+
+        List<IReadOnlyList<MxKeypadHidInterface>> complete =
+            GroupByKeypad(all).Where(group => SelectRoles(group) != null).ToList();
+        return complete.Count > 0 ? complete : [all];
+    }
+
     /// <summary>The serial number of a keypad: the first one any of its nodes reports.</summary>
     public static string SerialOf(IEnumerable<MxKeypadHidInterface> keypad) =>
         keypad.Select(n => n.Serial).FirstOrDefault(s => !string.IsNullOrWhiteSpace(s))?.Trim() ?? string.Empty;

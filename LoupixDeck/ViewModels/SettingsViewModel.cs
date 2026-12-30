@@ -420,8 +420,9 @@ public partial class SettingsViewModel : DialogViewModelBase<DialogResult>
 
     // ───────── General / Device ─────────
 
-    /// <summary>False for a deck in the network, which has neither a port nor a baud rate.</summary>
-    public bool HasPort => _deviceService?.Device is not LoupedeckDevice.Device.RemoteDeckDevice;
+    /// <summary>False for a deck in the network and for a USB HID device, which have neither a port nor a baud rate.</summary>
+    public bool HasPort => _deviceService?.Device is not (LoupedeckDevice.Device.RemoteDeckDevice
+        or LoupedeckDevice.Device.MxCreativeKeypadDevice);
 
     public string DeviceName => _deviceService?.Device?.Type ?? "Device";
 

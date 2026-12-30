@@ -1132,8 +1132,12 @@ public partial class LoupedeckLiveSController(
         // otherwise move it onto a real unit of the same model.
         bool isVirtual = VirtualDevice.IsVirtual(resolved);
         bool isRemote = deviceInfo?.IsRemote == true;
+        bool isHid = deviceInfo?.IsHid == true;
         if (isVirtual && deviceInfo != null)
             Config.DevicePort = VirtualDevice.PortFor(deviceInfo);
+        else if (isHid)
+            // A HID device has no port. It is named by its USB ids and, among several, its serial number.
+            Config.DevicePort = HidPort.For(deviceInfo.VendorId, deviceInfo.ProductId, resolved?.Serial);
 
         if (baudrate > 0)
             Config.DeviceBaudrate = baudrate;
@@ -1164,7 +1168,7 @@ public partial class LoupedeckLiveSController(
         // so two identical devices can't steal each other's port; fall back to
         // VID/PID otherwise. Skip when the user just picked a port explicitly via
         // the resolver — that's an authoritative override.
-        if (!isVirtual && !isRemote && port == null && !string.IsNullOrEmpty(Config.DeviceVid) && !string.IsNullOrEmpty(Config.DevicePid))
+        if (!isVirtual && !isRemote && !isHid && port == null && !string.IsNullOrEmpty(Config.DeviceVid) && !string.IsNullOrEmpty(Config.DevicePid))
         {
             try
             {

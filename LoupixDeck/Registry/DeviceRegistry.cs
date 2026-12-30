@@ -21,6 +21,11 @@ public static class DeviceRegistry
     /// True for a model with a centre wheel and the extra round buttons around it (Loupedeck CT).
     /// Two models with the same <paramref name="Geometry"/> share the upper part only when this differs.
     /// </param>
+    /// <param name="IsHid">
+    /// True for a model that is a USB HID device and not a serial one. It has no port and no
+    /// baud rate: it is found in the system's HID list (see <see cref="Utils.HidDeviceScan"/>)
+    /// and named by <see cref="Utils.HidPort"/>.
+    /// </param>
     public record DeviceInfo(
         string Name,
         string VendorId,
@@ -28,7 +33,8 @@ public static class DeviceRegistry
         Type DeviceType,
         DeviceGeometry Geometry,
         int Baudrate = LoupixDeck.LoupedeckDevice.Constants.DefaultBaudrate,
-        bool HasWheel = false)
+        bool HasWheel = false,
+        bool IsHid = false)
     {
         /// <summary>
         /// Filesystem-safe slug derived from the device name. Used to scope the
@@ -50,7 +56,8 @@ public static class DeviceRegistry
         new("Loupedeck CT", "2ec2", "0003", typeof(LoupedeckCtDevice), LoupedeckCtDevice.KnownGeometry, HasWheel: true),
         new("Loupedeck CT", "2ec2", "0007", typeof(LoupedeckCtDevice), LoupedeckCtDevice.KnownGeometry, HasWheel: true),
         // A USB HID device, not a serial one. Not verified on hardware.
-        new("MX Creative Keypad", "046d", "c354", typeof(MxCreativeKeypadDevice), MxCreativeKeypadDevice.KnownGeometry),
+        new("MX Creative Keypad", "046d", "c354", typeof(MxCreativeKeypadDevice), MxCreativeKeypadDevice.KnownGeometry,
+            IsHid: true),
         // No USB ids, so a scan never finds it. They only have to lead back to this entry.
         new("Remote Deck", "remote", "deck", typeof(RemoteDeckDevice), RemoteDeckDevice.KnownGeometry)
     ];
