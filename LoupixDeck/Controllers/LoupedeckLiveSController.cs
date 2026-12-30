@@ -4345,6 +4345,14 @@ public partial class LoupedeckLiveSController(
             return BitmapHelper.RenderNamedButtonImage(button, 90, 90, text);
         }
 
+        // The MX Creative Keypad's two buttons have no light: a flat cap with an arrow, in the
+        // proportions of the cap on the device layout.
+        if (deviceInfo?.Slug == "mx-creative-keypad" &&
+            (button.Id is Constants.ButtonType.BUTTON0 or Constants.ButtonType.BUTTON1))
+        {
+            return BitmapHelper.RenderArrowButtonImage(button.Id == Constants.ButtonType.BUTTON1, 105, 69);
+        }
+
         int? legend = null;
         if (button.Id is >= Constants.ButtonType.BUTTON0 and <= Constants.ButtonType.BUTTON7)
         {
