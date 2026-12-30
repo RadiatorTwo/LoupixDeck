@@ -1911,5 +1911,7 @@
   "Mcp_CompanionSetMaster": "Hacer maestro a {0}",
   "Mcp_CompanionAdd": "Añadir {0} como acompañante",
   "Mcp_CompanionRemove": "Quitar el acompañante {0}",
-  "Mcp_CompanionDelete": "Eliminar el grupo"
+  "Mcp_CompanionDelete": "Eliminar el grupo",
+  "MxKeypad_LeftButton": "Botón izquierdo",
+  "MxKeypad_RightButton": "Botón derecho"
 }
