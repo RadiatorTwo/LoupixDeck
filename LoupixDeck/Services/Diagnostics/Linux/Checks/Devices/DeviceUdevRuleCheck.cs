@@ -7,7 +7,8 @@ namespace LoupixDeck.Services.Diagnostics.Linux.Checks.Devices;
 /// Compares the installed udev rule against what this version's installer writes for this
 /// unit's VID/PID: a "tty" line for the serial port, a "usb" line for the raw USB node, and for
 /// the Stream Controller X also a "hidraw" line, because its key frames stall until the HID
-/// reports are drained.
+/// reports are drained. A deck that is driven over USB HID, like the MX Creative Keypad, has no
+/// serial port and needs the "hidraw" line alone.
 ///
 /// A rule that is present is not automatically a rule that is in effect - it applies from the
 /// next re-plug on. So a complete rule plus a node this process cannot write is reported as
@@ -93,6 +94,12 @@ internal sealed class DeviceUdevRuleCheck(LinuxDeckDevice device) : ILinuxDiagno
     /// <summary>The subsystems this unit's VID/PID has to be listed under.</summary>
     private IEnumerable<string> ExpectedSubsystems()
     {
+        if (device.Info.IsHid)
+        {
+            yield return "hidraw";
+            yield break;
+        }
+
         yield return "usb";
         yield return "tty";
 

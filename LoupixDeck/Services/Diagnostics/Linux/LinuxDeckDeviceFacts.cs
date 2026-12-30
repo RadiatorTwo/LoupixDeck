@@ -5,10 +5,13 @@ namespace LoupixDeck.Services.Diagnostics.Linux;
 
 /// <summary>
 /// One supported deck as the system currently sees it: the registry entry it matches, the
-/// serial node it is reachable through, and its USB identity.
+/// node it is reachable through, and its USB identity.
 /// </summary>
 /// <param name="Info">The registry entry for this VID/PID.</param>
-/// <param name="DevNode">The /dev/ttyACM* node udev reports for it.</param>
+/// <param name="DevNode">
+/// The /dev/ttyACM* node udev reports for it. For a deck that is driven over USB HID
+/// (<see cref="DeviceRegistry.DeviceInfo.IsHid"/>) one of its /dev/hidraw* nodes instead.
+/// </param>
 /// <param name="Serial">The raw serial. Never reaches a report unshortened.</param>
 /// <param name="Aliases">
 /// The /dev/serial/by-id links udev created for the same node. The app may have opened the deck
@@ -48,15 +51,19 @@ internal sealed record LinuxDeckDevice(
 /// Finds the supported decks attached to this machine (issue #258 phase 2).
 ///
 /// It reads what udev already knows through <see cref="SerialDeviceHelper"/> - the same source
-/// the app itself resolves devices with - and never opens a node. A deck the host has open must
+/// the app itself resolves devices with - and, for the decks driven over USB HID, what sysfs
+/// says about the hidraw nodes. It never opens a node. A deck the host has open must
 /// not be disturbed by a diagnostic run.
 /// </summary>
 internal static class LinuxDeckDeviceFacts
 {
-    /// <summary>Every attached serial device whose VID/PID is in the device registry.</summary>
+    /// <summary>
+    /// Every attached serial device whose VID/PID is in the device registry, and every attached
+    /// HID device the registry lists as driven over HID.
+    /// </summary>
     public static IReadOnlyList<LinuxDeckDevice> Enumerate()
     {
-        List<LinuxDeckDevice> decks = [];
+        List<LinuxDeckDevice> decks = [.. HidDecks(LinuxHidRawNodes.List())];
 
         foreach (SerialDeviceHelper.SerialDeviceInfo device in SerialDeviceHelper.ListSerialUsbDevices())
         {
@@ -76,6 +83,31 @@ internal static class LinuxDeckDeviceFacts
             .OrderBy(deck => deck.Info.Name, StringComparer.Ordinal)
             .ThenBy(deck => deck.DevNode, StringComparer.Ordinal)
             .ToList();
+    }
+
+    /// <summary>
+    /// The decks among <paramref name="nodes"/> that are driven over USB HID. Such a deck has a
+    /// hidraw node for each of its HID interfaces; it is listed once, with the first of them.
+    /// One udev rule sets the access for all of them, so one node answers for the others. A
+    /// serial deck that also has a HID interface, like the Stream Controller X, is not listed
+    /// here: its serial node already stands for it.
+    /// </summary>
+    internal static IEnumerable<LinuxDeckDevice> HidDecks(IEnumerable<LinuxHidRawNode> nodes)
+    {
+        foreach (IGrouping<string, LinuxHidRawNode> unit in nodes.GroupBy(node => node.Unit, StringComparer.Ordinal))
+        {
+            LinuxHidRawNode first = unit.OrderBy(node => node.DevNode, StringComparer.Ordinal).First();
+            DeviceRegistry.DeviceInfo info = DeviceRegistry.GetDeviceByVidPid(first.Vid, first.Pid);
+
+            if (info is not { IsHid: true })
+            {
+                continue;
+            }
+
+            string serial = unit.Select(node => node.Serial).FirstOrDefault(value => !string.IsNullOrEmpty(value));
+
+            yield return new LinuxDeckDevice(info, first.DevNode, first.Vid, first.Pid, serial ?? string.Empty, []);
+        }
     }
 
     /// <summary>
