@@ -109,11 +109,12 @@ public sealed partial class DeckTools
     });
 
     [McpServerTool(Name = "set_rule_options", Destructive = true, Idempotent = true, OpenWorld = false)]
-    [Description("Turns the profile rules on or off and chooses what happens when none matches.")]
+    [Description("Turns the profile rules on or off and chooses what happens when none matches, and how a profile comes back.")]
     public Task<RulesSummary> SetRuleOptions(
         [Description("Whether the rules are used.")] bool? enabled = null,
         [Description("KeepCurrent, RestorePrevious or FixedProfile.")] string whenNoneMatches = null,
         [Description("Profile for FixedProfile.")] string profile = null,
+        [Description("Whether a profile the rules come back to shows the workspace, pages, folder and wheel mode it was left with, unless the rule names others. They are kept until LoupixDeck is closed. False opens the home workspace and its start page.")] bool? rememberState = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
     {
         DeviceHost host = FindDevice(device);
@@ -127,6 +128,7 @@ public sealed partial class DeckTools
         config.FallbackProfileId = fallback;
         config.NoMatchBehavior = behavior ?? config.NoMatchBehavior;
         config.AppSwitchingEnabled = enabled ?? config.AppSwitchingEnabled;
+        config.RememberProfileStateOnAutoSwitch = rememberState ?? config.RememberProfileStateOnAutoSwitch;
         await Save(host);
         return DescribeRules(host);
     });
@@ -139,7 +141,7 @@ public sealed partial class DeckTools
     {
         LoupedeckConfig config = host.Controller.Config;
         return new RulesSummary(config.AppSwitchingEnabled, config.NoMatchBehavior?.ToString(),
-            config.Profiles.FirstOrDefault(p => p.Id == config.FallbackProfileId)?.Name,
+            config.Profiles.FirstOrDefault(p => p.Id == config.FallbackProfileId)?.Name, config.RememberProfileStateOnAutoSwitch,
             [
                 .. config.ContextRules.Select((r, i) =>
                 {
@@ -453,7 +455,7 @@ public enum CompanionOperation
     Start
 }
 
-public sealed record RulesSummary(bool Enabled, string WhenNoneMatches, string FixedProfile, IReadOnlyList<RuleSummary> Rules);
+public sealed record RulesSummary(bool Enabled, string WhenNoneMatches, string FixedProfile, bool RememberState, IReadOnlyList<RuleSummary> Rules);
 
 public sealed record RuleSummary(int Rule, string Process, string TitleContains, string Profile, string Workspace, int? Page, int? DialPage,
     int? LeftDialPage, int? RightDialPage, int Priority, bool OnProgramStart);

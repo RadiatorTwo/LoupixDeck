@@ -222,18 +222,22 @@ public sealed partial class DeckTools
 
     [McpServerTool(Name = "edit_folder", Destructive = true, OpenWorld = false)]
     [Description("Creates, renames, moves, deletes, shows or closes a folder, or adds and deletes its pages. " +
-                 "A folder is a page of keys behind a key; link one with openFolder of set_button. Deleting also empties the keys that open it.")]
+                 "A folder is a page of keys behind a key; link one with openFolder of set_button. Deleting also empties the keys that open it. " +
+                 "Badges shows or hides the folder mark on the keys that open a folder, for the whole workspace.")]
     public Task<string> EditFolder(
         [Description("What to do.")] FolderOperation operation,
-        [Description("Folder name or id; for Create the name of the new one. Not needed for Close.")] string folder = null,
+        [Description("Folder name or id; for Create the name of the new one. Not needed for Close and Badges.")] string folder = null,
         [Description("New name, for Rename.")] string name = null,
         [Description("Folder to create it in or move it to, by name or id. Omit for the top level.")] string parent = null,
         [Description("Page of the folder, for DeletePage.")] int? page = null,
+        [Description("For Badges: whether the keys that open a folder show the folder mark.")] bool? badges = null,
         [Description(WorkspaceHint)] string workspace = null,
         [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
     {
         Deck deck = OpenForEditing(device, workspace);
         DeviceHost host = deck.Host;
+        if (badges != null != (operation == FolderOperation.Badges))
+            throw new McpException(operation == FolderOperation.Badges ? "Give badges." : "badges is for the operation Badges.");
         ICustomFolderService folders = host.Provider.GetRequiredService<ICustomFolderService>();
         IPageManager manager = host.Controller.PageManager;
         CustomFolder within = string.IsNullOrWhiteSpace(parent) ? null : FindFolder(deck, parent);
@@ -243,7 +247,14 @@ public sealed partial class DeckTools
         if (!deck.IsShown && operation is FolderOperation.Show or FolderOperation.Close)
             throw new McpException("Only a folder of the active workspace can be shown or closed. Activate the workspace first.");
         string result = "Done.";
-        if (operation == FolderOperation.Close)
+        if (operation == FolderOperation.Badges)
+        {
+            deck.Workspace.ShowFolderBadges = badges.Value;
+            // Only the keys of the page shown are drawn again; the others are when their page is shown.
+            if (deck.IsShown)
+                await host.Controller.RedrawCurrentTouchPage();
+        }
+        else if (operation == FolderOperation.Close)
         {
             await manager.CloseFolders();
         }
@@ -426,6 +437,7 @@ public sealed partial class DeckTools
         [Description("For AfterPress: Stay, Next, Previous, ResetToDefault or the name of a state.")] string afterPress = null,
         [Description("For Reset: go back to the default state when the page of the key is shown again. Off unless set.")] bool? resetOnPageChange = null,
         [Description("For Reset: start with the default state when LoupixDeck starts. On unless set; off keeps the state.")] bool? resetOnRestart = null,
+        [Description("For Reset of an LED button: go back to the default state when another workspace is shown. Off unless set.")] bool? resetOnWorkspaceChange = null,
         [Description("Key or Led.")] StatefulControl control = StatefulControl.Key,
         [Description("Page number of a key. Omit for the page shown.")] int? page = null,
         [Description("Folder of a key, by name or id.")] string folder = null,
@@ -438,16 +450,21 @@ public sealed partial class DeckTools
         if (target.HasCommandOwnedStates && operation != StateOperation.Show)
             throw new McpException("The command of this button manages its states, so they cannot be changed.");
 
-        if ((resetOnPageChange ?? resetOnRestart) != null != (operation == StateOperation.Reset))
-            throw new McpException(operation == StateOperation.Reset ? "Give resetOnPageChange or resetOnRestart." : "resetOnPageChange and resetOnRestart are for Reset.");
+        if ((resetOnPageChange ?? resetOnRestart ?? resetOnWorkspaceChange) != null != (operation == StateOperation.Reset))
+            throw new McpException(operation == StateOperation.Reset ? "Give resetOnPageChange, resetOnRestart or resetOnWorkspaceChange."
+                : "resetOnPageChange, resetOnRestart and resetOnWorkspaceChange are for Reset.");
 
         if (resetOnPageChange != null && control == StatefulControl.Led)
-            throw new McpException("An LED button is on no page. It takes resetOnRestart.");
+            throw new McpException("An LED button is on no page. It takes resetOnRestart and resetOnWorkspaceChange.");
+        if (resetOnWorkspaceChange != null && target is not SimpleButton)
+            throw new McpException("resetOnWorkspaceChange is for an LED button. A key takes resetOnPageChange.");
 
         if (operation == StateOperation.Reset)
         {
             target.ResetOnPageChange = resetOnPageChange ?? target.ResetOnPageChange;
             target.ResetOnRestart = resetOnRestart ?? target.ResetOnRestart;
+            if (target is SimpleButton led)
+                led.ResetOnWorkspaceChange = resetOnWorkspaceChange ?? led.ResetOnWorkspaceChange;
         }
         else if (operation == StateOperation.Add)
         {
@@ -743,7 +760,8 @@ public enum FolderOperation
     Show,
     Close,
     AddPage,
-    DeletePage
+    DeletePage,
+    Badges
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<TreeOperation>))]

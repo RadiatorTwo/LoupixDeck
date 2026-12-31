@@ -7,6 +7,7 @@ using LoupixDeck.Models;
 using LoupixDeck.Models.Converter;
 using LoupixDeck.PluginSdk;
 using LoupixDeck.Services.Plugins;
+using LoupixDeck.Services.SystemPower;
 using LoupixDeck.Utils;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol;
@@ -157,6 +158,15 @@ public sealed partial class DeckTools
         EnsureRange(changes.Brightness, 0, 100, "brightness");
         EnsureRange(changes.ScreensaverAfterSeconds, 5, 86400, "screensaverAfterSeconds");
         EnsureRange(changes.ScreensaverFps, 1, 60, "screensaverFps");
+        EnsureRange(changes.TouchFlashStrength, 0, 100, "touchFlashStrength");
+        EnsureRange(changes.DimBrightness, 0, 100, "dimBrightness");
+        Color? flash = ParseColor(changes.TouchFlashColor);
+        DisplaysOffAction? monitorsOff = changes.WhenMonitorsOff == null ? null : Parse<DisplaysOffAction>(changes.WhenMonitorsOff, "whenMonitorsOff");
+        // What the desktop does not report cannot be turned on; the values there are can still be given back.
+        if (changes.FollowMonitors == true && !config.TurnOffWithDisplays && !host.Provider.GetRequiredService<IDisplayStateService>().IsSupported)
+            throw new McpException("This desktop does not report when the monitors turn off, so the deck cannot follow them.");
+        if (changes.OffWhileLocked is { } locked && locked != config.TurnOffWhenLocked && !host.Provider.GetRequiredService<ISessionLockService>().IsSupported)
+            throw new McpException("This desktop does not report when it is locked.");
         if (!config.Geometry.HasVibration && (changes.Vibration != null || changes.VibrationPattern != null))
             throw new McpException("This deck cannot vibrate.");
         byte? pattern = VibrationOf(host, changes.VibrationPattern);
@@ -207,6 +217,15 @@ public sealed partial class DeckTools
         config.ShowPageNameOverlayEnabled = changes.ShowPageName ?? config.ShowPageNameOverlayEnabled;
         config.InheritWallpaperFromPreviousPage = changes.InheritWallpaper ?? config.InheritWallpaperFromPreviousPage;
         config.DitheringEnabled = changes.Dithering ?? config.DitheringEnabled;
+        config.TouchFeedbackEnabled = changes.TouchFlash ?? config.TouchFeedbackEnabled;
+        config.TouchFeedbackColor = flash ?? config.TouchFeedbackColor;
+        config.TouchFeedbackOpacity = changes.TouchFlashStrength / 100.0 ?? config.TouchFeedbackOpacity;
+        config.TouchPressShrinkEnabled = changes.TouchPressShrink ?? config.TouchPressShrinkEnabled;
+        config.TouchSlidingPreventionEnabled = changes.OneKeyPerTouch ?? config.TouchSlidingPreventionEnabled;
+        config.TurnOffWithDisplays = changes.FollowMonitors ?? config.TurnOffWithDisplays;
+        config.DisplaysOffAction = monitorsOff ?? config.DisplaysOffAction;
+        config.DisplaysOffDimBrightness = changes.DimBrightness ?? config.DisplaysOffDimBrightness;
+        config.TurnOffWhenLocked = changes.OffWhileLocked ?? config.TurnOffWhenLocked;
         await Save(host);
         return before;
     });
@@ -380,6 +399,33 @@ public sealed record DeckSettings
     [Description("Smooth out colour steps.")]
     public bool? Dithering { get; init; }
 
+    [Description("Flash a touch key when it is pressed.")]
+    public bool? TouchFlash { get; init; }
+
+    [Description("Colour of that flash.")]
+    public string TouchFlashColor { get; init; }
+
+    [Description("How much the flash covers the key, in percent, 0 to 100.")]
+    public int? TouchFlashStrength { get; init; }
+
+    [Description("Shrink what a touch key shows while it is pressed, like a button going down.")]
+    public bool? TouchPressShrink { get; init; }
+
+    [Description("While a finger is on the screen, take no further touch, so that sliding over keys presses only the first.")]
+    public bool? OneKeyPerTouch { get; init; }
+
+    [Description("Turn the deck off or dim it while the computer has its monitors off.")]
+    public bool? FollowMonitors { get; init; }
+
+    [Description("What followMonitors does: TurnOff or Dim.")]
+    public string WhenMonitorsOff { get; init; }
+
+    [Description("Brightness for Dim in percent, 0 to 100. Never brighter than brightness.")]
+    public int? DimBrightness { get; init; }
+
+    [Description("Keep the deck off while the computer is locked. Only controls set to run while the deck is off work then. Only macOS reports the lock, so elsewhere it cannot be changed.")]
+    public bool? OffWhileLocked { get; init; }
+
     internal static DeckSettings Of(LoupedeckConfig config) => new()
     {
         Brightness = config.Brightness,
@@ -397,7 +443,16 @@ public sealed record DeckSettings
         PagesWrapAround = config.PageWrapEnabled,
         ShowPageName = config.ShowPageNameOverlayEnabled,
         InheritWallpaper = config.InheritWallpaperFromPreviousPage,
-        Dithering = config.DitheringEnabled
+        Dithering = config.DitheringEnabled,
+        TouchFlash = config.TouchFeedbackEnabled,
+        TouchFlashColor = config.TouchFeedbackColor.ToString(),
+        TouchFlashStrength = (int)Math.Round(config.TouchFeedbackOpacity * 100),
+        TouchPressShrink = config.TouchPressShrinkEnabled,
+        OneKeyPerTouch = config.TouchSlidingPreventionEnabled,
+        FollowMonitors = config.TurnOffWithDisplays,
+        WhenMonitorsOff = config.DisplaysOffAction.ToString(),
+        DimBrightness = config.DisplaysOffDimBrightness,
+        OffWhileLocked = config.TurnOffWhenLocked
     };
 }
 

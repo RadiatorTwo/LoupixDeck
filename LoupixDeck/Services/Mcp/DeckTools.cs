@@ -95,7 +95,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
                     p.Id == config.StartupProfileId,
                     [
                         .. p.Workspaces.Select(w => new WorkspaceSummary(w.Id.ToString(), w.Name, w.Id == config.ActiveWorkspaceId,
-                            w.Id == p.HomeWorkspaceId))
+                            w.Id == p.HomeWorkspaceId) { FolderBadges = w.ShowFolderBadges ? null : false })
                     ]))
             ],
             only != null ? [] : DescribePages(shown.TouchButtonPages, deck.IsShown ? shown.CurrentTouchPageIndex : -1, config, lookup, page, key),
@@ -107,7 +107,10 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
             part ? null : [
                 .. (deck.Profile.SimpleButtons ?? []).Select((b, i) => (Button: b, Number: i + 1)).Where(static b => b.Button != null)
                     .Select(b => Describe(b.Button, b.Number, lookup))
-            ]);
+            ])
+        {
+            FnLayer = part || host.Device.Info.DeviceType != typeof(LoupedeckDevice.Device.LoupedeckCtDevice) ? null : DescribeFnLayer(deck.Profile)
+        };
     });
 
     private static IReadOnlyList<PageSummary> DescribePages(IReadOnlyList<TouchButtonPage> pages, int shown,
@@ -1114,11 +1117,19 @@ public sealed record DeviceSummary(string Id, string Name, bool Main, bool Conne
 
 public sealed record DeckLayout(string Device, int Columns, int Rows, IReadOnlyList<ProfileSummary> Profiles,
     IReadOnlyList<PageSummary> Pages, IReadOnlyList<FolderSummary> Folders, IReadOnlyList<DialPageSummary> DialPages,
-    DialSummary Wheel, IReadOnlyList<LedSummary> LedButtons);
+    DialSummary Wheel, IReadOnlyList<LedSummary> LedButtons)
+{
+    /// <summary>How the fn keys of the profile work. Only on a Loupedeck CT.</summary>
+    public FnLayerSummary FnLayer { get; init; }
+}
 
 public sealed record ProfileSummary(string Id, string Name, bool Active, bool Startup, IReadOnlyList<WorkspaceSummary> Workspaces);
 
-public sealed record WorkspaceSummary(string Id, string Name, bool Active, bool Home);
+public sealed record WorkspaceSummary(string Id, string Name, bool Active, bool Home)
+{
+    /// <summary>Only given, as false, when the keys that open a folder show no folder mark. See edit_folder.</summary>
+    public bool? FolderBadges { get; init; }
+}
 
 /// <summary>Mirrored folders belong to the master of a companion deck and cannot be edited here.</summary>
 public sealed record FolderSummary(string Id, string Name, string Parent, bool Mirrored, IReadOnlyList<PageSummary> Pages);
@@ -1131,6 +1142,9 @@ public sealed record LedSummary(int Button, string Name, string State, string Co
 
     /// <summary>Only given, as false, when the button keeps its state while LoupixDeck is closed.</summary>
     public bool? ResetOnRestart { get; init; }
+
+    /// <summary>Only given, as true, when the button goes back to its default state when another workspace is shown.</summary>
+    public bool? ResetOnWorkspaceChange { get; init; }
 }
 
 public sealed record PageSummary(int Page, string Name, bool Shown, IReadOnlyList<KeySummary> Keys, WallpaperSummary Wallpaper,
