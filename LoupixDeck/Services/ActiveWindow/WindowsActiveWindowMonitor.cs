@@ -41,6 +41,9 @@ public sealed partial class WindowsActiveWindowMonitor : IActiveWindowMonitor, I
     private static partial bool UnhookWinEvent(IntPtr hWinEventHook);
 
     [LibraryImport("user32.dll")]
+    private static partial IntPtr GetForegroundWindow();
+
+    [LibraryImport("user32.dll")]
     private static partial uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
 
     [LibraryImport("user32.dll", EntryPoint = "GetWindowTextW")]
@@ -67,6 +70,14 @@ public sealed partial class WindowsActiveWindowMonitor : IActiveWindowMonitor, I
         {
             // Only the window object itself (not a child control / caret), and a real handle.
             if (hwnd == IntPtr.Zero || idObject != 0 || idChild != 0) return;
+
+            // Alt-Tab on Windows 11 raises the event for the windows of the task switcher too, and
+            // some of those arrive after the event of the window that got the focus. The last event
+            // then names the switcher (explorer) while the chosen window is in front, so the window
+            // of the event is not trusted: the one in front is asked for.
+            IntPtr foreground = GetForegroundWindow();
+            if (foreground != IntPtr.Zero)
+                hwnd = foreground;
 
             var processName = ResolveProcessName(hwnd);
             var title = ResolveTitle(hwnd);

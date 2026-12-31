@@ -65,9 +65,15 @@ public sealed class AppSwitchingService : IAppSwitchingService
     private HashSet<string> _runningProcesses = new(StringComparer.OrdinalIgnoreCase);
 
     // Session memory for RememberProfileStateOnAutoSwitch: last active workspace per profile
-    // and last shown pages, custom folder and wheel mode per workspace.
+    // and last shown pages, custom folder and wheel mode per workspace. Read and written under
+    // _memoryGate: a manual switch from a deck key remembers on a pool thread while rules are
+    // evaluated on the UI thread.
+    private readonly Lock _memoryGate = new();
     private readonly Dictionary<Guid, Guid> _lastWorkspaceByProfile = [];
     private readonly Dictionary<Guid, ShownPages> _lastStateByWorkspace = [];
+
+    // Switches of this service that have not finished yet, see BeginSwitch. Guarded by _memoryGate.
+    private int _switchesInFlight;
 
     private readonly ICompanionCoordinator _companions;
     private readonly ICompanionNavigation _companionNavigation;
@@ -246,17 +252,15 @@ public sealed class AppSwitchingService : IAppSwitchingService
             if (_config.FallbackProfileId is { } fallback && fallback != _config.ActiveProfileId)
             {
                 RememberCurrentState();
+                using SwitchInFlight switching = BeginSwitch();
                 Guid? rememberedWs = GetRememberedWorkspaceId(fallback);
                 await _activation.ActivateProfile(fallback, manual: false, workspaceId: rememberedWs);
 
                 bool hasFallbackTouchPage = _config.AppSwitchingFallbackTouchPageIndex is { } fti &&
                     fti >= 0 && fti < _pageManager.TouchButtonPages.Count;
 
-                if (_config.RememberProfileStateOnAutoSwitch &&
-                    _lastStateByWorkspace.TryGetValue(_config.ActiveWorkspaceId, out ShownPages saved))
-                {
+                if (GetRememberedState() is { } saved)
                     await RestoreWorkspaceState(saved, skipTouch: hasFallbackTouchPage);
-                }
             }
         }
         else if (behavior == NoMatchProfileBehavior.RestorePrevious)
@@ -292,6 +296,8 @@ public sealed class AppSwitchingService : IAppSwitchingService
         int FolderPageIndex,
         int? WheelModeIndex)
     {
+        /// <summary>True when both show the same pages and folder. The wheel mode is left out:
+        /// turning the wheel to another mode is not leaving the page.</summary>
         public bool SamePositionAs(ShownPages other) =>
             other != null &&
             ProfileId == other.ProfileId &&
@@ -301,7 +307,6 @@ public sealed class AppSwitchingService : IAppSwitchingService
             LeftPage == other.LeftPage &&
             RightPage == other.RightPage &&
             FolderPageIndex == other.FolderPageIndex &&
-            WheelModeIndex == other.WheelModeIndex &&
             FolderPath.AsSpan().SequenceEqual(other.FolderPath);
     }
 
@@ -332,19 +337,73 @@ public sealed class AppSwitchingService : IAppSwitchingService
         if (_config.ActiveProfileId == Guid.Empty || _config.ActiveWorkspaceId == Guid.Empty)
             return;
 
-        ShownPages shown = CaptureShownPages();
-        _lastWorkspaceByProfile[shown.ProfileId] = shown.WorkspaceId;
-        _lastStateByWorkspace[shown.WorkspaceId] = shown;
+        lock (_memoryGate)
+        {
+            // Half-way through a switch the deck shows nothing worth remembering, see BeginSwitch.
+            if (_switchesInFlight > 0)
+                return;
+
+            ShownPages shown = CaptureShownPages();
+            _lastWorkspaceByProfile[shown.ProfileId] = shown.WorkspaceId;
+            _lastStateByWorkspace[shown.WorkspaceId] = shown;
+        }
+    }
+
+    /// <summary>
+    /// Marks a switch of this service as running until the result is disposed. Evaluations are not
+    /// serialized, and a manual switch can arrive at any time: while a switch still waits for the
+    /// deck, the active ids already name its target, but the pages remembered for that target are
+    /// not restored yet. Remembering then would replace them with the start page, so
+    /// <see cref="RememberCurrentState"/> does nothing until the switch has finished.
+    /// </summary>
+    private SwitchInFlight BeginSwitch()
+    {
+        lock (_memoryGate)
+            _switchesInFlight++;
+
+        return new SwitchInFlight(this);
+    }
+
+    private sealed class SwitchInFlight(AppSwitchingService owner) : IDisposable
+    {
+        private bool _ended;
+
+        public void Dispose()
+        {
+            lock (owner._memoryGate)
+            {
+                if (_ended) return;
+                _ended = true;
+                owner._switchesInFlight--;
+            }
+        }
     }
 
     private Guid? GetRememberedWorkspaceId(Guid profileId)
     {
-        if (!_config.RememberProfileStateOnAutoSwitch ||
-            !_lastWorkspaceByProfile.TryGetValue(profileId, out Guid workspaceId))
+        if (!_config.RememberProfileStateOnAutoSwitch)
             return null;
+
+        Guid workspaceId;
+        lock (_memoryGate)
+        {
+            if (!_lastWorkspaceByProfile.TryGetValue(profileId, out workspaceId))
+                return null;
+        }
 
         Profile profile = _config.Profiles?.FirstOrDefault(p => p.Id == profileId);
         return profile?.Workspaces?.Any(w => w.Id == workspaceId) == true ? workspaceId : null;
+    }
+
+    /// <summary>The state remembered for the active workspace, or null when there is none or
+    /// <see cref="LoupedeckConfig.RememberProfileStateOnAutoSwitch"/> is off.</summary>
+    private ShownPages GetRememberedState()
+    {
+        if (!_config.RememberProfileStateOnAutoSwitch)
+            return null;
+
+        lock (_memoryGate)
+            return _lastStateByWorkspace.GetValueOrDefault(_config.ActiveWorkspaceId);
     }
 
     /// <summary>What to return to when a rule takes over now. A process-start rule may have switched the
@@ -389,16 +448,31 @@ public sealed class AppSwitchingService : IAppSwitchingService
     }
 
     /// <summary>Goes back to what was shown before a rule took over. A rule can change only the page
-    /// within one profile, so the workspace, pages and open folder are restored as well as the
-    /// profile. Entries that no longer exist are left alone.</summary>
+    /// within one profile, so the workspace and pages are restored as well as the profile. The open
+    /// folder and the wheel mode are part of the remembered state: without
+    /// <see cref="LoupedeckConfig.RememberProfileStateOnAutoSwitch"/> they stay as they are.
+    /// Entries that no longer exist are left alone.</summary>
     private async Task RestoreShownPages(ShownPages shown)
     {
+        using SwitchInFlight switching = BeginSwitch();
+
         if (shown.ProfileId != _config.ActiveProfileId)
             await _activation.ActivateProfile(shown.ProfileId, manual: false, workspaceId: shown.WorkspaceId);
         else if (shown.WorkspaceId != _config.ActiveWorkspaceId)
             await _activation.ActivateWorkspace(shown.WorkspaceId, manual: false);
 
-        await RestoreWorkspaceState(shown, skipTouch: false);
+        if (_config.RememberProfileStateOnAutoSwitch)
+        {
+            await RestoreWorkspaceState(shown, skipTouch: false);
+            return;
+        }
+
+        if (PageLookup.ResolveIndex(_pageManager.TouchButtonPages, shown.TouchPage, null) is { } touch)
+            await _pageManager.ApplyTouchPage(touch);
+
+        RestoreRotaryPage(RotarySide.Both, shown.RotaryPage);
+        RestoreRotaryPage(RotarySide.Left, shown.LeftPage);
+        RestoreRotaryPage(RotarySide.Right, shown.RightPage);
     }
 
     private async Task RestoreWorkspaceState(ShownPages shown, bool skipTouch)
@@ -473,11 +547,14 @@ public sealed class AppSwitchingService : IAppSwitchingService
     /// workspace (falling back to remembered state when enabled), then the pages of its companions.</summary>
     private async Task ApplyRule(ContextRule rule)
     {
-        bool remember = _config.RememberProfileStateOnAutoSwitch;
-
         bool profileChanging = rule.ActivateProfileId is { } pid && pid != _config.ActiveProfileId;
+
+        // Pages of a rule without a workspace are pages of its profile's home workspace, so such a
+        // rule opens home and not the workspace the profile was left in.
         Guid? targetWorkspaceId = rule.ActivateWorkspaceId ??
-            (profileChanging ? GetRememberedWorkspaceId(rule.ActivateProfileId.Value) : null);
+            (profileChanging && !HasPageTargets(rule)
+                ? GetRememberedWorkspaceId(rule.ActivateProfileId.Value)
+                : null);
 
         bool workspaceChanging = profileChanging ||
             (targetWorkspaceId is { } wid && wid != _config.ActiveWorkspaceId);
@@ -485,15 +562,14 @@ public sealed class AppSwitchingService : IAppSwitchingService
         if (workspaceChanging)
             RememberCurrentState();
 
+        using SwitchInFlight switching = workspaceChanging ? BeginSwitch() : null;
+
         if (profileChanging)
             await _activation.ActivateProfile(rule.ActivateProfileId.Value, manual: false, workspaceId: targetWorkspaceId);
         else if (targetWorkspaceId is { } targetWs && targetWs != _config.ActiveWorkspaceId)
             await _activation.ActivateWorkspace(targetWs, manual: false);
 
-        ShownPages remembered = remember && workspaceChanging &&
-            _lastStateByWorkspace.TryGetValue(_config.ActiveWorkspaceId, out ShownPages saved)
-            ? saved
-            : null;
+        ShownPages remembered = workspaceChanging ? GetRememberedState() : null;
 
         // ApplyTouchPage/ApplyRotaryPage are no-ops when the index already matches, so re-focusing
         // the same app does not flicker the deck.
@@ -535,6 +611,16 @@ public sealed class AppSwitchingService : IAppSwitchingService
 
         ApplyCompanionTargets(rule);
     }
+
+    /// <summary>True when the rule names a page to open, on this device or on a companion.</summary>
+    private static bool HasPageTargets(ContextRule rule) =>
+        rule.TouchPageId != null ||
+        rule.TouchPageIndex != null ||
+        rule.RotaryPageId != null ||
+        rule.RotaryPageIndex != null ||
+        rule.LeftRotaryPageId != null ||
+        rule.RightRotaryPageId != null ||
+        rule.CompanionPageTargets is { Count: > 0 };
 
     /// <summary>
     /// On a master, opens the rule's companion pages. A companion follows the workspace switch above
@@ -591,7 +677,7 @@ public sealed class AppSwitchingService : IAppSwitchingService
 
     /// <summary>Applies a rule whose process just started. Its app may get the focus much later, so what
     /// the deck showed is remembered here, before the switch.</summary>
-    private async Task ApplyStartedRule(ContextRule rule)
+    internal async Task ApplyStartedRule(ContextRule rule)
     {
         try
         {

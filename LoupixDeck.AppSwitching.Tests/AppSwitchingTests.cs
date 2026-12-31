@@ -78,6 +78,10 @@ public class AppSwitchingTests
         public int ReloadWheelCalls { get; private set; }
         public List<(int Index, bool Draw)> TouchPageCalls { get; } = [];
 
+        /// <summary>While set, applying a workspace does not finish until this completes, like a
+        /// deck that is still drawing.</summary>
+        public TaskCompletionSource HoldWorkspaceApply { get; set; }
+
         public Harness(LoupedeckConfig config)
         {
             Config = config;
@@ -132,7 +136,7 @@ public class AppSwitchingTests
                 case nameof(IDeviceController.ApplyActiveWorkspace):
                     ApplyActiveWorkspaceCalls++;
                     ResetActiveWorkspace();
-                    return Task.CompletedTask;
+                    return HoldWorkspaceApply?.Task ?? Task.CompletedTask;
                 case nameof(IDeviceController.ReloadWheel):
                     ReloadWheelCalls++;
                     return null;
@@ -573,6 +577,111 @@ public class AppSwitchingTests
         Assert.Equal(edit.Id, config.ActiveWorkspaceId);
         Assert.Equal(0, edit.CurrentTouchPageIndex);
         Assert.False(edit.IsFolderOpen);
+    }
+
+    [Fact]
+    public async Task When_disabled_leaving_an_app_keeps_the_folder_and_wheel_mode_set_inside_it()
+    {
+        var (config, defaultProfile, _, _, _, _, _) =
+            BuildStandardConfig(NoMatchProfileBehavior.RestorePrevious, remember: false);
+        Workspace desktopHome = defaultProfile.HomeWorkspace;
+        CustomFolder tools = desktopHome.Folders[0];
+        // The rule names the profile that is active already, so it switches nothing.
+        config.ContextRules[0].ActivateProfileId = defaultProfile.Id;
+        Harness h = new(config);
+
+        await h.Focus("resolve");
+        await h.PageManager.SetFolderPath([tools.Id]);
+        desktopHome.WheelPages.WheelModeIndex = 1;
+
+        await h.Focus("explorer");
+
+        Assert.Equal([tools.Id], desktopHome.FolderPath.Select(f => f.Id).ToArray());
+        Assert.Equal(1, desktopHome.WheelPages.WheelModeIndex);
+        Assert.Equal(0, h.ReloadWheelCalls);
+    }
+
+    [Fact]
+    public async Task Process_start_rule_is_undone_after_the_wheel_mode_changed()
+    {
+        var (config, defaultProfile, _, _, _, _, _) =
+            BuildStandardConfig(NoMatchProfileBehavior.RestorePrevious, remember: false);
+        Workspace desktopHome = defaultProfile.HomeWorkspace;
+        ContextRule rule = config.ContextRules[0];
+        rule.ActivateProfileId = null;
+        rule.TouchPageId = desktopHome.TouchButtonPages[2].Id;
+        rule.ActivateOnProcessStart = true;
+        Harness h = new(config);
+
+        // The app starts in the background and its rule opens page 3.
+        await h.Service.ApplyStartedRule(rule);
+        Assert.Equal(2, desktopHome.CurrentTouchPageIndex);
+
+        // Turning the wheel to another mode is not leaving the page the rule opened.
+        desktopHome.WheelPages.WheelModeIndex = 1;
+
+        await h.Focus("resolve");
+        await h.Focus("explorer");
+
+        Assert.Equal(0, desktopHome.CurrentTouchPageIndex);
+    }
+
+    [Fact]
+    public async Task Rule_pages_without_a_workspace_open_home_and_not_the_remembered_workspace()
+    {
+        var (config, _, davinci, edit, color, _, _) =
+            BuildStandardConfig(NoMatchProfileBehavior.FixedProfile, remember: true);
+        // No workspace on the rule: its page is one of the home workspace (Edit).
+        config.ContextRules[0].TouchPageId = edit.TouchButtonPages[1].Id;
+        config.ContextRules[0].TouchPageIndex = 1;
+        Harness h = new(config);
+
+        await h.Focus("resolve");
+        Assert.Equal(edit.Id, config.ActiveWorkspaceId);
+        Assert.Equal(1, edit.CurrentTouchPageIndex);
+
+        await h.Activation.ActivateWorkspace(color.Id, manual: false);
+        await h.PageManager.ApplyTouchPage(2);
+
+        await h.Focus("explorer");
+        await h.Focus("resolve");
+
+        Assert.Equal(davinci.Id, config.ActiveProfileId);
+        Assert.Equal(edit.Id, config.ActiveWorkspaceId);
+        Assert.Equal(1, edit.CurrentTouchPageIndex);
+    }
+
+    [Fact]
+    public async Task Leaving_an_app_while_the_deck_still_switches_to_it_keeps_its_remembered_state()
+    {
+        var (config, defaultProfile, davinci, _, color, luts, _) =
+            BuildStandardConfig(NoMatchProfileBehavior.FixedProfile, remember: true);
+        Harness h = new(config);
+
+        await h.Focus("resolve");
+        await h.Activation.ActivateWorkspace(color.Id, manual: false);
+        await h.PageManager.ApplyTouchPage(2);
+        await h.PageManager.SetFolderPath([luts.Id]);
+        await h.Focus("explorer");
+
+        // Back to DaVinci, and away again before the deck has finished drawing it.
+        h.HoldWorkspaceApply = new TaskCompletionSource();
+        Task toDavinci = h.Focus("resolve");
+        Task away = h.Focus("explorer");
+        Assert.False(toDavinci.IsCompleted);
+
+        TaskCompletionSource hold = h.HoldWorkspaceApply;
+        h.HoldWorkspaceApply = null;
+        hold.SetResult();
+        await Task.WhenAll(toDavinci, away);
+        Assert.Equal(defaultProfile.Id, config.ActiveProfileId);
+
+        await h.Focus("resolve");
+
+        Assert.Equal(davinci.Id, config.ActiveProfileId);
+        Assert.Equal(color.Id, config.ActiveWorkspaceId);
+        Assert.Equal(2, color.CurrentTouchPageIndex);
+        Assert.Equal([luts.Id], color.FolderPath.Select(f => f.Id).ToArray());
     }
 
     [Fact]
