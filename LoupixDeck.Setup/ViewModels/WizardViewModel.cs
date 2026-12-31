@@ -62,8 +62,8 @@ public sealed partial class WizardViewModel : ObservableObject
         InstallDir = args.TargetDir
                      ?? (string.IsNullOrEmpty(existingDir) ? AppPaths.DefaultInstallDir() : existingDir);
 
-        // Preselect repair-autostart to match the existing install's choice.
-        RepairAutostart = InstallManifest.TryLoad(InstallDir)?.Autostart ?? false;
+        // Preselect repair-autostart to match the current state, which the app's settings can change too.
+        RepairAutostart = AutostartService.IsEnabled();
 
         Screen = SetupScreen.Home;
     }
