@@ -6,11 +6,13 @@ using LoupixDeck.Models;
 using LoupixDeck.Models.Layers;
 using LoupixDeck.Registry;
 using LoupixDeck.Services.Actions;
+using LoupixDeck.Services.Animation;
 using LoupixDeck.Utils;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
 using Newtonsoft.Json.Linq;
+using SkiaSharp;
 
 namespace LoupixDeck.Services.Mcp;
 
@@ -19,7 +21,7 @@ public sealed partial class DeckTools
 {
     [McpServerTool(Name = "edit_layer", Destructive = true, OpenWorld = false)]
     [Description("Adds, changes, reorders or deletes one layer of a touch key, or of a side strip that shows tap zones, and saves it. " +
-                 "The command stays. Use it for pictures, fonts, outlines, gradients, shadows and keys with several icons or texts. Layers are drawn from " +
+                 "The command stays. Use it for pictures, animations, fonts, outlines, gradients, shadows and keys with several icons or texts. Layers are drawn from " +
                  "number 1 up. Returns the layers of the state. For several edits use edit_layers.")]
     public Task<IReadOnlyList<LayerSummary>> EditLayer(
         [Description("Add, Change, Move or Delete.")] LayerOperation operation,
@@ -28,7 +30,8 @@ public sealed partial class DeckTools
         [Description("Number of the layer. For Add, where to put it; omit for the top.")] int? layer = null,
         [Description("Id of the layer, instead of its number. It stays the same when layers move.")] string layerId = null,
         [Description("For Move: the new number of the layer.")] int? to = null,
-        [Description("Full path of an image on the computer LoupixDeck runs on. It is copied. Add takes one of image, icon and text.")] string image = null,
+        [Description("Full path of an image on the computer LoupixDeck runs on. It is copied. Add takes one of image, animation, icon and text.")] string image = null,
+        [Description("Full path of a GIF, an animated WebP or a video on the computer LoupixDeck runs on, for a picture that moves. It is copied. Of a video the first 10 seconds are kept, and it needs ffmpeg.")] string animation = null,
         [Description("Icon id from search_icons.")] string icon = null,
         [Description("Text of a text layer.")] string text = null,
         [Description("Colour of an icon or text.")] string color = null,
@@ -61,13 +64,15 @@ public sealed partial class DeckTools
         Deck deck = OpenForEditing(device, workspace);
         LayerEdit edit = new()
         {
-            Operation = operation, Key = key, Strip = strip, Layer = layer, LayerId = layerId, To = to, Image = image, Icon = icon, Text = text,
+            Operation = operation, Key = key, Strip = strip, Layer = layer, LayerId = layerId, To = to, Image = image, Animation = animation,
+            Icon = icon, Text = text,
             Color = color, Outline = outline, Font = font, Bold = bold, Italic = italic, Size = size, X = x, Y = y, Rotation = rotation,
             Visible = visible, State = state, OutlineWidth = outlineWidth, GradientTo = gradientTo, GradientAngle = gradientAngle,
             Shadow = shadow, ShadowBlur = shadowBlur, ShadowX = shadowX, ShadowY = shadowY, Name = name,
             PlayOnTouch = playOnTouch, Loops = loops, TextSource = textSource
         };
-        List<EditedLayer> edited = ApplyLayerEdits(deck, [edit], strip == null ? page : null, folder, strip == null ? null : page);
+        List<EditedLayer> edited = ApplyLayerEdits(deck, [edit], strip == null ? page : null, folder, strip == null ? null : page,
+            await ImportAnimations(deck, [edit]));
         await Save(deck);
         return DescribeLayers(edited[0].State);
     });
@@ -87,7 +92,7 @@ public sealed partial class DeckTools
             throw new McpException("Give at least one edit.");
 
         Deck deck = OpenForEditing(device, workspace);
-        List<EditedLayer> edited = ApplyLayerEdits(deck, edits, page, folder, dialPage);
+        List<EditedLayer> edited = ApplyLayerEdits(deck, edits, page, folder, dialPage, await ImportAnimations(deck, edits));
         await Save(deck);
         return
         [
@@ -152,11 +157,15 @@ public sealed partial class DeckTools
 
     private const int MaxLayerSize = 500;
 
+    /// <summary>An animation in the asset store, and its first frame for a layer that does not play yet.</summary>
+    private sealed record AnimationClip(string Asset, SKBitmap FirstFrame);
+
     /// <summary>One layer after an edit; Layer is null for a deleted one.</summary>
     private sealed record EditedLayer(LayerEdit Edit, TouchButton Target, ButtonState State, LayerBase Layer);
 
     /// <summary>Makes all edits or none.</summary>
-    private static List<EditedLayer> ApplyLayerEdits(Deck deck, IReadOnlyList<LayerEdit> edits, int? page, string folder, int? dialPage)
+    private static List<EditedLayer> ApplyLayerEdits(Deck deck, IReadOnlyList<LayerEdit> edits, int? page, string folder, int? dialPage,
+        Dictionary<LayerEdit, AnimationClip> clips)
     {
         DeviceGeometry geometry = deck.Host.Controller.Config.Geometry;
         TouchButtonPage keys = edits.Any(static e => e.Key != null) ? FindPage(deck, page, folder) : null;
@@ -182,7 +191,8 @@ public sealed partial class DeckTools
                 foreach (ButtonState state in states)
                 {
                     edited.Add(new EditedLayer(edit, target, state, ApplyLayerEdit(deck.Host, edit, state,
-                        edit.Strip != null ? geometry.StripWidth : geometry.KeySize, edit.Strip != null ? geometry.PanelHeight : geometry.KeySize)));
+                        edit.Strip != null ? geometry.StripWidth : geometry.KeySize, edit.Strip != null ? geometry.PanelHeight : geometry.KeySize,
+                        clips.GetValueOrDefault(edit))));
                     state.RewireLayerHandlers();
                 }
             }
@@ -206,10 +216,73 @@ public sealed partial class DeckTools
         return edited;
     }
 
-    private static LayerBase ApplyLayerEdit(DeviceHost host, LayerEdit edit, ButtonState edited, int width, int height)
+    /// <summary>
+    /// Copies the animations of the edits into the asset store before any edit is made: converting a video takes
+    /// a while, and meanwhile the user may change the deck.
+    /// </summary>
+    private async Task<Dictionary<LayerEdit, AnimationClip>> ImportAnimations(Deck deck, IReadOnlyList<LayerEdit> edits)
+    {
+        Dictionary<LayerEdit, AnimationClip> clips = new(ReferenceEqualityComparer.Instance);
+        List<LayerEdit> moving = [.. edits.Where(static e => e.Animation != null && e.Operation is LayerOperation.Add or LayerOperation.Change)];
+        if (moving.Count == 0)
+            return clips;
+
+        IAnimatedImageImporter importer = deck.Host.Provider.GetRequiredService<IAnimatedImageImporter>();
+        IAnimatedImageCache cache = deck.Host.Provider.GetRequiredService<IAnimatedImageCache>();
+        foreach (LayerEdit edit in moving)
+            EnsureAnimation(importer, edit.Animation);
+
+        DeviceGeometry geometry = deck.Host.Controller.Config.Geometry;
+        Dictionary<(string Path, bool Strip), AnimationClip> imported = [];
+        foreach (LayerEdit edit in moving)
+        {
+            // A video is fitted to the screen it is for; a strip keeps its full height.
+            (string Path, bool Strip) source = (edit.Animation, edit.Strip != null);
+            if (!imported.TryGetValue(source, out AnimationClip clip))
+            {
+                (int width, int height) = source.Strip ? (geometry.StripWidth, geometry.PanelHeight) : (geometry.KeySize, geometry.KeySize);
+                string asset = await Task.Run(() => importer.ImportAsync(source.Path, width, height, source.Strip));
+                McpCalls.Cancellation.ThrowIfCancellationRequested();
+                DecodedAnimation decoded = string.IsNullOrEmpty(asset) ? null : await Task.Run(() => cache.Get(asset));
+                if (decoded == null)
+                    throw new McpException($"The animation '{Path.GetFileName(source.Path)}' could not be read. Nothing was changed.");
+                if (decoded.Frames.Length < 2)
+                    throw new McpException($"'{Path.GetFileName(source.Path)}' holds a single picture. Give it as image. Nothing was changed.");
+                imported[source] = clip = new AnimationClip(asset, decoded.Frames[0]);
+            }
+
+            clips[edit] = clip;
+        }
+
+        EnsureNoDialog();
+        EnsureRunning(deck.Host);
+        if (!deck.Exists)
+            throw new McpException("The workspace is gone. Nothing was changed.");
+        return clips;
+    }
+
+    private static void EnsureAnimation(IAnimatedImageImporter importer, string path)
+    {
+        EnsureLocalPath(path);
+        string extension = Path.GetExtension(path);
+        bool video = importer.VideoExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase);
+        if (!File.Exists(path) || (!video && !importer.AnimatedImageExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase)))
+            throw new McpException("There is no such animation file. It has to be one of: " +
+                                   $"{string.Join(' ', importer.AnimatedImageExtensions.Concat(importer.VideoExtensions))}.");
+        if (!video)
+            return;
+
+        // Linux allows it in names, but the path goes to ffmpeg in quotes.
+        if (path.Contains('"'))
+            throw new McpException("The path of a video must not contain quotation marks.");
+        if (!importer.IsVideoImportAvailable)
+            throw new McpException("Videos need ffmpeg. The user can install it in LoupixDeck under Settings, Screensaver.");
+    }
+
+    private static LayerBase ApplyLayerEdit(DeviceHost host, LayerEdit edit, ButtonState edited, int width, int height, AnimationClip clip)
     {
         ObservableCollection<LayerBase> layers = edited.Layers;
-        bool styles = edit.Image != null || edit.Icon != null || edit.Text != null || edit.Color != null || edit.Outline != null || edit.Font != null
+        bool styles = edit.Image != null || edit.Animation != null || edit.Icon != null || edit.Text != null || edit.Color != null || edit.Outline != null || edit.Font != null
                       || edit.Bold != null || edit.Italic != null || edit.Size != null || edit.X != null || edit.Y != null
                       || edit.Rotation != null || edit.Visible != null || edit.OutlineWidth != null || edit.GradientTo != null
                       || edit.GradientAngle != null || edit.Shadow != null || edit.ShadowBlur != null || edit.ShadowX != null || edit.ShadowY != null
@@ -237,9 +310,9 @@ public sealed partial class DeckTools
         switch (edit.Operation)
         {
             case LayerOperation.Add:
-                if ((edit.Image != null ? 1 : 0) + (edit.Icon != null ? 1 : 0) + (edit.Text != null ? 1 : 0) != 1)
-                    throw new McpException("Give one of image, icon and text.");
-                chosen = edit.Image != null ? new ImageLayer() : edit.Icon != null ? new SymbolLayer()
+                if ((edit.Image != null ? 1 : 0) + (edit.Animation != null ? 1 : 0) + (edit.Icon != null ? 1 : 0) + (edit.Text != null ? 1 : 0) != 1)
+                    throw new McpException("Give one of image, animation, icon and text.");
+                chosen = (edit.Image ?? edit.Animation) != null ? new ImageLayer() : edit.Icon != null ? new SymbolLayer()
                     : new TextLayer { BoxWidth = width, FontFamily = TextFontSettings.DefaultFamily };
                 // The defaults may turn on the gradient, shadow or outline that the edit only adjusts.
                 LayerDefaults.ApplyIconStyle(chosen as SymbolLayer);
@@ -260,18 +333,21 @@ public sealed partial class DeckTools
                 }
 
                 chosen.Name = ButtonTemplateService.UniqueLayerName(layers,
-                    edit.Image != null ? Path.GetFileNameWithoutExtension(edit.Image) : edit.Icon ?? edit.Text);
+                    (edit.Image ?? edit.Animation) is { } file ? Path.GetFileNameWithoutExtension(file) : edit.Icon ?? edit.Text);
                 if (!string.IsNullOrWhiteSpace(edit.Name))
                     chosen.Name = edit.Name.Trim();
                 ApplyLook(chosen);
+                // A clip for a strip is stored at the height of the strip and fills it; the strip cuts off what is too wide.
+                if (clip != null && edit.Strip != null && edit.Size == null && chosen is ImageLayer tall)
+                    FillHeight(tall, clip.FirstFrame, width, height);
                 layers.Insert((layer ?? layers.Count + 1) - 1, chosen);
                 return chosen;
             case LayerOperation.Change:
                 CheckLook(chosen);
                 ApplyLook(chosen);
                 // The old name tells what the old picture was.
-                if (edit.Image != null)
-                    chosen.Name = ButtonTemplateService.UniqueLayerName([.. layers.Where(l => l != chosen)], Path.GetFileNameWithoutExtension(edit.Image));
+                if ((edit.Image ?? edit.Animation) is { } changed)
+                    chosen.Name = ButtonTemplateService.UniqueLayerName([.. layers.Where(l => l != chosen)], Path.GetFileNameWithoutExtension(changed));
                 if (!string.IsNullOrWhiteSpace(edit.Name))
                     chosen.Name = edit.Name.Trim();
                 return chosen;
@@ -289,7 +365,9 @@ public sealed partial class DeckTools
         // Everything is checked before the first change.
         void CheckLook(LayerBase subject)
         {
-            if (edit.Image != null && subject is not ImageLayer || edit.Icon != null && subject is not SymbolLayer || edit.Text != null && subject is not TextLayer)
+            if (edit.Image != null && edit.Animation != null)
+                throw new McpException("Give either image or animation.");
+            if ((edit.Image ?? edit.Animation) != null && subject is not ImageLayer || edit.Icon != null && subject is not SymbolLayer || edit.Text != null && subject is not TextLayer)
                 throw new McpException($"This is a layer of the kind '{subject.LayerKind}'. Delete it and add a new one instead.");
             if (edit.Color != null && subject is not (SymbolLayer { IsTintable: true } or TextLayer))
                 throw new McpException("Only icons and texts have a colour.");
@@ -320,7 +398,7 @@ public sealed partial class DeckTools
                 ParseColor(edit.GradientTo);
             if (!string.IsNullOrEmpty(edit.Shadow))
                 ParseColor(edit.Shadow);
-            if ((edit.PlayOnTouch != null || edit.Loops != null) && (subject is not ImageLayer { IsAnimated: true } || edit.Image != null))
+            if ((edit.PlayOnTouch != null || edit.Loops != null) && edit.Animation == null && (subject is not ImageLayer { IsAnimated: true } || edit.Image != null))
                 throw new McpException("Only animated images play on a touch.");
             if (edit.Loops != null && !(edit.PlayOnTouch ?? (subject as ImageLayer)?.PlayOnTouch == true))
                 throw new McpException("loops is for an image that plays on a touch. Give playOnTouch.");
@@ -359,6 +437,12 @@ public sealed partial class DeckTools
         {
             switch (subject)
             {
+                case ImageLayer picture when clip != null:
+                    picture.AssetRelativePath = null;
+                    picture.SourceRect = SerializableRect.Empty;
+                    picture.AnimatedAssetPath = clip.Asset;
+                    picture.CachedImage = clip.FirstFrame;
+                    break;
                 case ImageLayer picture when edit.Image != null:
                     IAssetService assets = host.Provider.GetRequiredService<IAssetService>();
                     string asset = assets.Import(edit.Image);
@@ -433,6 +517,18 @@ public sealed partial class DeckTools
             subject.Rotation = edit.Rotation ?? subject.Rotation;
             subject.Visible = edit.Visible ?? subject.Visible;
         }
+    }
+
+    /// <summary>Scales a picture that is fitted into a screen so that it is as high as the screen.</summary>
+    private static void FillHeight(ImageLayer picture, SKBitmap frame, int width, int height)
+    {
+        SKSizeI source = BitmapHelper.SourceSizeOf(frame);
+        if (source.Width <= 0 || source.Height <= 0)
+            return;
+
+        double fitted = source.Height * Math.Min((double)width / source.Width, (double)height / source.Height);
+        if (fitted < height)
+            (picture.Scale, picture.ScaleY) = (height / fitted, 0);
     }
 
     /// <summary>An unknown font would be drawn as another one without a word.</summary>
@@ -534,8 +630,11 @@ public sealed record LayerEdit
     [Description("For Move: the new number of the layer.")]
     public int? To { get; init; }
 
-    [Description("Full path of an image on the computer LoupixDeck runs on. Add takes one of image, icon and text.")]
+    [Description("Full path of an image on the computer LoupixDeck runs on. Add takes one of image, animation, icon and text.")]
     public string Image { get; init; }
+
+    [Description("Full path of a GIF, an animated WebP or a video on the computer LoupixDeck runs on, for a picture that moves. It is copied. Of a video the first 10 seconds are kept, and it needs ffmpeg.")]
+    public string Animation { get; init; }
 
     [Description("Icon id from search_icons.")]
     public string Icon { get; init; }
