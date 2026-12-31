@@ -620,6 +620,17 @@ public partial class LoupedeckConfig : ObservableObject
     [ObservableProperty]
     public partial bool AppSwitchingEnabled { get; set; }
 
+    /// <summary>
+    /// When true, automatic profile switching remembers each profile's last active workspace,
+    /// pages, open custom folder and wheel mode for the current session and restores them when
+    /// returning to that profile (unless a rule explicitly targets another workspace or page).
+    /// Off when absent, so older config files keep resetting to the Home workspace and start page.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool RememberProfileStateOnAutoSwitch { get; set; }
+
+    public bool ShouldSerializeRememberProfileStateOnAutoSwitch() => RememberProfileStateOnAutoSwitch;
+
     // Ordered rule list — first match wins. ObjectCreationHandling.Replace for the
     // same reason as HapticSteps (avoid Newtonsoft appending to the default instance).
     [Newtonsoft.Json.JsonProperty(ObjectCreationHandling = Newtonsoft.Json.ObjectCreationHandling.Replace)]

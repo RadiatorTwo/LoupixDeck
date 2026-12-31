@@ -37,6 +37,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="LoupixDeck.AppSwitching.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Kestrel for the remote deck server and the MCP server. Self-contained releases include the framework. -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>

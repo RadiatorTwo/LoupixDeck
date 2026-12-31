@@ -1123,6 +1123,8 @@
   "Settings_ProvidedByInstalledPluginsNo": "Proporcionado por los plugins instalados. No necesita ffmpeg.",
   "Settings_QuitApplication": "Salir de la aplicación",
   "Settings_Reconnect": "Reconectar",
+  "Settings_RememberLastStatePerProfile": "Recordar el último espacio de trabajo, página y carpeta por perfil",
+  "Settings_RememberLastStatePerProfileHint": "Cuando el cambio automático vuelve a un perfil durante esta sesión, reabre el espacio de trabajo, las páginas y la carpeta personalizada donde lo dejaste en lugar de volver a Inicio. Los destinos explícitos de una regla siguen teniendo prioridad.",
   "Settings_Remove": "Quitar",
   "Settings_RemovePage": "Quitar página",
   "Settings_ChangeWallpaperMenu": "Cambiar fondo…",
