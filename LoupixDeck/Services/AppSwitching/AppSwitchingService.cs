@@ -72,6 +72,9 @@ public sealed class AppSwitchingService : IAppSwitchingService
     private readonly Dictionary<Guid, Guid> _lastWorkspaceByProfile = [];
     private readonly Dictionary<Guid, ShownPages> _lastStateByWorkspace = [];
 
+    // Switches of this service that have not finished yet, see BeginSwitch. Guarded by _memoryGate.
+    private int _switchesInFlight;
+
     private readonly ICompanionCoordinator _companions;
     private readonly ICompanionNavigation _companionNavigation;
     private readonly string _deviceKey;
@@ -249,6 +252,7 @@ public sealed class AppSwitchingService : IAppSwitchingService
             if (_config.FallbackProfileId is { } fallback && fallback != _config.ActiveProfileId)
             {
                 RememberCurrentState();
+                using SwitchInFlight switching = BeginSwitch();
                 Guid? rememberedWs = GetRememberedWorkspaceId(fallback);
                 await _activation.ActivateProfile(fallback, manual: false, workspaceId: rememberedWs);
 
@@ -333,11 +337,45 @@ public sealed class AppSwitchingService : IAppSwitchingService
         if (_config.ActiveProfileId == Guid.Empty || _config.ActiveWorkspaceId == Guid.Empty)
             return;
 
-        ShownPages shown = CaptureShownPages();
         lock (_memoryGate)
         {
+            // Half-way through a switch the deck shows nothing worth remembering, see BeginSwitch.
+            if (_switchesInFlight > 0)
+                return;
+
+            ShownPages shown = CaptureShownPages();
             _lastWorkspaceByProfile[shown.ProfileId] = shown.WorkspaceId;
             _lastStateByWorkspace[shown.WorkspaceId] = shown;
+        }
+    }
+
+    /// <summary>
+    /// Marks a switch of this service as running until the result is disposed. Evaluations are not
+    /// serialized, and a manual switch can arrive at any time: while a switch still waits for the
+    /// deck, the active ids already name its target, but the pages remembered for that target are
+    /// not restored yet. Remembering then would replace them with the start page, so
+    /// <see cref="RememberCurrentState"/> does nothing until the switch has finished.
+    /// </summary>
+    private SwitchInFlight BeginSwitch()
+    {
+        lock (_memoryGate)
+            _switchesInFlight++;
+
+        return new SwitchInFlight(this);
+    }
+
+    private sealed class SwitchInFlight(AppSwitchingService owner) : IDisposable
+    {
+        private bool _ended;
+
+        public void Dispose()
+        {
+            lock (owner._memoryGate)
+            {
+                if (_ended) return;
+                _ended = true;
+                owner._switchesInFlight--;
+            }
         }
     }
 
@@ -416,6 +454,8 @@ public sealed class AppSwitchingService : IAppSwitchingService
     /// Entries that no longer exist are left alone.</summary>
     private async Task RestoreShownPages(ShownPages shown)
     {
+        using SwitchInFlight switching = BeginSwitch();
+
         if (shown.ProfileId != _config.ActiveProfileId)
             await _activation.ActivateProfile(shown.ProfileId, manual: false, workspaceId: shown.WorkspaceId);
         else if (shown.WorkspaceId != _config.ActiveWorkspaceId)
@@ -521,6 +561,8 @@ public sealed class AppSwitchingService : IAppSwitchingService
 
         if (workspaceChanging)
             RememberCurrentState();
+
+        using SwitchInFlight switching = workspaceChanging ? BeginSwitch() : null;
 
         if (profileChanging)
             await _activation.ActivateProfile(rule.ActivateProfileId.Value, manual: false, workspaceId: targetWorkspaceId);

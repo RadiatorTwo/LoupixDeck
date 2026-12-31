@@ -78,6 +78,10 @@ public class AppSwitchingTests
         public int ReloadWheelCalls { get; private set; }
         public List<(int Index, bool Draw)> TouchPageCalls { get; } = [];
 
+        /// <summary>While set, applying a workspace does not finish until this completes, like a
+        /// deck that is still drawing.</summary>
+        public TaskCompletionSource HoldWorkspaceApply { get; set; }
+
         public Harness(LoupedeckConfig config)
         {
             Config = config;
@@ -132,7 +136,7 @@ public class AppSwitchingTests
                 case nameof(IDeviceController.ApplyActiveWorkspace):
                     ApplyActiveWorkspaceCalls++;
                     ResetActiveWorkspace();
-                    return Task.CompletedTask;
+                    return HoldWorkspaceApply?.Task ?? Task.CompletedTask;
                 case nameof(IDeviceController.ReloadWheel):
                     ReloadWheelCalls++;
                     return null;
@@ -645,6 +649,39 @@ public class AppSwitchingTests
         Assert.Equal(davinci.Id, config.ActiveProfileId);
         Assert.Equal(edit.Id, config.ActiveWorkspaceId);
         Assert.Equal(1, edit.CurrentTouchPageIndex);
+    }
+
+    [Fact]
+    public async Task Leaving_an_app_while_the_deck_still_switches_to_it_keeps_its_remembered_state()
+    {
+        var (config, defaultProfile, davinci, _, color, luts, _) =
+            BuildStandardConfig(NoMatchProfileBehavior.FixedProfile, remember: true);
+        Harness h = new(config);
+
+        await h.Focus("resolve");
+        await h.Activation.ActivateWorkspace(color.Id, manual: false);
+        await h.PageManager.ApplyTouchPage(2);
+        await h.PageManager.SetFolderPath([luts.Id]);
+        await h.Focus("explorer");
+
+        // Back to DaVinci, and away again before the deck has finished drawing it.
+        h.HoldWorkspaceApply = new TaskCompletionSource();
+        Task toDavinci = h.Focus("resolve");
+        Task away = h.Focus("explorer");
+        Assert.False(toDavinci.IsCompleted);
+
+        TaskCompletionSource hold = h.HoldWorkspaceApply;
+        h.HoldWorkspaceApply = null;
+        hold.SetResult();
+        await Task.WhenAll(toDavinci, away);
+        Assert.Equal(defaultProfile.Id, config.ActiveProfileId);
+
+        await h.Focus("resolve");
+
+        Assert.Equal(davinci.Id, config.ActiveProfileId);
+        Assert.Equal(color.Id, config.ActiveWorkspaceId);
+        Assert.Equal(2, color.CurrentTouchPageIndex);
+        Assert.Equal([luts.Id], color.FolderPath.Select(f => f.Id).ToArray());
     }
 
     [Fact]
