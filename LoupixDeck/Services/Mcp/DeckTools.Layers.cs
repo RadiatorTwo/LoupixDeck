@@ -46,6 +46,9 @@ public sealed partial class DeckTools
         [Description("Font of a text, as installed on the computer LoupixDeck runs on. Empty for the default.")] string font = null,
         [Description("Bold text.")] bool? bold = null,
         [Description("Italic text.")] bool? italic = null,
+        [Description("False puts a text at the top left of its box instead of the middle; x and y then count from the top left corner.")] bool? centered = null,
+        [Description("Width in pixels of the box a text is laid out in and wrapped at, 10 to 400.")] int? boxWidth = null,
+        [Description("Height of that box in pixels, 10 to 400.")] int? boxHeight = null,
         [Description("Longer side in percent of the key; for a text the font size in pixels.")] int? size = null,
         [Description("Pixels right of the centre; negative is left.")] int? x = null,
         [Description("Pixels below the centre; negative is above.")] int? y = null,
@@ -69,7 +72,7 @@ public sealed partial class DeckTools
             Color = color, Outline = outline, Font = font, Bold = bold, Italic = italic, Size = size, X = x, Y = y, Rotation = rotation,
             Visible = visible, State = state, OutlineWidth = outlineWidth, GradientTo = gradientTo, GradientAngle = gradientAngle,
             Shadow = shadow, ShadowBlur = shadowBlur, ShadowX = shadowX, ShadowY = shadowY, Name = name,
-            PlayOnTouch = playOnTouch, Loops = loops, TextSource = textSource
+            PlayOnTouch = playOnTouch, Loops = loops, TextSource = textSource, Centered = centered, BoxWidth = boxWidth, BoxHeight = boxHeight
         };
         List<EditedLayer> edited = ApplyLayerEdits(deck, [edit], strip == null ? page : null, folder, strip == null ? null : page,
             await ImportAnimations(deck, [edit]));
@@ -286,7 +289,8 @@ public sealed partial class DeckTools
                       || edit.Bold != null || edit.Italic != null || edit.Size != null || edit.X != null || edit.Y != null
                       || edit.Rotation != null || edit.Visible != null || edit.OutlineWidth != null || edit.GradientTo != null
                       || edit.GradientAngle != null || edit.Shadow != null || edit.ShadowBlur != null || edit.ShadowX != null || edit.ShadowY != null
-                      || edit.Name != null || edit.PlayOnTouch != null || edit.Loops != null || edit.TextSource != null;
+                      || edit.Name != null || edit.PlayOnTouch != null || edit.Loops != null || edit.TextSource != null
+                      || edit.Centered != null || edit.BoxWidth != null || edit.BoxHeight != null;
         if (edit.Operation is LayerOperation.Move or LayerOperation.Delete ? styles : !styles)
             throw new McpException(styles ? $"{edit.Operation} does not take a new look." : "Nothing to change was given.");
         if (edit.Operation != LayerOperation.Move && edit.To != null)
@@ -405,6 +409,10 @@ public sealed partial class DeckTools
             EnsureRange(edit.Loops, 1, 999, "loops");
             if (edit.TextSource != null && subject is not TextLayer)
                 throw new McpException("Only texts have a textSource.");
+            if ((edit.Centered != null || edit.BoxWidth != null || edit.BoxHeight != null) && subject is not TextLayer)
+                throw new McpException("Only texts have a box.");
+            EnsureRange(edit.BoxWidth, 10, 400, "boxWidth");
+            EnsureRange(edit.BoxHeight, 10, 400, "boxHeight");
             if (edit.TextSource != null)
             {
                 TextSource source = Parse<TextSource>(edit.TextSource, "textSource");
@@ -500,6 +508,10 @@ public sealed partial class DeckTools
                             caption.BoxHeight = Math.Max(caption.BoxHeight, (int)Math.Ceiling(fontSize * TouchKeyLook.LineHeight));
                     }
 
+                    caption.Centered = edit.Centered ?? caption.Centered;
+                    caption.BoxWidth = edit.BoxWidth ?? caption.BoxWidth;
+                    caption.BoxHeight = edit.BoxHeight ?? caption.BoxHeight;
+
                     break;
             }
 
@@ -578,6 +590,9 @@ public sealed partial class DeckTools
             ShadowX = l is SymbolLayer { Shadow: true } right ? right.ShadowOffsetX : null,
             ShadowY = l is SymbolLayer { Shadow: true } below ? below.ShadowOffsetY : null,
             TextSource = l is TextLayer { TextSource: not TextSource.Static } live ? live.TextSource.ToString() : null,
+            Centered = l is TextLayer { Centered: false } ? false : null,
+            BoxWidth = l is TextLayer { BoxWidth: > 0 } wide ? wide.BoxWidth : null,
+            BoxHeight = l is TextLayer { BoxHeight: > 0 } high ? high.BoxHeight : null,
             Animated = l is ImageLayer { IsAnimated: true } ? true : null,
             PlayOnTouch = l is ImageLayer { IsAnimated: true, PlayOnTouch: true } ? true : null,
             Loops = l is ImageLayer { IsAnimated: true, PlayOnTouch: true } played ? played.TouchLoopCount : null
@@ -678,6 +693,15 @@ public sealed record LayerEdit
     [Description("Italic text.")]
     public bool? Italic { get; init; }
 
+    [Description("False puts a text at the top left of its box instead of the middle; x and y then count from the top left corner.")]
+    public bool? Centered { get; init; }
+
+    [Description("Width in pixels of the box a text is laid out in and wrapped at, 10 to 400.")]
+    public int? BoxWidth { get; init; }
+
+    [Description("Height of that box in pixels, 10 to 400.")]
+    public int? BoxHeight { get; init; }
+
     [Description("Longer side in percent of the key; for a text the font size in pixels.")]
     public int? Size { get; init; }
 
@@ -711,7 +735,9 @@ public sealed record LayerEditResult(int? Key, string Strip, string State, IRead
 
 /// <summary>Size in percent of the key, for a text the font size in pixels; X and Y in pixels from the centre.
 /// Id stays the same when layers move. FromCommand marks a layer the command of the key draws. An icon with GradientTo
-/// runs from Color to that colour. A text with a TextSource shows a live value instead of Text. An Animated image plays all the time, or with PlayOnTouch after a touch, Loops times.</summary>
+/// runs from Color to that colour. A text with a TextSource shows a live value instead of Text. A text is laid out in a box of BoxWidth and BoxHeight
+/// pixels, or of the size of the key without them; with Centered false, X and Y are the top left corner of that box, counted from the top left of the key.
+/// An Animated image plays all the time, or with PlayOnTouch after a touch, Loops times.</summary>
 public sealed record LayerSummary(int Layer, string Id, string Kind, string Name, string Text, string Icon, string Color, int Size, int X, int Y,
     double Rotation, bool Visible, bool FromCommand, string Font = null, bool? Bold = null, bool? Italic = null, string Outline = null)
 {
@@ -723,6 +749,9 @@ public sealed record LayerSummary(int Layer, string Id, string Kind, string Name
     public int? ShadowX { get; init; }
     public int? ShadowY { get; init; }
     public string TextSource { get; init; }
+    public bool? Centered { get; init; }
+    public int? BoxWidth { get; init; }
+    public int? BoxHeight { get; init; }
     public bool? Animated { get; init; }
     public bool? PlayOnTouch { get; init; }
     public int? Loops { get; init; }
