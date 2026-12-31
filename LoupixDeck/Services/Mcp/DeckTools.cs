@@ -95,7 +95,7 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
                     p.Id == config.StartupProfileId,
                     [
                         .. p.Workspaces.Select(w => new WorkspaceSummary(w.Id.ToString(), w.Name, w.Id == config.ActiveWorkspaceId,
-                            w.Id == p.HomeWorkspaceId))
+                            w.Id == p.HomeWorkspaceId) { FolderBadges = w.ShowFolderBadges ? null : false })
                     ]))
             ],
             only != null ? [] : DescribePages(shown.TouchButtonPages, deck.IsShown ? shown.CurrentTouchPageIndex : -1, config, lookup, page, key),
@@ -1118,7 +1118,11 @@ public sealed record DeckLayout(string Device, int Columns, int Rows, IReadOnlyL
 
 public sealed record ProfileSummary(string Id, string Name, bool Active, bool Startup, IReadOnlyList<WorkspaceSummary> Workspaces);
 
-public sealed record WorkspaceSummary(string Id, string Name, bool Active, bool Home);
+public sealed record WorkspaceSummary(string Id, string Name, bool Active, bool Home)
+{
+    /// <summary>Only given, as false, when the keys that open a folder show no folder mark. See edit_folder.</summary>
+    public bool? FolderBadges { get; init; }
+}
 
 /// <summary>Mirrored folders belong to the master of a companion deck and cannot be edited here.</summary>
 public sealed record FolderSummary(string Id, string Name, string Parent, bool Mirrored, IReadOnlyList<PageSummary> Pages);
