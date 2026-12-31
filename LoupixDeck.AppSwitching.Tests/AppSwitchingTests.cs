@@ -623,6 +623,31 @@ public class AppSwitchingTests
     }
 
     [Fact]
+    public async Task Rule_pages_without_a_workspace_open_home_and_not_the_remembered_workspace()
+    {
+        var (config, _, davinci, edit, color, _, _) =
+            BuildStandardConfig(NoMatchProfileBehavior.FixedProfile, remember: true);
+        // No workspace on the rule: its page is one of the home workspace (Edit).
+        config.ContextRules[0].TouchPageId = edit.TouchButtonPages[1].Id;
+        config.ContextRules[0].TouchPageIndex = 1;
+        Harness h = new(config);
+
+        await h.Focus("resolve");
+        Assert.Equal(edit.Id, config.ActiveWorkspaceId);
+        Assert.Equal(1, edit.CurrentTouchPageIndex);
+
+        await h.Activation.ActivateWorkspace(color.Id, manual: false);
+        await h.PageManager.ApplyTouchPage(2);
+
+        await h.Focus("explorer");
+        await h.Focus("resolve");
+
+        Assert.Equal(davinci.Id, config.ActiveProfileId);
+        Assert.Equal(edit.Id, config.ActiveWorkspaceId);
+        Assert.Equal(1, edit.CurrentTouchPageIndex);
+    }
+
+    [Fact]
     public void Config_json_defaults_toggle_off_and_omits_when_false()
     {
         LoupedeckConfig loaded = JsonConvert.DeserializeObject<LoupedeckConfig>("{}");

@@ -490,8 +490,13 @@ public sealed class AppSwitchingService : IAppSwitchingService
         bool remember = _config.RememberProfileStateOnAutoSwitch;
 
         bool profileChanging = rule.ActivateProfileId is { } pid && pid != _config.ActiveProfileId;
+
+        // Pages of a rule without a workspace are pages of its profile's home workspace, so such a
+        // rule opens home and not the workspace the profile was left in.
         Guid? targetWorkspaceId = rule.ActivateWorkspaceId ??
-            (profileChanging ? GetRememberedWorkspaceId(rule.ActivateProfileId.Value) : null);
+            (profileChanging && !HasPageTargets(rule)
+                ? GetRememberedWorkspaceId(rule.ActivateProfileId.Value)
+                : null);
 
         bool workspaceChanging = profileChanging ||
             (targetWorkspaceId is { } wid && wid != _config.ActiveWorkspaceId);
@@ -549,6 +554,16 @@ public sealed class AppSwitchingService : IAppSwitchingService
 
         ApplyCompanionTargets(rule);
     }
+
+    /// <summary>True when the rule names a page to open, on this device or on a companion.</summary>
+    private static bool HasPageTargets(ContextRule rule) =>
+        rule.TouchPageId != null ||
+        rule.TouchPageIndex != null ||
+        rule.RotaryPageId != null ||
+        rule.RotaryPageIndex != null ||
+        rule.LeftRotaryPageId != null ||
+        rule.RightRotaryPageId != null ||
+        rule.CompanionPageTargets is { Count: > 0 };
 
     /// <summary>
     /// On a master, opens the rule's companion pages. A companion follows the workspace switch above
