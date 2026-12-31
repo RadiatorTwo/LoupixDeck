@@ -107,7 +107,10 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
             part ? null : [
                 .. (deck.Profile.SimpleButtons ?? []).Select((b, i) => (Button: b, Number: i + 1)).Where(static b => b.Button != null)
                     .Select(b => Describe(b.Button, b.Number, lookup))
-            ]);
+            ])
+        {
+            FnLayer = part || host.Device.Info.DeviceType != typeof(LoupedeckDevice.Device.LoupedeckCtDevice) ? null : DescribeFnLayer(deck.Profile)
+        };
     });
 
     private static IReadOnlyList<PageSummary> DescribePages(IReadOnlyList<TouchButtonPage> pages, int shown,
@@ -1114,7 +1117,11 @@ public sealed record DeviceSummary(string Id, string Name, bool Main, bool Conne
 
 public sealed record DeckLayout(string Device, int Columns, int Rows, IReadOnlyList<ProfileSummary> Profiles,
     IReadOnlyList<PageSummary> Pages, IReadOnlyList<FolderSummary> Folders, IReadOnlyList<DialPageSummary> DialPages,
-    DialSummary Wheel, IReadOnlyList<LedSummary> LedButtons);
+    DialSummary Wheel, IReadOnlyList<LedSummary> LedButtons)
+{
+    /// <summary>How the fn keys of the profile work. Only on a Loupedeck CT.</summary>
+    public FnLayerSummary FnLayer { get; init; }
+}
 
 public sealed record ProfileSummary(string Id, string Name, bool Active, bool Startup, IReadOnlyList<WorkspaceSummary> Workspaces);
 

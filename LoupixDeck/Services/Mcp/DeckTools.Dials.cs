@@ -339,6 +339,39 @@ public sealed partial class DeckTools
         return Describe(target, button, LookupOf(deck), edited);
     });
 
+    [McpServerTool(Name = "set_fn_layer", Destructive = true, Idempotent = true, OpenWorld = false)]
+    [Description("Loupedeck CT: changes how the fn keys of a profile work and saves it. Only the given options change. The fn keys are the " +
+                 "LED buttons without a command; what the controls run while fn is on is set with fn of set_button, set_dial and set_led_button. " +
+                 "Returns the previous options, because undo does not cover them: to go back, set those again. get_layout tells the current ones.")]
+    public Task<FnLayerSummary> SetFnLayer(
+        [Description("True keeps fn on until an fn key is pressed again; false only while one is held.")] bool? latch = null,
+        [Description("Colour of the LED buttons with an fn command while fn is on. The others go dark.")] string ledColor = null,
+        [Description("While fn is on, an LED button without an fn command does nothing instead of running its own command.")] bool? skipUnbound = null,
+        [Description("Pressing both fn keys together keeps fn on and stops the swipes on the wheel, until both are pressed together again.")] bool? chordLock = null,
+        [Description("Profile name. Omit for the active profile.")] string profile = null,
+        [Description("Device id from list_devices. Omit for the main deck.")] string device = null) => OnUi(async () =>
+    {
+        DeviceHost host = FindDevice(device);
+        EnsureNoDialog();
+        EnsureFnLayer(host);
+        EnsureNotCompanion(host);
+        Profile target = FindProfile(host, profile);
+        Color? light = ParseColor(ledColor);
+        if (latch == null && light == null && skipUnbound == null && chordLock == null)
+            throw new McpException("Nothing to change was given.");
+
+        FnLayerSummary before = DescribeFnLayer(target);
+        target.FnLatch = latch ?? target.FnLatch;
+        target.FnLedColor = light ?? target.FnLedColor;
+        target.FnSkipUnbound = skipUnbound ?? target.FnSkipUnbound;
+        target.FnChordLock = chordLock ?? target.FnChordLock;
+        await Save(host);
+        return before;
+    });
+
+    private static FnLayerSummary DescribeFnLayer(Profile profile) =>
+        new(profile.FnLatch, profile.FnLedColor.ToString(), profile.FnSkipUnbound, profile.FnChordLock);
+
     // ───────── Finding them ─────────
 
     /// <param name="Side">Both for a deck without side strips, and for the wheel.</param>
@@ -630,3 +663,6 @@ public sealed record StripLookSummary(string Icon, string Indicator, string Acce
 public sealed record TurningSummary(bool InvertTurn, int ClicksPerStep, int StepsPerClick, bool Accelerate);
 
 public sealed record ZoneSummary(int Zone, IReadOnlyList<AssignedCommand> Commands);
+
+/// <summary>How the fn keys of a profile work, on a Loupedeck CT. See set_fn_layer.</summary>
+public sealed record FnLayerSummary(bool Latch, string LedColor, bool SkipUnbound, bool ChordLock);
