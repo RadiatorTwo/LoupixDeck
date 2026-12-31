@@ -45,7 +45,7 @@ Built with [Avalonia](https://avaloniaui.net/) and [.NET 10](https://dotnet.micr
 
 The Stream Controller X has physical keys instead of a touchscreen; LoupixDeck maps each key to the corresponding display position and supports press-and-hold actions.
 
-> **Support for the MX Creative Keypad is experimental.** Its driver was written from the protocol notes of other open-source projects and has run on one device so far. If you own one, please [report how it goes](https://github.com/RadiatorTwo/LoupixDeck/issues/new), whether it works or not; the [User Manual](docs/USER_MANUAL.md#mx-creative-keypad-experimental) explains how to record what the keypad sends. The MX Creative Dialpad is not supported.
+> **Support for the MX Creative Keypad is experimental.** Its driver was written from the protocol notes of other open-source projects and has run on a keypad under Windows only; Linux and macOS were not tried with a device. If you own one, please [report how it goes](https://github.com/RadiatorTwo/LoupixDeck/issues/new), whether it works or not; the [User Manual](docs/USER_MANUAL.md#mx-creative-keypad-experimental) explains how to record what the keypad sends. The MX Creative Dialpad is not supported.
 
 Multiple devices can run in one LoupixDeck instance. Devices are separated by USB serial number and retain their own configuration.
 
@@ -414,7 +414,7 @@ The Stream Controller X also needs access to its HID interface:
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1532", ATTRS{idProduct}=="0d09", MODE="0666"
 ```
 
-The MX Creative Keypad has no serial port. It needs access to its HID interfaces and no other rule:
+The MX Creative Keypad has no serial port. It needs access to its HID interfaces and no other rule (not tried with a device yet):
 
 ```text
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="046d", ATTRS{idProduct}=="c354", MODE="0666"

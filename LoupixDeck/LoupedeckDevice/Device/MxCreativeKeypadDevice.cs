@@ -17,9 +17,9 @@ namespace LoupixDeck.LoupedeckDevice.Device;
 /// and from there to the keypad as JPEG, key presses come back as touches at the centre of the
 /// key, and the two buttons as the first two simple buttons.
 ///
-/// NOT VERIFIED ON HARDWARE. Nobody who worked on this had the keypad. Everything here follows
-/// the open drivers named in <see cref="MxKeypadProtocol"/> and was run against a simulated
-/// keypad only.
+/// Written without the keypad, after the open drivers named in <see cref="MxKeypadProtocol"/>
+/// and against a simulated keypad. It has since run on a keypad under Windows: keys,
+/// brightness, hot-plug and video. NOT VERIFIED ON HARDWARE under Linux and macOS.
 /// </summary>
 public sealed class MxCreativeKeypadDevice : LoupedeckDevice
 {
@@ -33,8 +33,8 @@ public sealed class MxCreativeKeypadDevice : LoupedeckDevice
     /// <summary>
     /// One 480x480 panel behind nine key windows. The numbers are the ones Julusian's driver
     /// draws with (MIT, Copyright (c) 2024 Julian Waller): keys of 118 px, 158 px apart, the
-    /// first at 23/6. Not verified on hardware; the key grid can be measured and corrected in
-    /// the settings like on every other model.
+    /// first at 23/6. The key grid can be measured and corrected in the settings like on every
+    /// other model.
     /// </summary>
     public static readonly DeviceGeometry KnownGeometry = new()
     {

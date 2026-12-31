@@ -25,7 +25,8 @@ public sealed record MxKeypadHidRoles(
 /// Sorts the HID nodes the system lists for 046d:c354 into keypads, and picks the node for each
 /// kind of report.
 ///
-/// NOT VERIFIED ON HARDWARE. Windows shows one node per top level collection and each takes
+/// The Windows side has run on a keypad; the Linux and macOS side is NOT VERIFIED ON
+/// HARDWARE. Windows shows one node per top level collection and each takes
 /// only its own report; OpenLogi (crates/openlogi-hid/src/transport/windows.rs) names the
 /// collections by usage on page 0xff43: 0x1a02 for the 20 byte HID++ reports, 0x1a08 for the
 /// 32 byte reports with the LCD keys and 0x1a10 for the 4095 byte images. Linux has one hidraw

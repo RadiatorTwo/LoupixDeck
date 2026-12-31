@@ -61,7 +61,7 @@ The CT's touch grid, side strips, and centre wheel are supported. The centre whe
 
 ### MX Creative Keypad (experimental)
 
-Support for the Logitech MX Creative Keypad (USB `046d:c354`) is experimental. The driver was written from the protocol notes of other open-source projects and has run on one device so far, so yours may behave differently. The MX Creative Dialpad is not supported.
+Support for the Logitech MX Creative Keypad (USB `046d:c354`) is experimental. The driver was written from the protocol notes of other open-source projects and has run on a keypad under Windows: keys, brightness, plugging it in and out, and video wallpapers. Linux and macOS were not tried with a device. The MX Creative Dialpad is not supported.
 
 What is implemented:
 

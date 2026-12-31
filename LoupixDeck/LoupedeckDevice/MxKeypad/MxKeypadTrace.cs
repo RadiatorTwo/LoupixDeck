@@ -4,8 +4,8 @@ namespace LoupixDeck.LoupedeckDevice.MxKeypad;
 
 /// <summary>
 /// Writes every HID report to and from the keypad to the log when the environment variable
-/// LOUPIXDECK_DEBUG_HID is 1. Nobody who works on this driver has the keypad, so this is how
-/// someone who does can show what theirs sends.
+/// LOUPIXDECK_DEBUG_HID is 1. The driver was written without the keypad and has run on one
+/// under Windows only, so this is how an owner can show what theirs sends.
 /// </summary>
 public static class MxKeypadTrace
 {

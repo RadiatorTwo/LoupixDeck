@@ -7,7 +7,8 @@ namespace LoupixDeck.LoupedeckDevice.MxKeypad;
 /// <summary>
 /// The keypad over USB, through HidSharp.
 ///
-/// NOT VERIFIED ON HARDWARE, on any system. What is assumed and where it comes from:
+/// It has run on a keypad under Windows. NOT VERIFIED ON HARDWARE under Linux and macOS.
+/// What it builds on and where that comes from:
 /// <list type="bullet">
 /// <item>Windows needs one handle per collection, each for its own report, and reports arrive on
 /// two of them: HID++ answers on one, the LCD keys and image answers on another (OpenLogi,

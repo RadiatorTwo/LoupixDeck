@@ -14,9 +14,11 @@ namespace LoupixDeck.LoupedeckDevice.MxKeypad;
 /// what arrives while it is busy (Julusian hidpp.ts). Neither is the caller's thread, so drawing
 /// and the UI never wait for the keypad.
 ///
-/// NOT VERIFIED ON HARDWARE. The driver therefore assumes as little as it can: an answer that
-/// does not come is waited for a limited time and then done without, a report it does not know
-/// is ignored, and only the loss of the device itself ends the session.
+/// It was written without a keypad, so it assumes as little as it can: an answer that does not
+/// come is waited for a limited time and then done without, a report it does not know is
+/// ignored, and only the loss of the device itself ends the session. It has since run on a
+/// keypad under Windows. What it does for a keypad that refuses an image or does not answer
+/// is still NOT VERIFIED ON HARDWARE.
 /// </summary>
 public sealed class MxKeypadSession : IDisposable
 {

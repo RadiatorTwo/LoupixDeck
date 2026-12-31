@@ -406,7 +406,7 @@ SUBSYSTEM=="tty", ATTRS{idVendor}=="1532", ATTRS{idProduct}=="0d09", MODE="0666"
 # until the HID reports are drained, and on Linux only LoupixDeck does that.
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1532", ATTRS{idProduct}=="0d09", MODE="0666"
 # MX Creative Keypad (046d:c354). Driven over USB HID alone, so it needs only its hidraw
-# nodes. Experimental: this rule was never tried with a device.
+# nodes. The keypad has run under Windows only: this rule was never tried with a device.
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="046d", ATTRS{idProduct}=="c354", MODE="0666"
 # uinput – virtual keyboard/mouse for macro execution (granted to the 'input' group)
 KERNEL=="uinput", SUBSYSTEM=="misc", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"

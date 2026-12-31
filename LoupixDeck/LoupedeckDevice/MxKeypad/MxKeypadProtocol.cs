@@ -4,8 +4,10 @@ namespace LoupixDeck.LoupedeckDevice.MxKeypad;
 /// Wire format of the Logitech MX Creative Keypad (USB 046d:c354): builds the reports that go to
 /// the keypad and reads the ones that come back. Nothing here does any I/O.
 ///
-/// NOT VERIFIED ON HARDWARE. No keypad was available while this was written; every byte below
-/// comes from other people's drivers and notes:
+/// No keypad was available while this was written; every byte below comes from other people's
+/// drivers and notes. It has since run on a keypad under Windows: keys, brightness, hot-plug
+/// and video. What a working keypad never sends, such as its error answers, is still NOT
+/// VERIFIED ON HARDWARE. The sources:
 /// <list type="bullet">
 /// <item>node-logitech-mx-creative-console by Julian Waller (MIT),
 /// https://github.com/Julusian/node-logitech-mx-creative-console - the request layout, the image
