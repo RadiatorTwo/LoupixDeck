@@ -137,6 +137,36 @@
       }
     },
     {
+      "id": "colordials",
+      "name": "ColorDials",
+      "description": "Color grading dials for DaVinci Resolve and Capture One, with live values on the deck.",
+      "author": "Vencite",
+      "repository": "Vencite/LoupixDeck.Plugin.ColorDials",
+      "icon": "https://raw.githubusercontent.com/Vencite/LoupixDeck.Plugin.ColorDials/v1.0.0/icon.png",
+      "platforms": [
+        "Windows"
+      ],
+      "minSdkVersion": "1.39.0",
+      "commandPrefixes": [
+        "ColorDials."
+      ],
+      "release": {
+        "version": "1.0.0",
+        "tag": "v1.0.0",
+        "publishedAt": "2026-12-31T16:05:09Z",
+        "sdkVersion": "1.39.0",
+        "releaseNotesUrl": "https://github.com/Vencite/LoupixDeck.Plugin.ColorDials/releases/tag/v1.0.0",
+        "packages": [
+          {
+            "platform": "windows",
+            "fileName": "colordials-1.0.0-windows.zip",
+            "downloadUrl": "https://github.com/Vencite/LoupixDeck.Plugin.ColorDials/releases/download/v1.0.0/colordials-1.0.0-windows.zip",
+            "sha256": "7567f7c1cb614b697c74bfc60ae657cb8b47446a8b60eccc6710c0c0ce77cc23"
+          }
+        ]
+      }
+    },
+    {
       "id": "coolercontrol",
       "name": "CoolerControl",
       "description": "Activate CoolerControl modes and show the daemon's sensor readings on touch buttons.",
