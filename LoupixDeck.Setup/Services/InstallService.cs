@@ -42,8 +42,9 @@ public sealed class RepairPlan
     /// <summary>Reset the user configuration by backing it up and removing the original.</summary>
     public bool DeleteConfig { get; set; }
 
-    /// <summary>A plan that repairs every non-destructive aspect (used for silent repair).</summary>
-    public static RepairPlan Full => new();
+    /// <summary>A plan that repairs every non-destructive aspect (used for silent repair). The autostart
+    /// entry is only repaired when it exists, so a silent repair never turns autostart on.</summary>
+    public static RepairPlan Full => new() { Autostart = AutostartService.IsEnabled() };
 }
 
 /// <summary>
@@ -135,12 +136,15 @@ public sealed class InstallService
         InstallManifest? prev = InstallManifest.TryLoad(installDir);
         bool startMenu = prev?.StartMenuShortcut ?? true;
         bool desktop = prev?.DesktopShortcut ?? false;
-        bool autostart = prev?.Autostart ?? false;
 
         try
         {
             Report(progress, 0.02, "Closing running LoupixDeck…", SetupSteps.StopApp);
             RunningAppControl.StopRunningApp(installDir, TimeSpan.FromSeconds(20));
+
+            // The app's own "Start with Windows" setting only changes the Run entry, so the manifest can
+            // be out of date. Read after the app has closed, when the setting can no longer change.
+            bool autostart = AutostartService.IsEnabled();
 
             // Keep the previous version until the update succeeds.
             FileOps.TryDeleteDirectory(backupDir);
@@ -264,7 +268,6 @@ public sealed class InstallService
             InstallManifest? prev = InstallManifest.TryLoad(installDir);
             bool startMenu = prev?.StartMenuShortcut ?? true;
             bool desktop = prev?.DesktopShortcut ?? false;
-            bool autostart = prev?.Autostart ?? false;
 
             if (plan.Shortcuts)
             {
@@ -275,13 +278,13 @@ public sealed class InstallService
             if (plan.Autostart)
             {
                 Report(progress, 0.92, "Repairing autostart…", SetupSteps.Autostart);
-                AutostartService.Apply(Path.Combine(installDir, AppPaths.AppExeName), autostart);
+                AutostartService.Set(Path.Combine(installDir, AppPaths.AppExeName));
             }
 
             Report(progress, 0.96, "Updating registration…", SetupSteps.Register);
             long size = FileOps.DirectorySize(installDir);
             UninstallRegistry.Register(installDir, Version, size);
-            WriteManifest(installDir, pluginIds, desktop, startMenu, autostart);
+            WriteManifest(installDir, pluginIds, desktop, startMenu, AutostartService.IsEnabled());
 
             Report(progress, 1.0, "Done.", SetupSteps.Finalize);
             if (restartAfter)

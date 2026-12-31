@@ -16,8 +16,8 @@ public sealed class InstallManifest
     public bool DesktopShortcut { get; set; }
     public bool StartMenuShortcut { get; set; }
 
-    /// <summary>Whether LoupixDeck was registered to run at Windows startup. Optional; defaults false
-    /// for manifests written before autostart existed.</summary>
+    /// <summary>Whether LoupixDeck was registered to run at Windows startup when this was written. A record
+    /// only: the app can change it later, so read <see cref="AutostartService.IsEnabled"/> instead.</summary>
     public bool Autostart { get; set; }
 
     /// <summary>Plugin ids the setup wrote into the user plugins dir.</summary>
