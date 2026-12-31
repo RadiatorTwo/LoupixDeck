@@ -1,0 +1,318 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:LoupixDeck.Localization"
+             xmlns:vm="using:LoupixDeck.ViewModels"
+             xmlns:controls="using:LoupixDeck.Views.Controls"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:models="clr-namespace:LoupixDeck.Models"
+             xmlns:svg="clr-namespace:Avalonia.Svg.Skia;assembly=Svg.Controls.Skia.Avalonia"
+             mc:Ignorable="d"
+             x:Class="LoupixDeck.Views.Devices.MxCreativeKeypadLayout"
+             x:DataType="vm:MainWindowViewModel"
+             x:Name="RootControl">
+    <UserControl.Styles>
+        <!-- LCD keys: chrome-free so only the key cap and the rendered image show. No grey
+             button background in any state (hover, press, focus, dialog). -->
+        <Style Selector="Button[Tag=Touch]">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Grid>
+                        <ContentPresenter Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        <!-- Hover / selection highlight, tracing the key cap's own edge. The
+                             selected state follows the bound TouchButton's IsSelected (single
+                             click selects). -->
+                        <Border Name="HighlightBorder"
+                                Margin="0" CornerRadius="14"
+                                BorderThickness="3" BorderBrush="Transparent"
+                                IsHitTestVisible="False"
+                                Classes.selected="{Binding ((models:LoupedeckButton)CommandParameter).IsSelected, RelativeSource={RelativeSource TemplatedParent}, FallbackValue=False}" />
+                        <!-- Editor-only hint (issue #306): the tile has a command but no visible layer, so
+                             it would look unused. Never part of the rendered image sent to the device. -->
+                        <Ellipse Name="CommandBadge"
+                                 Width="10" Height="10" Margin="0,13,13,0"
+                                 HorizontalAlignment="Right" VerticalAlignment="Top"
+                                 Fill="{StaticResource PageActiveBorderBrush}"
+                                 Stroke="#99000000" StrokeThickness="1.5"
+                                 IsHitTestVisible="False"
+                                 IsVisible="{Binding ((models:TouchButton)CommandParameter).ShowsCommandHint, RelativeSource={RelativeSource TemplatedParent}, FallbackValue=False}" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <!-- The two buttons below the keys. They are simple buttons like the LED buttons of the
+             other devices (hence the tag, which the tooltips go by), but flat caps without a light. -->
+        <Style Selector="Button[Tag=Led]">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Grid>
+                        <ContentPresenter Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          HorizontalAlignment="Stretch"
+                                          VerticalAlignment="Stretch" />
+                        <!-- Inset by the room the cap image leaves for its shadow. -->
+                        <Border Name="HighlightBorder"
+                                Margin="2" CornerRadius="13"
+                                BorderThickness="3" BorderBrush="Transparent"
+                                IsHitTestVisible="False"
+                                Classes.selected="{Binding ((models:LoupedeckButton)CommandParameter).IsSelected, RelativeSource={RelativeSource TemplatedParent}, FallbackValue=False}" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <!-- MouseOver: a subtle border. -->
+        <Style Selector="Button[Tag=Touch]:pointerover /template/ Border#HighlightBorder">
+            <Setter Property="BorderBrush" Value="#803D9BFF" />
+        </Style>
+        <Style Selector="Button[Tag=Led]:pointerover /template/ Border#HighlightBorder">
+            <Setter Property="BorderBrush" Value="#803D9BFF" />
+        </Style>
+        <!-- Selected (single click): solid accent border; declared last so it wins over hover. -->
+        <Style Selector="Button[Tag=Touch] /template/ Border#HighlightBorder.selected">
+            <Setter Property="BorderBrush" Value="{StaticResource PageActiveBorderBrush}" />
+        </Style>
+        <Style Selector="Button[Tag=Led] /template/ Border#HighlightBorder.selected">
+            <Setter Property="BorderBrush" Value="{StaticResource PageActiveBorderBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <!-- The MX Creative Keypad: nine keys with a display each in a 3x3 grid, and below them a
+         row with two plain buttons under the left and the middle column. No dials, no LEDs, no
+         side strips, so this layout is the keys, the two buttons and the touch pager.
+
+         NOT MEASURED ON A DEVICE. The sizes are approximations in units of the body image
+         (459x505, see tools/BodyTextureBaker, variant mx-keypad): the body is 405x477 at
+         (27,14), a key cap 105x105 with a 90x90 display in its middle, 15 between the caps,
+         the two buttons 105x69, 30 of body left and right of the keys and 24 above and below.
+         The body is a plain slab without the maker's name or mark. -->
+    <controls:DeviceZoomPanel BaseWidth="459" Zoom="{Binding ViewZoom}" HorizontalAlignment="Center"
+                              Tapped="OnBackgroundTapped"
+                              ContextRequested="OnButtonContextRequested">
+
+        <!-- Device body (SVG) + control overlay, scaled together. -->
+        <Grid Width="459" Height="505" controls:DeviceZoomPanel.IsBody="True">
+
+            <!-- Body artwork, baked per theme (see tools/BodyTextureBaker). -->
+            <svg:Svg Path="{DynamicResource MxKeypadBodySvgPath}"
+                     Stretch="Fill" Width="459" Height="505" />
+
+            <!-- Interactive controls in the units of the body image. -->
+            <Canvas Width="459" Height="505">
+
+                <!-- ===== The nine LCD keys, left to right and top to bottom. ===== -->
+                <Button Tag="Touch" Canvas.Left="57" Canvas.Top="38" Width="105" Height="105"
+                        Tapped="OnButtonTapped" DoubleTapped="OnButtonDoubleTapped"
+                        CommandParameter="{Binding LoupedeckController.Config.CurrentTouchButtonPage.TouchButtons[0]}">
+                    <!-- The key cap, with the display in its middle. -->
+                    <Border CornerRadius="14" BorderThickness="1"
+                            Background="{DynamicResource DeviceBezelBrush}"
+                            BorderBrush="{DynamicResource DeviceButtonBorder}">
+                        <Border Width="90" Height="90" CornerRadius="9" ClipToBounds="True"
+                                HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <controls:DevicePreviewImage DeviceImage="{Binding LoupedeckController.Config.CurrentTouchButtonPage.TouchButtons[0].RenderedImage}" />
+                        </Border>
+                    </Border>
+                </Button>
+                <Button Tag="Touch" Canvas.Left="177" Canvas.Top="38" Width="105" Height="105"
+                        Tapped="OnButtonTapped" DoubleTapped="OnButtonDoubleTapped"
+                        CommandParameter="{Binding LoupedeckController.Config.CurrentTouchButtonPage.TouchButtons[1]}">
+                    <!-- The key cap, with the display in its middle. -->
+                    <Border CornerRadius="14" BorderThickness="1"
+                            Background="{DynamicResource DeviceBezelBrush}"
+                            BorderBrush="{DynamicResource DeviceButtonBorder}">
+                        <Border Width="90" Height="90" CornerRadius="9" ClipToBounds="True"
+                                HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <controls:DevicePreviewImage DeviceImage="{Binding LoupedeckController.Config.CurrentTouchButtonPage.TouchButtons[1].RenderedImage}" />
+                        </Border>
+                    </Border>
+                </Button>
+                <Button Tag="Touch" Canvas.Left="297" Canvas.Top="38" Width="105" Height="105"
+                        Tapped="OnButtonTapped" DoubleTapped="OnButtonDoubleTapped"
+                        CommandParameter="{Binding LoupedeckController.Config.CurrentTouchButtonPage.TouchButtons[2]}">
+                    <!-- The key cap, with the display in its middle. -->
+                    <Border CornerRadius="14" BorderThickness="1"
+                            Background="{DynamicResource DeviceBezelBrush}"
+                            BorderBrush="{DynamicResource DeviceButtonBorder}">
+                        <Border Width="90" Height="90" CornerRadius="9" ClipToBounds="True"
+                                HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <controls:DevicePreviewImage DeviceImage="{Binding LoupedeckController.Config.CurrentTouchButtonPage.TouchButtons[2].RenderedImage}" />
+                        </Border>
+                    </Border>
+                </Button>
+                <Button Tag="Touch" Canvas.Left="57" Canvas.Top="158" Width="105" Height="105"
+                        Tapped="OnButtonTapped" DoubleTapped="OnButtonDoubleTapped"
+                        CommandParameter="{Binding LoupedeckController.Config.CurrentTouchButtonPage.TouchButtons[3]}">
+                    <!-- The key cap, with the display in its middle. -->
+                    <Border CornerRadius="14" BorderThickness="1"
+                            Background="{DynamicResource DeviceBezelBrush}"
+                            BorderBrush="{DynamicResource DeviceButtonBorder}">
+                        <Border Width="90" Height="90" CornerRadius="9" ClipToBounds="True"
+                                HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <controls:DevicePreviewImage DeviceImage="{Binding LoupedeckController.Config.CurrentTouchButtonPage.TouchButtons[3].RenderedImage}" />
+                        </Border>
+                    </Border>
+                </Button>
+                <Button Tag="Touch" Canvas.Left="177" Canvas.Top="158" Width="105" Height="105"
+                        Tapped="OnButtonTapped" DoubleTapped="OnButtonDoubleTapped"
+                        CommandParameter="{Binding LoupedeckController.Config.CurrentTouchButtonPage.TouchButtons[4]}">
+                    <!-- The key cap, with the display in its middle. -->
+                    <Border CornerRadius="14" BorderThickness="1"
+                            Background="{DynamicResource DeviceBezelBrush}"
+                            BorderBrush="{DynamicResource DeviceButtonBorder}">
+                        <Border Width="90" Height="90" CornerRadius="9" ClipToBounds="True"
+                                HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <controls:DevicePreviewImage DeviceImage="{Binding LoupedeckController.Config.CurrentTouchButtonPage.TouchButtons[4].RenderedImage}" />
+                        </Border>
+                    </Border>
+                </Button>
+                <Button Tag="Touch" Canvas.Left="297" Canvas.Top="158" Width="105" Height="105"
+                        Tapped="OnButtonTapped" DoubleTapped="OnButtonDoubleTapped"
+                        CommandParameter="{Binding LoupedeckController.Config.CurrentTouchButtonPage.TouchButtons[5]}">
+                    <!-- The key cap, with the display in its middle. -->
+                    <Border CornerRadius="14" BorderThickness="1"
+                            Background="{DynamicResource DeviceBezelBrush}"
+                            BorderBrush="{DynamicResource DeviceButtonBorder}">
+                        <Border Width="90" Height="90" CornerRadius="9" ClipToBounds="True"
+                                HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <controls:DevicePreviewImage DeviceImage="{Binding LoupedeckController.Config.CurrentTouchButtonPage.TouchButtons[5].RenderedImage}" />
+                        </Border>
+                    </Border>
+                </Button>
+                <Button Tag="Touch" Canvas.Left="57" Canvas.Top="278" Width="105" Height="105"
+                        Tapped="OnButtonTapped" DoubleTapped="OnButtonDoubleTapped"
+                        CommandParameter="{Binding LoupedeckController.Config.CurrentTouchButtonPage.TouchButtons[6]}">
+                    <!-- The key cap, with the display in its middle. -->
+                    <Border CornerRadius="14" BorderThickness="1"
+                            Background="{DynamicResource DeviceBezelBrush}"
+                            BorderBrush="{DynamicResource DeviceButtonBorder}">
+                        <Border Width="90" Height="90" CornerRadius="9" ClipToBounds="True"
+                                HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <controls:DevicePreviewImage DeviceImage="{Binding LoupedeckController.Config.CurrentTouchButtonPage.TouchButtons[6].RenderedImage}" />
+                        </Border>
+                    </Border>
+                </Button>
+                <Button Tag="Touch" Canvas.Left="177" Canvas.Top="278" Width="105" Height="105"
+                        Tapped="OnButtonTapped" DoubleTapped="OnButtonDoubleTapped"
+                        CommandParameter="{Binding LoupedeckController.Config.CurrentTouchButtonPage.TouchButtons[7]}">
+                    <!-- The key cap, with the display in its middle. -->
+                    <Border CornerRadius="14" BorderThickness="1"
+                            Background="{DynamicResource DeviceBezelBrush}"
+                            BorderBrush="{DynamicResource DeviceButtonBorder}">
+                        <Border Width="90" Height="90" CornerRadius="9" ClipToBounds="True"
+                                HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <controls:DevicePreviewImage DeviceImage="{Binding LoupedeckController.Config.CurrentTouchButtonPage.TouchButtons[7].RenderedImage}" />
+                        </Border>
+                    </Border>
+                </Button>
+                <Button Tag="Touch" Canvas.Left="297" Canvas.Top="278" Width="105" Height="105"
+                        Tapped="OnButtonTapped" DoubleTapped="OnButtonDoubleTapped"
+                        CommandParameter="{Binding LoupedeckController.Config.CurrentTouchButtonPage.TouchButtons[8]}">
+                    <!-- The key cap, with the display in its middle. -->
+                    <Border CornerRadius="14" BorderThickness="1"
+                            Background="{DynamicResource DeviceBezelBrush}"
+                            BorderBrush="{DynamicResource DeviceButtonBorder}">
+                        <Border Width="90" Height="90" CornerRadius="9" ClipToBounds="True"
+                                HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <controls:DevicePreviewImage DeviceImage="{Binding LoupedeckController.Config.CurrentTouchButtonPage.TouchButtons[8].RenderedImage}" />
+                        </Border>
+                    </Border>
+                </Button>
+
+                <!-- ===== The two buttons below the keys: left and right, under the left and
+                     the middle column. Nothing sits under the right column. ===== -->
+                <Button Tag="Led" Canvas.Left="57" Canvas.Top="398" Width="105" Height="69"
+                        Tapped="OnButtonTapped" DoubleTapped="OnButtonDoubleTapped"
+                        CommandParameter="{Binding LoupedeckController.Config.SimpleButtons[0]}">
+                    <controls:DevicePreviewImage DeviceImage="{Binding LoupedeckController.Config.SimpleButtons[0].RenderedImage}" />
+                </Button>
+                <Button Tag="Led" Canvas.Left="177" Canvas.Top="398" Width="105" Height="69"
+                        Tapped="OnButtonTapped" DoubleTapped="OnButtonDoubleTapped"
+                        CommandParameter="{Binding LoupedeckController.Config.SimpleButtons[1]}">
+                    <controls:DevicePreviewImage DeviceImage="{Binding LoupedeckController.Config.SimpleButtons[1].RenderedImage}" />
+                </Button>
+            </Canvas>
+
+            <!-- Exclusive-mode overlay: while a provider owns the device, none of the
+                 on-screen controls reflect or affect it, so cover the whole device and
+                 swallow all input with a notice. -->
+            <Border IsVisible="{Binding IsExclusiveModeActive}"
+                    Background="#E60F0F0F"
+                    BorderBrush="{StaticResource SelectedBrush}"
+                    BorderThickness="2"
+                    CornerRadius="6">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
+                    <TextBlock Text="{loc:Tr Device_ExclusiveModeActive}"
+                               FontSize="22" FontWeight="Bold" Foreground="White"
+                               HorizontalAlignment="Center" />
+                    <TextBlock Text="{Binding ExclusiveModeTitle}"
+                               FontSize="16" Foreground="#CCCCCC"
+                               HorizontalAlignment="Center"
+                               IsVisible="{Binding ExclusiveModeTitle, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <TextBlock Text="{loc:Tr Device_TheDeviceIsBeingControlled}"
+                               FontSize="12" Foreground="#999999"
+                               TextWrapping="Wrap" MaxWidth="340" TextAlignment="Center"
+                               HorizontalAlignment="Center" />
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Touch page pager, centred below the keys it controls, right under the body's bottom
+             edge (y=491). There is no rotary pager: the device has no dials. -->
+        <Panel HorizontalAlignment="Center" Margin="0,0,0,12"
+               controls:DeviceZoomPanel.Edge="Bottom"
+               controls:DeviceZoomPanel.AnchorY="495">
+            <!-- While a custom folder is open its breadcrumbs take the pager's place. -->
+            <controls:FolderBreadcrumbBar HorizontalAlignment="Center" IsVisible="{Binding IsFolderOpen}" />
+            <Border Classes="Pager" HorizontalAlignment="Center" IsVisible="{Binding !IsFolderOpen}">
+                <Border.ContextFlyout>
+                    <MenuFlyout>
+                        <MenuItem Header="{loc:Tr Device_AddTouchPage}" Command="{Binding AddTouchPageCommand}" />
+                        <MenuItem Header="{loc:Tr Device_DuplicateTouchPage}" Command="{Binding DuplicateTouchPageCommand}" />
+                        <MenuItem Header="{loc:Tr Device_DeleteCurrentTouchPage}" Command="{Binding DeleteTouchPageCommand}" />
+                    </MenuFlyout>
+                </Border.ContextFlyout>
+                <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                    <Button Classes="PagerBtn PagerNav" Content="&#8249;"
+                            ToolTip.Tip="{loc:Tr Device_PreviousTouchPage}"
+                            Command="{Binding PreviousTouchPageCommand}" />
+                    <TextBox Classes="PageName"
+                             Tag="{x:Static vm:PageSlot.Touch}"
+                             Text="{Binding LoupedeckController.Config.CurrentTouchButtonPage.Name, Mode=TwoWay}"
+                             PlaceholderText="{Binding LoupedeckController.Config.CurrentTouchButtonPage.PageName}"
+                             KeyDown="OnPageNameKeyDown" LostFocus="OnPageNameCommit" />
+                    <Button Classes="PagerBtn PagerNav" Content="&#8250;"
+                            ToolTip.Tip="{loc:Tr Device_NextTouchPage}"
+                            Command="{Binding NextTouchPageCommand}" />
+                    <TextBlock Classes="PageCount"
+                               Text="{Binding LoupedeckController.Config.TouchPageLabel}"
+                               ToolTip.Tip="{loc:Tr Device_CurrentTotalTouchPages}" />
+                    <Button Classes="PagerBtn" Content="+"
+                            ToolTip.Tip="{loc:Tr Device_AddTouchPage}"
+                            Command="{Binding AddTouchPageCommand}" />
+                    <Button Classes="PagerBtn"
+                            ToolTip.Tip="{loc:Tr Device_DuplicateTouchPage}"
+                            Command="{Binding DuplicateTouchPageCommand}">
+                        <TextBlock FontFamily="{StaticResource MdiFont}" Text="&#xF018F;" />
+                    </Button>
+                    <Button Classes="PagerBtn delete" Content="&#10005;"
+                            ToolTip.Tip="{loc:Tr Device_DeleteCurrentTouchPage}"
+                            Command="{Binding DeleteTouchPageCommand}" />
+                </StackPanel>
+            </Border>
+        </Panel>
+
+    </controls:DeviceZoomPanel>
+</UserControl>

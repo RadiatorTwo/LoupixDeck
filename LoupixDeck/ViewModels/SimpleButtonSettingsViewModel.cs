@@ -61,12 +61,27 @@ public partial class SimpleButtonSettingsViewModel : DialogViewModelBase<SimpleB
     {
         get
         {
+            // The MX Creative Keypad's two buttons carry arrows, not numbers.
+            if (_deviceInfo?.DeviceType == typeof(LoupedeckDevice.Device.MxCreativeKeypadDevice))
+            {
+                switch (ButtonData?.Id)
+                {
+                    case Constants.ButtonType.BUTTON0:
+                        return Localization.Loc.Tr("MxKeypad_LeftButton");
+                    case Constants.ButtonType.BUTTON1:
+                        return Localization.Loc.Tr("MxKeypad_RightButton");
+                }
+            }
+
             var id = ButtonData?.Id.ToString();
             if (id != null && id.StartsWith("BUTTON") && int.TryParse(id["BUTTON".Length..], out var n))
                 return $"Button {n}";
             return id?.Replace("BUTTON", "Button ") ?? "Button";
         }
     }
+
+    /// <summary>False on a device whose simple buttons have no light, so there is no colour to choose.</summary>
+    public bool HasLedColor => _deviceInfo?.Geometry.HasLedButtons ?? true;
 
     public ObservableCollection<MenuEntry> SystemCommandMenus { get; set; }
     public MenuEntry CurrentMenuEntry { get; set; }

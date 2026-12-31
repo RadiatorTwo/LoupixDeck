@@ -119,6 +119,7 @@
                     <x:String x:Key="RazerBodySvgPath">avares://LoupixDeck/Assets/razer-gehaeuse.svg</x:String>
                     <x:String x:Key="LoupedeckCtBodySvgPath">avares://LoupixDeck/Assets/loupedeck-ct-gehaeuse.svg</x:String>
                     <x:String x:Key="RazerXBodySvgPath">avares://LoupixDeck/Assets/razer-x-gehaeuse.svg</x:String>
+                    <x:String x:Key="MxKeypadBodySvgPath">avares://LoupixDeck/Assets/mx-keypad-gehaeuse.svg</x:String>
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
                     <SolidColorBrush x:Key="AppWindowBackground" Color="#E8E8E8" />
@@ -180,6 +181,7 @@
                     <x:String x:Key="RazerBodySvgPath">avares://LoupixDeck/Assets/razer-gehaeuse-light.svg</x:String>
                     <x:String x:Key="LoupedeckCtBodySvgPath">avares://LoupixDeck/Assets/loupedeck-ct-gehaeuse-light.svg</x:String>
                     <x:String x:Key="RazerXBodySvgPath">avares://LoupixDeck/Assets/razer-x-gehaeuse-light.svg</x:String>
+                    <x:String x:Key="MxKeypadBodySvgPath">avares://LoupixDeck/Assets/mx-keypad-gehaeuse-light.svg</x:String>
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
 

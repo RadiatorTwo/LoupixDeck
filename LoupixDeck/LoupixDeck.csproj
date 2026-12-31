@@ -59,6 +59,8 @@
       <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>
     </PackageReference>
     <PackageReference Include="CommunityToolkit.Mvvm" />
+    <!-- USB HID access for the MX Creative Keypad, which has no serial port. -->
+    <PackageReference Include="HidSharp" />
     <PackageReference Include="Microsoft.Win32.SystemEvents" />
     <!-- Was previously pulled in transitively via obs-websocket-dotnet, which
          moved into the OBS plugin; the core uses Newtonsoft.Json directly. -->

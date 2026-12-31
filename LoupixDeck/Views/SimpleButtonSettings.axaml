@@ -153,8 +153,10 @@
                             <TextBox Text="{Binding SelectedState.Name, Mode=TwoWay}" Margin="0,2,0,8"
                                      IsEnabled="{Binding CanEditStates}" />
 
-                            <TextBlock Classes="label" Text="{loc:Tr SimpleButton_LEDColor}" />
+                            <TextBlock Classes="label" Text="{loc:Tr SimpleButton_LEDColor}"
+                                       IsVisible="{Binding HasLedColor}" />
                             <ccp:ColorPicker Width="120" HorizontalAlignment="Left" Margin="0,2,0,8"
+                                             IsVisible="{Binding HasLedColor}"
                                              Color="{Binding ButtonData.ButtonColor}" />
 
                             <TextBlock Classes="label" Text="{loc:Tr SimpleButton_TransitionAfterPress}" />

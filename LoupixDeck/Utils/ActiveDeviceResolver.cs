@@ -159,6 +159,20 @@ public static class ActiveDeviceResolver
 
     private static List<ResolvedDevice> ScanConnectedDevices()
     {
+        List<ResolvedDevice> found = ScanSerialDevices();
+
+        // A HID model is on no serial port; it is found in the system's HID list.
+        foreach (ResolvedDevice device in HidDeviceScan.ListConnected())
+        {
+            if (!found.Any(f => string.Equals(f.ScopeKey, device.ScopeKey, StringComparison.OrdinalIgnoreCase)))
+                found.Add(device);
+        }
+
+        return found;
+    }
+
+    private static List<ResolvedDevice> ScanSerialDevices()
+    {
         try
         {
             return SerialDeviceHelper.ListSerialUsbDevices()

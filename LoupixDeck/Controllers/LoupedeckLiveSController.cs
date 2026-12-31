@@ -1132,8 +1132,12 @@ public partial class LoupedeckLiveSController(
         // otherwise move it onto a real unit of the same model.
         bool isVirtual = VirtualDevice.IsVirtual(resolved);
         bool isRemote = deviceInfo?.IsRemote == true;
+        bool isHid = deviceInfo?.IsHid == true;
         if (isVirtual && deviceInfo != null)
             Config.DevicePort = VirtualDevice.PortFor(deviceInfo);
+        else if (isHid)
+            // A HID device has no port. It is named by its USB ids and, among several, its serial number.
+            Config.DevicePort = HidPort.For(deviceInfo.VendorId, deviceInfo.ProductId, resolved?.Serial);
 
         if (baudrate > 0)
             Config.DeviceBaudrate = baudrate;
@@ -1164,7 +1168,7 @@ public partial class LoupedeckLiveSController(
         // so two identical devices can't steal each other's port; fall back to
         // VID/PID otherwise. Skip when the user just picked a port explicitly via
         // the resolver — that's an authoritative override.
-        if (!isVirtual && !isRemote && port == null && !string.IsNullOrEmpty(Config.DeviceVid) && !string.IsNullOrEmpty(Config.DevicePid))
+        if (!isVirtual && !isRemote && !isHid && port == null && !string.IsNullOrEmpty(Config.DeviceVid) && !string.IsNullOrEmpty(Config.DevicePid))
         {
             try
             {
@@ -4258,6 +4262,19 @@ public partial class LoupedeckLiveSController(
             return ctResult;
         }
 
+        // The MX Creative Keypad has two buttons below its keys, which page through the keys
+        // the way its own software uses them.
+        if (device is LoupedeckDevice.Device.MxCreativeKeypadDevice)
+        {
+            return
+            [
+                await CreateSimpleButton(Constants.ButtonType.BUTTON0, Avalonia.Media.Colors.Black,
+                    "System.PreviousPage"),
+                await CreateSimpleButton(Constants.ButtonType.BUTTON1, Avalonia.Media.Colors.Black,
+                    "System.NextPage")
+            ];
+        }
+
         // The eight-button devices (Razer Stream Controller and Loupedeck Live, which
         // subclasses it) default their buttons to numeric profile (touch-page) selectors;
         // the six-button Live S keeps the classic page-nav layout.
@@ -4326,6 +4343,14 @@ public partial class LoupedeckLiveSController(
                 _ => null
             };
             return BitmapHelper.RenderNamedButtonImage(button, 90, 90, text);
+        }
+
+        // The MX Creative Keypad's two buttons have no light: a flat cap with an arrow, in the
+        // proportions of the cap on the device layout.
+        if (deviceInfo?.Slug == "mx-creative-keypad" &&
+            (button.Id is Constants.ButtonType.BUTTON0 or Constants.ButtonType.BUTTON1))
+        {
+            return BitmapHelper.RenderArrowButtonImage(button.Id == Constants.ButtonType.BUTTON1, 105, 69);
         }
 
         int? legend = null;

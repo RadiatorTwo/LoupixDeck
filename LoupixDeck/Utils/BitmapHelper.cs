@@ -520,6 +520,121 @@ public static class BitmapHelper
     }
 
     /// <summary>
+    /// Renders a flat key cap with a plain arrow, for the two buttons below the keys of the
+    /// MX Creative Keypad. They have no light, so nothing here depends on a colour: the cap
+    /// and its arrow only follow the theme.
+    /// </summary>
+    /// <param name="pointsRight">The arrow points right; otherwise left.</param>
+    public static Bitmap RenderArrowButtonImage(bool pointsRight, int width, int height,
+        float supersample = 2f, bool? lightTheme = null)
+    {
+        // Resolved on the caller's thread: the preview recipe below runs off the UI thread.
+        bool light = lightTheme ?? IsLightTheme;
+
+        float ss = supersample;
+        int w = (int)Math.Round(width * ss);
+        int h = (int)Math.Round(height * ss);
+        SKImageInfo info = new(w, h, SKColorType.Bgra8888, SKAlphaType.Unpremul);
+
+        Bitmap result;
+
+        lock (SkiaRenderGate.Sync)
+        {
+            using SKBitmap surface = new(info);
+            using (SKCanvas canvas = new(surface))
+            {
+                canvas.Clear(SKColors.Transparent);
+
+                // Room around the cap for its seating shadow.
+                float inset = 4f * ss;
+                SKRect face = new(inset, inset, w - inset, h - inset);
+                float size = Math.Min(face.Width, face.Height);
+                float corner = size * 0.2f;
+
+                using (SKMaskFilter shadowBlur = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 2f * ss))
+                using (SKPaint shadow = new()
+                       {
+                           IsAntialias = true,
+                           Color = new SKColor(0, 0, 0, (byte)(light ? 90 : 170)),
+                           MaskFilter = shadowBlur
+                       })
+                {
+                    SKRect shadowRect = face;
+                    shadowRect.Offset(0, 1.5f * ss);
+                    canvas.DrawRoundRect(shadowRect, corner, corner, shadow);
+                }
+
+                // The same near-flat plastic as the other key caps.
+                SKColor[] bodyColors = light
+                    ? [new SKColor(0xE2, 0xE2, 0xE2), new SKColor(0xD0, 0xD0, 0xD0)]
+                    : [new SKColor(0x33, 0x33, 0x33), new SKColor(0x29, 0x29, 0x29)];
+                using (SKShader bodyShader = SKShader.CreateLinearGradient(
+                           new SKPoint(0, face.Top), new SKPoint(0, face.Bottom),
+                           bodyColors, [0f, 1f], SKShaderTileMode.Clamp))
+                using (SKPaint body = new() { IsAntialias = true, Shader = bodyShader })
+                {
+                    canvas.DrawRoundRect(face, corner, corner, body);
+                }
+
+                float rimWidth = 1.5f * ss;
+                using (SKShader rimShader = SKShader.CreateLinearGradient(
+                           new SKPoint(0, face.Top), new SKPoint(0, face.Bottom),
+                           [new SKColor(0xFF, 0xFF, 0xFF, 55), new SKColor(0x00, 0x00, 0x00, 110)],
+                           [0f, 1f], SKShaderTileMode.Clamp))
+                using (SKPaint rim = new()
+                       {
+                           IsAntialias = true,
+                           Style = SKPaintStyle.Stroke,
+                           StrokeWidth = rimWidth,
+                           Shader = rimShader
+                       })
+                {
+                    SKRect rimRect = face;
+                    rimRect.Inflate(-rimWidth / 2f, -rimWidth / 2f);
+                    canvas.DrawRoundRect(rimRect, corner, corner, rim);
+                }
+
+                // The arrow: an open angle, as plain as a legend gets.
+                float reach = size * 0.17f;
+                float direction = pointsRight ? 1f : -1f;
+                float tipX = face.MidX + (direction * reach * 0.5f);
+                float backX = face.MidX - (direction * reach * 0.5f);
+                using SKPathBuilder arrow = new();
+                arrow.MoveTo(backX, face.MidY - reach);
+                arrow.LineTo(tipX, face.MidY);
+                arrow.LineTo(backX, face.MidY + reach);
+                using SKPath arrowPath = arrow.Detach();
+                using SKPaint legend = new()
+                {
+                    IsAntialias = true,
+                    Style = SKPaintStyle.Stroke,
+                    StrokeWidth = size * 0.06f,
+                    StrokeCap = SKStrokeCap.Round,
+                    StrokeJoin = SKStrokeJoin.Round,
+                    Color = light ? new SKColor(0x4A, 0x4A, 0x4A) : new SKColor(0xD2, 0xD2, 0xD2)
+                };
+                canvas.DrawPath(arrowPath, legend);
+            }
+
+            IntPtr pixels = surface.GetPixels();
+            result = new Bitmap(
+                PixelFormat.Bgra8888,
+                AlphaFormat.Unpremul,
+                pixels,
+                new PixelSize(w, h),
+                new Vector(96, 96),
+                surface.RowBytes);
+            GC.KeepAlive(surface);
+        }
+
+        // The on-screen device view can draw it again at the size it is shown at (issue #251).
+        PreviewRecipes.Register(result,
+            scale => RenderArrowButtonImage(pointsRight, width, height, (float)(supersample * scale), light));
+
+        return result;
+    }
+
+    /// <summary>
     /// Adds the legend printed on a CT named key to <paramref name="strokes"/> (line icons) and
     /// <paramref name="fills"/> (letters, arrows, the lock body), laid out on the key's
     /// <paramref name="face"/> as on the device: one line of legend in the lower half, with the

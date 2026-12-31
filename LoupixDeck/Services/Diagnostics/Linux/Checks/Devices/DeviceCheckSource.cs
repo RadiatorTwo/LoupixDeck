@@ -45,9 +45,22 @@ public sealed class DeviceCheckSource(IDeviceHostRegistry hosts) : ILinuxDiagnos
             checks.Add(new DeviceIdentityCheck(deck));
             checks.Add(new DeviceNodeAccessCheck(deck));
             checks.Add(new DeviceUdevRuleCheck(deck));
-            checks.Add(new DevicePortOwnerCheck(deck));
+
+            // Two checks are about a serial port: who else holds it, and how the serial layer's
+            // last attempt to open it ended. A deck that is driven over USB HID has no such port.
+            bool serial = !deck.Info.IsHid;
+
+            if (serial)
+            {
+                checks.Add(new DevicePortOwnerCheck(deck));
+            }
+
             checks.Add(new DeviceLinkCheck(deck, hosts));
-            checks.Add(new DeviceLastConnectionCheck(deck));
+
+            if (serial)
+            {
+                checks.Add(new DeviceLastConnectionCheck(deck));
+            }
         }
 
         return checks;

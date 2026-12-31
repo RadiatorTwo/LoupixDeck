@@ -1911,5 +1911,7 @@
   "Mcp_CompanionSetMaster": "{0} zum Master machen",
   "Mcp_CompanionAdd": "{0} als Companion hinzufügen",
   "Mcp_CompanionRemove": "Companion {0} entfernen",
-  "Mcp_CompanionDelete": "Gruppe löschen"
+  "Mcp_CompanionDelete": "Gruppe löschen",
+  "MxKeypad_LeftButton": "Linke Taste",
+  "MxKeypad_RightButton": "Rechte Taste"
 }

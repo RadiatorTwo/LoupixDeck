@@ -13,6 +13,8 @@ geometry (viewBox + rounded-rect) differs per variant.
 | `razer-light` | `texture-light.png`     | `Assets/razer-gehaeuse-light.svg`     |
 | `razer-x-dark`  | `texture-no-light.png` | `Assets/razer-x-gehaeuse.svg`       |
 | `razer-x-light` | `texture-light.png`    | `Assets/razer-x-gehaeuse-light.svg` |
+| `mx-keypad-dark`  | `texture-no-light.png` | `Assets/mx-keypad-gehaeuse.svg`       |
+| `mx-keypad-light` | `texture-light.png`    | `Assets/mx-keypad-gehaeuse-light.svg` |
 
 Geometry per model (SVG viewBox units, matching the AXAML overlay):
 
@@ -21,13 +23,18 @@ Geometry per model (SVG viewBox units, matching the AXAML overlay):
 | Live S | 900×540  | (75,75)–(825,495) = 750×420      | 60       |
 | Razer  | 900×600  | (75,60)–(825,540) = 750×480      | 55       |
 | Razer X | 720x520  | (46,42)-(674,478) = 628x436      | 44       |
+| MX Creative Keypad | 459x505 | (27,14)-(432,491) = 405x477 | 34       |
 
 The device layouts bind the body SVG to the theme-aware `DeviceBodySvgPath`
 resource (defined per `ThemeVariant` in `App.axaml`), so Light mode shows the
 light body and Dark mode the dark one.
 
 Group selectors: `--variant both` (Live S dark+light), `razer` (Razer dark+light),
-`razer-x` (Razer X dark+light), `all` (every variant).
+`razer-x` (Razer X dark+light), `mx-keypad` (MX Creative Keypad dark+light), `all` (every variant).
+
+The MX Creative Keypad body is a plain rounded slab without any lettering. It was not
+measured on a device: its proportions follow the key layout and the size the manufacturer
+states.
 
 The Razer X body is laid out from the panel outwards, because the device is a
 screen and nothing else: the 480x288 key grid sits at (120,116), the bezel clears

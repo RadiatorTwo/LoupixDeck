@@ -5,6 +5,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <!-- USB HID access for the MX Creative Keypad (Apache-2.0, managed code only). -->
+    <PackageVersion Include="HidSharp" Version="2.6.4" />
     <PackageVersion Include="Makaretu.Dns.Multicast.New" Version="0.38.0" />
     <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.5.0" />
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />

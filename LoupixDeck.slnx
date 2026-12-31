@@ -22,6 +22,7 @@
   <Project Path="LoupixDeck.KWinActivate.Tests/LoupixDeck.KWinActivate.Tests.csproj" />
   <Project Path="LoupixDeck.Macros.Tests/LoupixDeck.Macros.Tests.csproj" />
   <Project Path="LoupixDeck.Mcp.Tests/LoupixDeck.Mcp.Tests.csproj" />
+  <Project Path="LoupixDeck.MxKeypad.Tests/LoupixDeck.MxKeypad.Tests.csproj" />
   <Project Path="LoupixDeck.PluginSettings.Tests/LoupixDeck.PluginSettings.Tests.csproj" />
   <Project Path="LoupixDeck.RemoteDeck.Tests/LoupixDeck.RemoteDeck.Tests.csproj" />
   <Project Path="LoupixDeck.StripTouch.Tests/LoupixDeck.StripTouch.Tests.csproj" />

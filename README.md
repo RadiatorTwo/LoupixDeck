@@ -41,8 +41,11 @@ Built with [Avalonia](https://avaloniaui.net/) and [.NET 10](https://dotnet.micr
 | **Razer Stream Controller** | ✅ Supported | 4×3 touch grid, 2 side panels, 6 dials, 8 LED buttons |
 | **Razer Stream Controller X** | ✅ Supported | 5×3 physical key grid |
 | **Loupedeck CT** | ✅ Supported | 4×3 touch grid, wheel display, 6 dials and additional buttons |
+| **Logitech MX Creative Keypad** | 🧪 Experimental | 3×3 key grid with a display in each key, 2 buttons |
 
 The Stream Controller X has physical keys instead of a touchscreen; LoupixDeck maps each key to the corresponding display position and supports press-and-hold actions.
+
+> **Support for the MX Creative Keypad is experimental.** Its driver was written from the protocol notes of other open-source projects and has run on a keypad under Windows only; Linux and macOS were not tried with a device. If you own one, please [report how it goes](https://github.com/RadiatorTwo/LoupixDeck/issues/new), whether it works or not; the [User Manual](docs/USER_MANUAL.md#mx-creative-keypad-experimental) explains how to record what the keypad sends. The MX Creative Dialpad is not supported.
 
 Multiple devices can run in one LoupixDeck instance. Devices are separated by USB serial number and retain their own configuration.
 
@@ -396,6 +399,7 @@ If the device itself is inaccessible, add rules for its VID/PID:
 | Loupedeck CT | `2ec2:0003` / `2ec2:0007` |
 | Razer Stream Controller | `1532:0d06` |
 | Razer Stream Controller X | `1532:0d09` |
+| MX Creative Keypad (experimental) | `046d:c354` |
 
 Example for Loupedeck Live S:
 
@@ -408,6 +412,12 @@ The Stream Controller X also needs access to its HID interface:
 
 ```text
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1532", ATTRS{idProduct}=="0d09", MODE="0666"
+```
+
+The MX Creative Keypad has no serial port. It needs access to its HID interfaces and no other rule (not tried with a device yet):
+
+```text
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="046d", ATTRS{idProduct}=="c354", MODE="0666"
 ```
 
 Reload the rules and reconnect the device:
@@ -436,10 +446,11 @@ LOUPIXDECK_VIRTUAL_DEVICE=loupedeck-ct ./LoupixDeck
 | Loupedeck CT | `loupedeck-ct` |
 | Razer Stream Controller | `razer-stream-controller` |
 | Razer Stream Controller X | `razer-stream-controller-x` |
+| MX Creative Keypad | `mx-creative-keypad` |
 
 The app runs exactly as with real hardware, but nothing is sent to a serial port. A simulator window shows the frames the app sends, decoded from the same bytes the panel would receive. It also shows the LED colours, the brightness and the vibration. The simulator also takes input:
 
-- Click or drag on a screen to touch it. On the Stream Controller X, a click presses the key.
+- Click or drag on a screen to touch it. On the Stream Controller X and the MX Creative Keypad, a click presses the key.
 - Scroll over a dial or the CT wheel to turn it.
 - Click a dial or button to press it. Hold the click to hold the press.
 
@@ -498,5 +509,7 @@ The [code signing policy](https://loupixdeck.com/code-signing/) names what is si
 LoupixDeck is available under the [MIT License](LICENSE). Third-party components remain subject to their own licenses.
 
 The Loupedeck profile import is a C# port of [loupedeck-to-loupixdeck](https://github.com/Vencite/loupedeck-to-loupixdeck) by Vencite, used under the MIT License (Copyright (c) 2026 Vencite).
+
+The MX Creative Keypad is reached through [HidSharp](https://www.nuget.org/packages/HidSharp) by James F. Bellinger, used under the Apache License 2.0 (Copyright 2010-2025 James F. Bellinger). Its driver ports parts of [node-logitech-mx-creative-console](https://github.com/Julusian/node-logitech-mx-creative-console) (Copyright (c) 2024 Julian Waller) and of [keydeck](https://github.com/martijnvanonz/keydeck) (Copyright (c) 2026 Martijn van Onzenoort), both used under the MIT License.
 
 The bundled icon fonts come from [Pictogrammers](https://pictogrammers.com/): Material Design Icons under the Pictogrammers Free License, Material Design Light under the SIL Open Font License 1.1. `tools/UpdateMdiFont/update-mdi-font.ps1` checks and updates both fonts.

@@ -51,12 +51,50 @@ Current documented support:
 | Razer Stream Controller | 4 x 3 touch grid, side panels, 6 rotary encoders, 8 LED buttons |
 | Razer Stream Controller X | 5 x 3 physical-key panel; no dials, LED buttons, side strips, or haptic motor |
 | Loupedeck CT | 4 x 3 touch grid, side strips, 6 side dials, centre wheel with round display, round and named physical keys |
+| Logitech MX Creative Keypad (experimental) | 3 x 3 keys with a display in each, 2 buttons below them; no dials, LEDs, side strips, or haptic motor |
 
 Multiple devices can run at the same time. If more than one device is connected, the main window shows a device selector. Two identical devices are separated reliably by USB serial number—including composite USB devices on Windows—so each keeps its own layout. Existing configuration files keep their names; connecting a second unit gives it a separate file instead of renaming the first unit's file.
 
 The Stream Controller X's physical keys act like touches at the centre of their matching keys. Touch-button actions, including press-and-hold, work normally. Settings and controls for hardware the device does not have are hidden.
 
 The CT's touch grid, side strips, and centre wheel are supported. The centre wheel has page-specific commands, modes, a live value display, and an editable round-screen canvas; see [Loupedeck CT centre wheel](#loupedeck-ct-centre-wheel). The on-screen physical-key legends and arrangement follow the hardware.
+
+### MX Creative Keypad (experimental)
+
+Support for the Logitech MX Creative Keypad (USB `046d:c354`) is experimental. The driver was written from the protocol notes of other open-source projects and has run on a keypad under Windows: keys, brightness, plugging it in and out, and video wallpapers. Linux and macOS were not tried with a device. The MX Creative Dialpad is not supported.
+
+What is implemented:
+
+- The nine keys show a touch page and run touch-button actions, including press-and-hold.
+- The two buttons below the keys are assignable like the physical buttons of the other devices. They start as previous and next touch page. They have no light, so there is no LED colour to set.
+- Brightness, and plugging the keypad in or out while the app runs.
+
+The keypad is driven over USB HID. It has no serial port, so Settings shows no port for it.
+
+Before you try it:
+
+- Close Logi Options+ and its background service. It drives the keypad itself, and what happens when both programs talk to the keypad is not known.
+- On Linux the keypad needs the udev rule that the current installer writes. Rerun the installer and reconnect the keypad.
+
+**Please report how it goes**, whether it works or not, by [opening an issue](https://github.com/RadiatorTwo/LoupixDeck/issues/new). A recording of what the keypad sends helps most:
+
+1. Quit LoupixDeck.
+2. Start it with the environment variable `LOUPIXDECK_DEBUG_HID` set to `1`:
+
+   ```powershell
+   $env:LOUPIXDECK_DEBUG_HID = "1"; .\LoupixDeck.exe
+   ```
+
+   ```bash
+   LOUPIXDECK_DEBUG_HID=1 loupixdeck
+   ```
+
+3. Wait about ten seconds, press every key and both buttons once, and change the page.
+4. Quit LoupixDeck and attach `loupixdeck-startup.log` from the LoupixDeck user config directory (`.config/LoupixDeck` in your home folder, on Windows in your user profile folder).
+
+The log then holds every HID report to and from the keypad as hex, in lines that start with `[MxKeypad]`. Image data is cut off after its first bytes. The file is written anew on every start, so copy it before you start the app again, and read it through before you post it: it also holds the rest of the start-up log.
+
+If the keys stay dark or only some of them change, also try `LOUPIXDECK_MX_KEYPAD_SINGLE_KEYS=1`. LoupixDeck then sends every key as an image of its own instead of one image for all changed keys. That is slower, and it is the way another project reports as reliable. Say in the report which of the two worked.
 
 ## Install and Start
 
@@ -157,9 +195,9 @@ Run any supported model without hardware using `--virtual-device <slug>` or the 
 .\LoupixDeck.exe --virtual-device loupedeck-ct
 ```
 
-On Linux use `./LoupixDeck --virtual-device loupedeck-ct`; on macOS use the executable inside `/Applications/LoupixDeck.app/Contents/MacOS/`. Model slugs are `loupedeck-live`, `loupedeck-live-s`, `loupedeck-ct`, `razer-stream-controller`, and `razer-stream-controller-x`. The former `LOUPIXDECK_FAKE_DEVICE` setting has been replaced.
+On Linux use `./LoupixDeck --virtual-device loupedeck-ct`; on macOS use the executable inside `/Applications/LoupixDeck.app/Contents/MacOS/`. Model slugs are `loupedeck-live`, `loupedeck-live-s`, `loupedeck-ct`, `razer-stream-controller`, `razer-stream-controller-x`, and `mx-creative-keypad`. The former `LOUPIXDECK_FAKE_DEVICE` setting has been replaced.
 
-The simulator opens automatically and mirrors the screens, LEDs, brightness, and vibration sent by the app. Click or drag a screen to touch it, scroll over a dial or the CT wheel to turn it, and click a dial or physical button to press it. On Stream Controller X, clicking the screen presses the corresponding key. Use the header's **Virtual device** button to reopen the selected simulator.
+The simulator opens automatically and mirrors the screens, LEDs, brightness, and vibration sent by the app. Click or drag a screen to touch it, scroll over a dial or the CT wheel to turn it, and click a dial or physical button to press it. On Stream Controller X and MX Creative Keypad, clicking the screen presses the corresponding key. Use the header's **Virtual device** button to reopen the selected simulator.
 
 It works in release builds alongside real connected devices and saves to `config_<slug>_VIRTUAL.json`, separate from real-device layouts. Commands and plugins assigned to it still execute, so they can control real applications even though there is no hardware transport.
 
@@ -1556,6 +1594,12 @@ To downgrade, close LoupixDeck first, preserve the current config directory sepa
 
   ```udev
   SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1532", ATTRS{idProduct}=="0d09", MODE="0666"
+  ```
+
+- An MX Creative Keypad that is not detected on Linux needs its own HID-raw rule; it has no serial port. Its support is experimental, see [MX Creative Keypad (experimental)](#mx-creative-keypad-experimental):
+
+  ```udev
+  SUBSYSTEM=="hidraw", ATTRS{idVendor}=="046d", ATTRS{idProduct}=="c354", MODE="0666"
   ```
 
 - Avoid unreliable USB hubs.
