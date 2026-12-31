@@ -1131,6 +1131,9 @@ public sealed record LedSummary(int Button, string Name, string State, string Co
 
     /// <summary>Only given, as false, when the button keeps its state while LoupixDeck is closed.</summary>
     public bool? ResetOnRestart { get; init; }
+
+    /// <summary>Only given, as true, when the button goes back to its default state when another workspace is shown.</summary>
+    public bool? ResetOnWorkspaceChange { get; init; }
 }
 
 public sealed record PageSummary(int Page, string Name, bool Shown, IReadOnlyList<KeySummary> Keys, WallpaperSummary Wallpaper,

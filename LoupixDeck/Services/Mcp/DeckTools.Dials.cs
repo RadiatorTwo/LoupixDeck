@@ -489,7 +489,8 @@ public sealed partial class DeckTools
                 : null)
         {
             FnCommands = DescribeFn(described.FnCommand, lookup),
-            ResetOnRestart = button.States.Count > 1 && !button.ResetOnRestart ? false : null
+            ResetOnRestart = button.States.Count > 1 && !button.ResetOnRestart ? false : null,
+            ResetOnWorkspaceChange = button.States.Count > 1 && button.ResetOnWorkspaceChange ? true : null
         };
     }
 

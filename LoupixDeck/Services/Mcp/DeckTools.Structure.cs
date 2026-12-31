@@ -426,6 +426,7 @@ public sealed partial class DeckTools
         [Description("For AfterPress: Stay, Next, Previous, ResetToDefault or the name of a state.")] string afterPress = null,
         [Description("For Reset: go back to the default state when the page of the key is shown again. Off unless set.")] bool? resetOnPageChange = null,
         [Description("For Reset: start with the default state when LoupixDeck starts. On unless set; off keeps the state.")] bool? resetOnRestart = null,
+        [Description("For Reset of an LED button: go back to the default state when another workspace is shown. Off unless set.")] bool? resetOnWorkspaceChange = null,
         [Description("Key or Led.")] StatefulControl control = StatefulControl.Key,
         [Description("Page number of a key. Omit for the page shown.")] int? page = null,
         [Description("Folder of a key, by name or id.")] string folder = null,
@@ -438,16 +439,21 @@ public sealed partial class DeckTools
         if (target.HasCommandOwnedStates && operation != StateOperation.Show)
             throw new McpException("The command of this button manages its states, so they cannot be changed.");
 
-        if ((resetOnPageChange ?? resetOnRestart) != null != (operation == StateOperation.Reset))
-            throw new McpException(operation == StateOperation.Reset ? "Give resetOnPageChange or resetOnRestart." : "resetOnPageChange and resetOnRestart are for Reset.");
+        if ((resetOnPageChange ?? resetOnRestart ?? resetOnWorkspaceChange) != null != (operation == StateOperation.Reset))
+            throw new McpException(operation == StateOperation.Reset ? "Give resetOnPageChange, resetOnRestart or resetOnWorkspaceChange."
+                : "resetOnPageChange, resetOnRestart and resetOnWorkspaceChange are for Reset.");
 
         if (resetOnPageChange != null && control == StatefulControl.Led)
-            throw new McpException("An LED button is on no page. It takes resetOnRestart.");
+            throw new McpException("An LED button is on no page. It takes resetOnRestart and resetOnWorkspaceChange.");
+        if (resetOnWorkspaceChange != null && target is not SimpleButton)
+            throw new McpException("resetOnWorkspaceChange is for an LED button. A key takes resetOnPageChange.");
 
         if (operation == StateOperation.Reset)
         {
             target.ResetOnPageChange = resetOnPageChange ?? target.ResetOnPageChange;
             target.ResetOnRestart = resetOnRestart ?? target.ResetOnRestart;
+            if (target is SimpleButton led)
+                led.ResetOnWorkspaceChange = resetOnWorkspaceChange ?? led.ResetOnWorkspaceChange;
         }
         else if (operation == StateOperation.Add)
         {
