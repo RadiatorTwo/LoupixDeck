@@ -292,6 +292,8 @@ public sealed class AppSwitchingService : IAppSwitchingService
         int FolderPageIndex,
         int? WheelModeIndex)
     {
+        /// <summary>True when both show the same pages and folder. The wheel mode is left out:
+        /// turning the wheel to another mode is not leaving the page.</summary>
         public bool SamePositionAs(ShownPages other) =>
             other != null &&
             ProfileId == other.ProfileId &&
@@ -301,7 +303,6 @@ public sealed class AppSwitchingService : IAppSwitchingService
             LeftPage == other.LeftPage &&
             RightPage == other.RightPage &&
             FolderPageIndex == other.FolderPageIndex &&
-            WheelModeIndex == other.WheelModeIndex &&
             FolderPath.AsSpan().SequenceEqual(other.FolderPath);
     }
 
@@ -604,7 +605,7 @@ public sealed class AppSwitchingService : IAppSwitchingService
 
     /// <summary>Applies a rule whose process just started. Its app may get the focus much later, so what
     /// the deck showed is remembered here, before the switch.</summary>
-    private async Task ApplyStartedRule(ContextRule rule)
+    internal async Task ApplyStartedRule(ContextRule rule)
     {
         try
         {

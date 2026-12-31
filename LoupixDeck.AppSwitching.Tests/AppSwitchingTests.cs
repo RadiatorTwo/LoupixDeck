@@ -598,6 +598,31 @@ public class AppSwitchingTests
     }
 
     [Fact]
+    public async Task Process_start_rule_is_undone_after_the_wheel_mode_changed()
+    {
+        var (config, defaultProfile, _, _, _, _, _) =
+            BuildStandardConfig(NoMatchProfileBehavior.RestorePrevious, remember: false);
+        Workspace desktopHome = defaultProfile.HomeWorkspace;
+        ContextRule rule = config.ContextRules[0];
+        rule.ActivateProfileId = null;
+        rule.TouchPageId = desktopHome.TouchButtonPages[2].Id;
+        rule.ActivateOnProcessStart = true;
+        Harness h = new(config);
+
+        // The app starts in the background and its rule opens page 3.
+        await h.Service.ApplyStartedRule(rule);
+        Assert.Equal(2, desktopHome.CurrentTouchPageIndex);
+
+        // Turning the wheel to another mode is not leaving the page the rule opened.
+        desktopHome.WheelPages.WheelModeIndex = 1;
+
+        await h.Focus("resolve");
+        await h.Focus("explorer");
+
+        Assert.Equal(0, desktopHome.CurrentTouchPageIndex);
+    }
+
+    [Fact]
     public void Config_json_defaults_toggle_off_and_omits_when_false()
     {
         LoupedeckConfig loaded = JsonConvert.DeserializeObject<LoupedeckConfig>("{}");
