@@ -64,6 +64,11 @@ public sealed class AppSwitchingService : IAppSwitchingService
     // Process-start detection: the set of rule-relevant process names seen running at the last poll.
     private HashSet<string> _runningProcesses = new(StringComparer.OrdinalIgnoreCase);
 
+    // Session memory for RememberProfileStateOnAutoSwitch: last active workspace per profile
+    // and last shown pages, custom folder and wheel mode per workspace.
+    private readonly Dictionary<Guid, Guid> _lastWorkspaceByProfile = [];
+    private readonly Dictionary<Guid, ShownPages> _lastStateByWorkspace = [];
+
     private readonly ICompanionCoordinator _companions;
     private readonly ICompanionNavigation _companionNavigation;
     private readonly string _deviceKey;
@@ -147,6 +152,7 @@ public sealed class AppSwitchingService : IAppSwitchingService
 
     private void OnManualActivation()
     {
+        RememberCurrentState();
         _manualOverride = true;
         _manualOverrideProcess = _lastForegroundProcess;
     }
@@ -171,7 +177,7 @@ public sealed class AppSwitchingService : IAppSwitchingService
         _ = Evaluate(info);
     }
 
-    private async Task Evaluate(ActiveWindowInfo info)
+    internal async Task Evaluate(ActiveWindowInfo info)
     {
         try
         {
@@ -238,12 +244,28 @@ public sealed class AppSwitchingService : IAppSwitchingService
         if (behavior == NoMatchProfileBehavior.FixedProfile)
         {
             if (_config.FallbackProfileId is { } fallback && fallback != _config.ActiveProfileId)
-                await _activation.ActivateProfile(fallback, manual: false);
+            {
+                RememberCurrentState();
+                Guid? rememberedWs = GetRememberedWorkspaceId(fallback);
+                await _activation.ActivateProfile(fallback, manual: false, workspaceId: rememberedWs);
+
+                bool hasFallbackTouchPage = _config.AppSwitchingFallbackTouchPageIndex is { } fti &&
+                    fti >= 0 && fti < _pageManager.TouchButtonPages.Count;
+
+                if (_config.RememberProfileStateOnAutoSwitch &&
+                    _lastStateByWorkspace.TryGetValue(_config.ActiveWorkspaceId, out ShownPages saved))
+                {
+                    await RestoreWorkspaceState(saved, skipTouch: hasFallbackTouchPage);
+                }
+            }
         }
         else if (behavior == NoMatchProfileBehavior.RestorePrevious)
         {
             if (previous != null)
+            {
+                RememberCurrentState();
                 await RestoreShownPages(previous);
+            }
 
             // The fallback page below would replace the restored page, now or on the next window change.
             return;
@@ -256,18 +278,74 @@ public sealed class AppSwitchingService : IAppSwitchingService
         }
     }
 
-    /// <summary>The profile, workspace and pages the deck shows. Pages are kept by id, so adding or
-    /// moving pages in the meantime does not point at another page.</summary>
+    /// <summary>The profile, workspace, pages, open custom folder and wheel mode the deck shows.
+    /// Pages and folders are kept by id, so adding or moving them in the meantime does not point
+    /// at another entry.</summary>
     private sealed record ShownPages(
-        Guid ProfileId, Guid WorkspaceId, Guid? TouchPage, Guid? RotaryPage, Guid? LeftPage, Guid? RightPage);
+        Guid ProfileId,
+        Guid WorkspaceId,
+        Guid? TouchPage,
+        Guid? RotaryPage,
+        Guid? LeftPage,
+        Guid? RightPage,
+        Guid[] FolderPath,
+        int FolderPageIndex,
+        int? WheelModeIndex)
+    {
+        public bool SamePositionAs(ShownPages other) =>
+            other != null &&
+            ProfileId == other.ProfileId &&
+            WorkspaceId == other.WorkspaceId &&
+            TouchPage == other.TouchPage &&
+            RotaryPage == other.RotaryPage &&
+            LeftPage == other.LeftPage &&
+            RightPage == other.RightPage &&
+            FolderPageIndex == other.FolderPageIndex &&
+            WheelModeIndex == other.WheelModeIndex &&
+            FolderPath.AsSpan().SequenceEqual(other.FolderPath);
+    }
 
-    private ShownPages CaptureShownPages() => new(
-        _config.ActiveProfileId,
-        _config.ActiveWorkspaceId,
-        _pageManager.CurrentTouchButtonPage?.Id,
-        _pageManager.CurrentRotaryButtonPage?.Id,
-        _pageManager.GetCurrentRotaryPage(RotarySide.Left)?.Id,
-        _pageManager.GetCurrentRotaryPage(RotarySide.Right)?.Id);
+    private ShownPages CaptureShownPages()
+    {
+        Workspace workspace = _config.ActiveWorkspace;
+        TouchButtonPage touchPage = workspace?.CurrentPageLayout ?? _pageManager.CurrentTouchButtonPage;
+        Guid[] folderPath = workspace is { IsFolderOpen: true }
+            ? [.. workspace.FolderPath.Select(static f => f.Id)]
+            : [];
+        int folderPageIndex = workspace?.OpenFolder?.CurrentPageIndex ?? 0;
+        int? wheelModeIndex = workspace?.CurrentWheelHost?.WheelModeIndex;
+
+        return new(
+            _config.ActiveProfileId,
+            _config.ActiveWorkspaceId,
+            touchPage?.Id,
+            _pageManager.CurrentRotaryButtonPage?.Id,
+            _pageManager.GetCurrentRotaryPage(RotarySide.Left)?.Id,
+            _pageManager.GetCurrentRotaryPage(RotarySide.Right)?.Id,
+            folderPath,
+            folderPageIndex,
+            wheelModeIndex);
+    }
+
+    private void RememberCurrentState()
+    {
+        if (_config.ActiveProfileId == Guid.Empty || _config.ActiveWorkspaceId == Guid.Empty)
+            return;
+
+        ShownPages shown = CaptureShownPages();
+        _lastWorkspaceByProfile[shown.ProfileId] = shown.WorkspaceId;
+        _lastStateByWorkspace[shown.WorkspaceId] = shown;
+    }
+
+    private Guid? GetRememberedWorkspaceId(Guid profileId)
+    {
+        if (!_config.RememberProfileStateOnAutoSwitch ||
+            !_lastWorkspaceByProfile.TryGetValue(profileId, out Guid workspaceId))
+            return null;
+
+        Profile profile = _config.Profiles?.FirstOrDefault(p => p.Id == profileId);
+        return profile?.Workspaces?.Any(w => w.Id == workspaceId) == true ? workspaceId : null;
+    }
 
     /// <summary>What to return to when a rule takes over now. A process-start rule may have switched the
     /// deck before its app got the focus; as long as the deck is still where that rule put it, this is
@@ -287,7 +365,7 @@ public sealed class AppSwitchingService : IAppSwitchingService
                                  _beforeStart.WorkspaceId != _afterStart.WorkspaceId;
         return switchedWorkspace
             ? shown.ProfileId == _afterStart.ProfileId && shown.WorkspaceId == _afterStart.WorkspaceId
-            : shown == _afterStart;
+            : shown.SamePositionAs(_afterStart);
     }
 
     /// <summary>The pages to return to when the app of a process-start rule has ended without ever
@@ -311,22 +389,77 @@ public sealed class AppSwitchingService : IAppSwitchingService
     }
 
     /// <summary>Goes back to what was shown before a rule took over. A rule can change only the page
-    /// within one profile, so the workspace and pages are restored as well as the profile. Pages
-    /// that no longer exist are left alone.</summary>
+    /// within one profile, so the workspace, pages and open folder are restored as well as the
+    /// profile. Entries that no longer exist are left alone.</summary>
     private async Task RestoreShownPages(ShownPages shown)
     {
         if (shown.ProfileId != _config.ActiveProfileId)
-            await _activation.ActivateProfile(shown.ProfileId, manual: false);
-
-        if (shown.WorkspaceId != _config.ActiveWorkspaceId)
+            await _activation.ActivateProfile(shown.ProfileId, manual: false, workspaceId: shown.WorkspaceId);
+        else if (shown.WorkspaceId != _config.ActiveWorkspaceId)
             await _activation.ActivateWorkspace(shown.WorkspaceId, manual: false);
 
-        if (PageLookup.ResolveIndex(_pageManager.TouchButtonPages, shown.TouchPage, null) is { } touch)
-            await _pageManager.ApplyTouchPage(touch);
+        await RestoreWorkspaceState(shown, skipTouch: false);
+    }
+
+    private async Task RestoreWorkspaceState(ShownPages shown, bool skipTouch)
+    {
+        if (_config.ActiveWorkspaceId != shown.WorkspaceId)
+            return;
+
+        if (!skipTouch)
+            await RestoreTouchAndFolderAsync(shown);
 
         RestoreRotaryPage(RotarySide.Both, shown.RotaryPage);
         RestoreRotaryPage(RotarySide.Left, shown.LeftPage);
         RestoreRotaryPage(RotarySide.Right, shown.RightPage);
+
+        if (!skipTouch || _config.ActiveWorkspace?.IndependentWheelPages == true)
+            RestoreWheelMode(shown.WheelModeIndex);
+    }
+
+    private async Task RestoreTouchAndFolderAsync(ShownPages shown)
+    {
+        bool willOpenFolder = HasResolvableFolder(shown.FolderPath);
+        if (PageLookup.ResolveIndex(_pageManager.TouchButtonPages, shown.TouchPage, null) is { } touch)
+            await _pageManager.ApplyTouchPage(touch, draw: !willOpenFolder);
+
+        await RestoreFolderAsync(shown.FolderPath, shown.FolderPageIndex);
+    }
+
+    private bool HasResolvableFolder(Guid[] folderPath) =>
+        folderPath is { Length: > 0 } &&
+        _config.ActiveWorkspace?.EnumerateFolders().Any(f => f.Id == folderPath[0]) == true;
+
+    private async Task RestoreFolderAsync(Guid[] folderPath, int folderPageIndex)
+    {
+        if (folderPath is not { Length: > 0 })
+        {
+            if (_config.ActiveWorkspace is { IsFolderOpen: true })
+                await _pageManager.CloseFolders();
+            return;
+        }
+
+        await _pageManager.SetFolderPath(folderPath);
+
+        if (folderPageIndex > 0 &&
+            _config.ActiveWorkspace?.OpenFolder is { } open &&
+            open.Id == folderPath[^1] &&
+            folderPageIndex < open.PageCount)
+        {
+            await _pageManager.GotoFolderPage(folderPageIndex);
+        }
+    }
+
+    private void RestoreWheelMode(int? wheelModeIndex)
+    {
+        if (wheelModeIndex is not { } index || index < 0) return;
+
+        IWheelModeHost host = _config.ActiveWorkspace?.CurrentWheelHost;
+        if (host == null || index >= host.WheelModes.Count || host.WheelModeIndex == index)
+            return;
+
+        host.WheelModeIndex = index;
+        _deviceController.ReloadWheel();
     }
 
     private void RestoreRotaryPage(RotarySide side, Guid? pageId)
@@ -335,30 +468,70 @@ public sealed class AppSwitchingService : IAppSwitchingService
             _pageManager.ApplyRotaryPage(side, index);
     }
 
-    /// <summary>Applies a rule's actions: activate profile (opens its home), then workspace, then
-    /// optional touch/rotary page inside the resulting workspace, then the pages of its companions.</summary>
+    /// <summary>Applies a rule's actions: activate profile (opening its remembered workspace when
+    /// enabled, else its home), then workspace, then optional touch/rotary page inside the resulting
+    /// workspace (falling back to remembered state when enabled), then the pages of its companions.</summary>
     private async Task ApplyRule(ContextRule rule)
     {
-        if (rule.ActivateProfileId is { } pid && pid != _config.ActiveProfileId)
-            await _activation.ActivateProfile(pid, manual: false);
+        bool remember = _config.RememberProfileStateOnAutoSwitch;
 
-        if (rule.ActivateWorkspaceId is { } wid && wid != _config.ActiveWorkspaceId)
-            await _activation.ActivateWorkspace(wid, manual: false);
+        bool profileChanging = rule.ActivateProfileId is { } pid && pid != _config.ActiveProfileId;
+        Guid? targetWorkspaceId = rule.ActivateWorkspaceId ??
+            (profileChanging ? GetRememberedWorkspaceId(rule.ActivateProfileId.Value) : null);
+
+        bool workspaceChanging = profileChanging ||
+            (targetWorkspaceId is { } wid && wid != _config.ActiveWorkspaceId);
+
+        if (workspaceChanging)
+            RememberCurrentState();
+
+        if (profileChanging)
+            await _activation.ActivateProfile(rule.ActivateProfileId.Value, manual: false, workspaceId: targetWorkspaceId);
+        else if (targetWorkspaceId is { } targetWs && targetWs != _config.ActiveWorkspaceId)
+            await _activation.ActivateWorkspace(targetWs, manual: false);
+
+        ShownPages remembered = remember && workspaceChanging &&
+            _lastStateByWorkspace.TryGetValue(_config.ActiveWorkspaceId, out ShownPages saved)
+            ? saved
+            : null;
 
         // ApplyTouchPage/ApplyRotaryPage are no-ops when the index already matches, so re-focusing
         // the same app does not flicker the deck.
         // A page id wins when it resolves in the resulting workspace; otherwise the legacy index applies.
-        if (PageLookup.ResolveIndex(_pageManager.TouchButtonPages, rule.TouchPageId, rule.TouchPageIndex) is { } ti)
+        int? ruleTouch = PageLookup.ResolveIndex(_pageManager.TouchButtonPages, rule.TouchPageId, rule.TouchPageIndex);
+        int? ruleRotary = PageLookup.ResolveIndex(_pageManager.RotaryButtonPages, rule.RotaryPageId, rule.RotaryPageIndex);
+        int? ruleLeft = PageLookup.ResolveIndex(_pageManager.GetRotaryPages(RotarySide.Left), rule.LeftRotaryPageId, null);
+        int? ruleRight = PageLookup.ResolveIndex(_pageManager.GetRotaryPages(RotarySide.Right), rule.RightRotaryPageId, null);
+
+        if (ruleTouch is { } ti)
+        {
             await _pageManager.ApplyTouchPage(ti);
+        }
+        else if (remembered != null)
+        {
+            await RestoreTouchAndFolderAsync(remembered);
+        }
 
-        if (PageLookup.ResolveIndex(_pageManager.RotaryButtonPages, rule.RotaryPageId, rule.RotaryPageIndex) is { } ri)
+        if (ruleRotary is { } ri)
             _pageManager.ApplyRotaryPage(ri);
+        else if (remembered != null)
+            RestoreRotaryPage(RotarySide.Both, remembered.RotaryPage);
 
-        if (PageLookup.ResolveIndex(_pageManager.GetRotaryPages(RotarySide.Left), rule.LeftRotaryPageId, null) is { } li)
+        if (ruleLeft is { } li)
             _pageManager.ApplyRotaryPage(RotarySide.Left, li);
+        else if (remembered != null)
+            RestoreRotaryPage(RotarySide.Left, remembered.LeftPage);
 
-        if (PageLookup.ResolveIndex(_pageManager.GetRotaryPages(RotarySide.Right), rule.RightRotaryPageId, null) is { } rri)
+        if (ruleRight is { } rri)
             _pageManager.ApplyRotaryPage(RotarySide.Right, rri);
+        else if (remembered != null)
+            RestoreRotaryPage(RotarySide.Right, remembered.RightPage);
+
+        if (remembered != null &&
+            (ruleTouch == null || _config.ActiveWorkspace?.IndependentWheelPages == true))
+        {
+            RestoreWheelMode(remembered.WheelModeIndex);
+        }
 
         ApplyCompanionTargets(rule);
     }
@@ -460,6 +633,7 @@ public sealed class AppSwitchingService : IAppSwitchingService
             if (_config.EffectiveNoMatchBehavior == NoMatchProfileBehavior.RestorePrevious &&
                 TakePagesBeforeEndedApp() is { } previous)
             {
+                RememberCurrentState();
                 await RestoreShownPages(previous);
             }
         }

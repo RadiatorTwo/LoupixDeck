@@ -808,8 +808,9 @@ public class PageManager : IPageManager
         IEnumerable<CustomFolder> level = workspace.Folders ?? [];
         foreach (Guid id in folderIds ?? [])
         {
-            CustomFolder next = level.FirstOrDefault(f => f?.Id == id);
-            if (next == null) break;
+            CustomFolder next = level.FirstOrDefault(f => f?.Id == id)
+                                ?? workspace.EnumerateFolders().FirstOrDefault(f => f.Id == id);
+            if (next == null || path.Contains(next)) break;
             path.Add(next);
             level = next.Children ?? [];
         }

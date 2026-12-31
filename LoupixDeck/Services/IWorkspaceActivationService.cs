@@ -35,9 +35,10 @@ public interface IWorkspaceActivationService
     /// the foreground app changes. Not raised for its own automatic (<c>manual: false</c>) switches.</summary>
     event Action ManualActivation;
 
-    /// <summary>Activates the profile with the given id and opens its home workspace. No-op when the
-    /// id does not resolve. <paramref name="manual"/> marks a user-initiated switch (pins auto-switching).</summary>
-    Task ActivateProfile(Guid profileId, bool manual = true);
+    /// <summary>Activates the profile with the given id and opens <paramref name="workspaceId"/>
+    /// (or its home workspace when omitted or not found). No-op when the profile id does not resolve.
+    /// <paramref name="manual"/> marks a user-initiated switch (pins auto-switching).</summary>
+    Task ActivateProfile(Guid profileId, bool manual = true, Guid? workspaceId = null);
 
     /// <summary>Activates the workspace with the given id within the active profile. No-op when the
     /// id does not resolve or is already active. <paramref name="manual"/> pins auto-switching.</summary>
@@ -74,7 +75,7 @@ public sealed class WorkspaceActivationService(
     public event Action<Workspace> ActiveWorkspaceChanged;
     public event Action ManualActivation;
 
-    public async Task ActivateProfile(Guid profileId, bool manual = true)
+    public async Task ActivateProfile(Guid profileId, bool manual = true, Guid? workspaceId = null)
     {
         if (IsFollowingMaster(nameof(ActivateProfile))) return;
 
@@ -89,9 +90,13 @@ public sealed class WorkspaceActivationService(
 
         if (manual) ManualActivation?.Invoke();
 
+        var targetWorkspace = workspaceId is { } wid
+            ? profile.Workspaces?.FirstOrDefault(w => w.Id == wid) ?? profile.HomeWorkspace
+            : profile.HomeWorkspace;
+
         // Setting the active ids rebinds the config facade (OnActive*IdChanged → RebindActiveWorkspace).
         config.ActiveProfileId = profile.Id;
-        config.ActiveWorkspaceId = profile.HomeWorkspace?.Id ?? Guid.Empty;
+        config.ActiveWorkspaceId = targetWorkspace?.Id ?? Guid.Empty;
 
         // The round LED buttons belong to the profile (config v12), so they are rebuilt here and
         // not in ApplyActiveWorkspace — a workspace switch keeps the same set.

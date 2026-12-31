@@ -1750,6 +1750,13 @@
                                            Text="{loc:Tr Settings_TheHighestPriorityMatchingRule}" />
                             </StackPanel>
 
+                            <StackPanel Spacing="4">
+                                <CheckBox Content="{loc:Tr Settings_RememberLastStatePerProfile}"
+                                          IsChecked="{Binding Config.RememberProfileStateOnAutoSwitch, Mode=TwoWay}" />
+                                <TextBlock Classes="hint" FontSize="12"
+                                           Text="{loc:Tr Settings_RememberLastStatePerProfileHint}" />
+                            </StackPanel>
+
                             <!-- Fallback option + its profile, grouped as one unit. -->
                             <Border Classes="rule-group">
                                 <StackPanel Spacing="8">
