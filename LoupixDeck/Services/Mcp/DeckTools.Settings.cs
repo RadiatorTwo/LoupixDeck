@@ -423,7 +423,7 @@ public sealed record DeckSettings
     [Description("Brightness for Dim in percent, 0 to 100. Never brighter than brightness.")]
     public int? DimBrightness { get; init; }
 
-    [Description("Keep the deck off while the computer is locked. Only controls set to run while the deck is off work then.")]
+    [Description("Keep the deck off while the computer is locked. Only controls set to run while the deck is off work then. Only macOS reports the lock, so elsewhere it cannot be changed.")]
     public bool? OffWhileLocked { get; init; }
 
     internal static DeckSettings Of(LoupedeckConfig config) => new()
