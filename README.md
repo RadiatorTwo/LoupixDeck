@@ -6,7 +6,7 @@
 [![macOS](https://img.shields.io/badge/macOS-alpha-999999?logo=apple)](https://github.com/RadiatorTwo/LoupixDeck/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-**An open-source control deck application for Loupedeck and Razer Stream Controller devices.**
+**An open-source control deck application for Loupedeck and Razer Stream Controller devices and the Logitech MX Creative Keypad.**
 
 Create custom touch pages, rotary controls, folders, macros and application-aware layouts on **Windows and Linux**—without the official vendor software. Experimental alpha builds are also available for **macOS**.
 
@@ -44,6 +44,8 @@ Built with [Avalonia](https://avaloniaui.net/) and [.NET 10](https://dotnet.micr
 | **Logitech MX Creative Keypad** | 🧪 Experimental | 3×3 key grid with a display in each key, 2 buttons |
 
 The Stream Controller X has physical keys instead of a touchscreen; LoupixDeck maps each key to the corresponding display position and supports press-and-hold actions.
+
+The MX Creative Keypad has nine keys with a display in each, which show a touch page like any other, with wallpapers, folders, animations and press-and-hold. The two buttons below the keys are assignable and start as previous and next page. Brightness and hot-plug work as on the other devices. The keypad is driven over USB HID, so it has no serial port to set up. Close Logi Options+ before you start LoupixDeck: it drives the keypad itself.
 
 > **Support for the MX Creative Keypad is experimental.** Its driver was written from the protocol notes of other open-source projects and has run on a keypad under Windows only; Linux and macOS were not tried with a device. If you own one, please [report how it goes](https://github.com/RadiatorTwo/LoupixDeck/issues/new), whether it works or not; the [User Manual](docs/USER_MANUAL.md#mx-creative-keypad-experimental) explains how to record what the keypad sends. The MX Creative Dialpad is not supported.
 
@@ -492,7 +494,7 @@ Please read [CONTRIBUTING.md](CONTRIBUTING.md) before submitting a change. If yo
 
 ## Project status
 
-LoupixDeck is actively developed and suitable for daily use on all devices listed above. macOS support is an experimental alpha.
+LoupixDeck is actively developed and suitable for daily use on the devices marked as supported above. Support for the MX Creative Keypad is experimental, and macOS support is an experimental alpha.
 
 ## Credits
 
