@@ -576,6 +576,28 @@ public class AppSwitchingTests
     }
 
     [Fact]
+    public async Task When_disabled_leaving_an_app_keeps_the_folder_and_wheel_mode_set_inside_it()
+    {
+        var (config, defaultProfile, _, _, _, _, _) =
+            BuildStandardConfig(NoMatchProfileBehavior.RestorePrevious, remember: false);
+        Workspace desktopHome = defaultProfile.HomeWorkspace;
+        CustomFolder tools = desktopHome.Folders[0];
+        // The rule names the profile that is active already, so it switches nothing.
+        config.ContextRules[0].ActivateProfileId = defaultProfile.Id;
+        Harness h = new(config);
+
+        await h.Focus("resolve");
+        await h.PageManager.SetFolderPath([tools.Id]);
+        desktopHome.WheelPages.WheelModeIndex = 1;
+
+        await h.Focus("explorer");
+
+        Assert.Equal([tools.Id], desktopHome.FolderPath.Select(f => f.Id).ToArray());
+        Assert.Equal(1, desktopHome.WheelPages.WheelModeIndex);
+        Assert.Equal(0, h.ReloadWheelCalls);
+    }
+
+    [Fact]
     public void Config_json_defaults_toggle_off_and_omits_when_false()
     {
         LoupedeckConfig loaded = JsonConvert.DeserializeObject<LoupedeckConfig>("{}");

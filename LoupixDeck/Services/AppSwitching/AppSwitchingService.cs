@@ -389,8 +389,10 @@ public sealed class AppSwitchingService : IAppSwitchingService
     }
 
     /// <summary>Goes back to what was shown before a rule took over. A rule can change only the page
-    /// within one profile, so the workspace, pages and open folder are restored as well as the
-    /// profile. Entries that no longer exist are left alone.</summary>
+    /// within one profile, so the workspace and pages are restored as well as the profile. The open
+    /// folder and the wheel mode are part of the remembered state: without
+    /// <see cref="LoupedeckConfig.RememberProfileStateOnAutoSwitch"/> they stay as they are.
+    /// Entries that no longer exist are left alone.</summary>
     private async Task RestoreShownPages(ShownPages shown)
     {
         if (shown.ProfileId != _config.ActiveProfileId)
@@ -398,7 +400,18 @@ public sealed class AppSwitchingService : IAppSwitchingService
         else if (shown.WorkspaceId != _config.ActiveWorkspaceId)
             await _activation.ActivateWorkspace(shown.WorkspaceId, manual: false);
 
-        await RestoreWorkspaceState(shown, skipTouch: false);
+        if (_config.RememberProfileStateOnAutoSwitch)
+        {
+            await RestoreWorkspaceState(shown, skipTouch: false);
+            return;
+        }
+
+        if (PageLookup.ResolveIndex(_pageManager.TouchButtonPages, shown.TouchPage, null) is { } touch)
+            await _pageManager.ApplyTouchPage(touch);
+
+        RestoreRotaryPage(RotarySide.Both, shown.RotaryPage);
+        RestoreRotaryPage(RotarySide.Left, shown.LeftPage);
+        RestoreRotaryPage(RotarySide.Right, shown.RightPage);
     }
 
     private async Task RestoreWorkspaceState(ShownPages shown, bool skipTouch)
