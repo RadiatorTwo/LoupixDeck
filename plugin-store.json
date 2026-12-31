@@ -712,6 +712,32 @@
       }
     },
     {
+      "id": "powerpointmaestro",
+      "name": "PowerPoint Maestro",
+      "description": "Build and present PowerPoint decks: a Smart folder that follows your selection, and slideshow controls that keep PowerPoint in the background.",
+      "author": "jvzuck",
+      "repository": "jvzuck/LoupixDeck.Plugin.PowerPointMaestro",
+      "icon": "https://raw.githubusercontent.com/jvzuck/LoupixDeck.Plugin.PowerPointMaestro/main/icon.png",
+      "platforms": [ "Windows" ],
+      "minSdkVersion": "1.40.0",
+      "commandPrefixes": [ "PowerPointMaestro." ],
+      "release": {
+        "version": "1.0.0",
+        "tag": "v1.0.0",
+        "publishedAt": "2026-12-31T22:54:30Z",
+        "sdkVersion": "1.40",
+        "releaseNotesUrl": "https://github.com/jvzuck/LoupixDeck.Plugin.PowerPointMaestro/releases/tag/v1.0.0",
+        "packages": [
+          {
+            "platform": "windows",
+            "fileName": "powerpointmaestro-1.0.0-windows.zip",
+            "downloadUrl": "https://github.com/jvzuck/LoupixDeck.Plugin.PowerPointMaestro/releases/download/v1.0.0/powerpointmaestro-1.0.0-windows.zip",
+            "sha256": "0a5b1995a83fdcdcfb12aff5149db8e578342dd3554f6dcbd13f0c27546be51f"
+          }
+        ]
+      }
+    },
+    {
       "id": "powertoys",
       "name": "PowerToys",
       "description": "Control Microsoft PowerToys with shortcuts configured in PowerToys.",
