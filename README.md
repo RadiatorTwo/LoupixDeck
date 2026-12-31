@@ -41,11 +41,11 @@ Built with [Avalonia](https://avaloniaui.net/) and [.NET 10](https://dotnet.micr
 | **Razer Stream Controller** | ✅ Supported | 4×3 touch grid, 2 side panels, 6 dials, 8 LED buttons |
 | **Razer Stream Controller X** | ✅ Supported | 5×3 physical key grid |
 | **Loupedeck CT** | ✅ Supported | 4×3 touch grid, wheel display, 6 dials and additional buttons |
-| **Logitech MX Creative Keypad** | 🧪 Experimental, untested | 3×3 key grid with a display in each key, 2 buttons |
+| **Logitech MX Creative Keypad** | 🧪 Experimental | 3×3 key grid with a display in each key, 2 buttons |
 
 The Stream Controller X has physical keys instead of a touchscreen; LoupixDeck maps each key to the corresponding display position and supports press-and-hold actions.
 
-> **The MX Creative Keypad was never tried on a real device.** Nobody who works on LoupixDeck owns one, so its driver was written from the protocol notes of other open-source projects and checked only against a simulated keypad and the virtual device. It may not work at all. If you own one, please [report how it goes](https://github.com/RadiatorTwo/LoupixDeck/issues/new), whether it works or not; the [User Manual](docs/USER_MANUAL.md#mx-creative-keypad-experimental) explains how to record what the keypad sends. The MX Creative Dialpad is not supported.
+> **Support for the MX Creative Keypad is experimental.** Its driver was written from the protocol notes of other open-source projects and has run on one device so far. If you own one, please [report how it goes](https://github.com/RadiatorTwo/LoupixDeck/issues/new), whether it works or not; the [User Manual](docs/USER_MANUAL.md#mx-creative-keypad-experimental) explains how to record what the keypad sends. The MX Creative Dialpad is not supported.
 
 Multiple devices can run in one LoupixDeck instance. Devices are separated by USB serial number and retain their own configuration.
 
@@ -414,7 +414,7 @@ The Stream Controller X also needs access to its HID interface:
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1532", ATTRS{idProduct}=="0d09", MODE="0666"
 ```
 
-The MX Creative Keypad has no serial port. It needs access to its HID interfaces and no other rule (untested, like the rest of its support):
+The MX Creative Keypad has no serial port. It needs access to its HID interfaces and no other rule:
 
 ```text
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="046d", ATTRS{idProduct}=="c354", MODE="0666"

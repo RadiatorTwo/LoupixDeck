@@ -51,7 +51,7 @@ Current documented support:
 | Razer Stream Controller | 4 x 3 touch grid, side panels, 6 rotary encoders, 8 LED buttons |
 | Razer Stream Controller X | 5 x 3 physical-key panel; no dials, LED buttons, side strips, or haptic motor |
 | Loupedeck CT | 4 x 3 touch grid, side strips, 6 side dials, centre wheel with round display, round and named physical keys |
-| Logitech MX Creative Keypad (experimental, untested) | 3 x 3 keys with a display in each, 2 buttons below them; no dials, LEDs, side strips, or haptic motor |
+| Logitech MX Creative Keypad (experimental) | 3 x 3 keys with a display in each, 2 buttons below them; no dials, LEDs, side strips, or haptic motor |
 
 Multiple devices can run at the same time. If more than one device is connected, the main window shows a device selector. Two identical devices are separated reliably by USB serial number—including composite USB devices on Windows—so each keeps its own layout. Existing configuration files keep their names; connecting a second unit gives it a separate file instead of renaming the first unit's file.
 
@@ -61,7 +61,7 @@ The CT's touch grid, side strips, and centre wheel are supported. The centre whe
 
 ### MX Creative Keypad (experimental)
 
-Support for the Logitech MX Creative Keypad (USB `046d:c354`) is experimental, and **it was never tried on a real device**. Nobody who works on LoupixDeck owns one. The driver was written from the protocol notes of other open-source projects and checked only against a simulated keypad and the virtual device, so expect that it does not work on the first try. The MX Creative Dialpad is not supported.
+Support for the Logitech MX Creative Keypad (USB `046d:c354`) is experimental. The driver was written from the protocol notes of other open-source projects and has run on one device so far, so yours may behave differently. The MX Creative Dialpad is not supported.
 
 What is implemented:
 
