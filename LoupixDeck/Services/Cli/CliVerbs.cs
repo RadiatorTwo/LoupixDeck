@@ -101,24 +101,28 @@ internal static class CliVerbs
         Plain(Device, "wakeup", "Reconnect the deck and turn it on", "System.DeviceWakeup"),
         new(Device, "brightness", "[<0-100>|up|down] [<step>]", "Set the display brightness, change it by a step, or show it", Brightness),
 
-        new(Buttons, "updatebutton", "<index> <property>=<value>...",
-            "Change a key of the shown page until the next restart (text, textColor, backColor, image, layer)", static call =>
+        new(Buttons, "updatebutton", "<index> <property>=<value>...", "Change a key of the shown page until the next restart", static call =>
+        {
+            if (call.Args.Count < 2 || !int.TryParse(call.Args[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out _)
+                || call.Args.Skip(1).Any(static a => !a.Contains('=')))
             {
-                if (call.Args.Count < 2 || !int.TryParse(call.Args[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out _)
-                    || call.Args.Skip(1).Any(static a => !a.Contains('=')))
-                {
-                    throw new CliException("Usage: updatebutton <index> text=<text> textColor=<color> backColor=<color> image=<file> layer=<name>");
-                }
+                throw new CliException("Usage: updatebutton <index> text=<text> textColor=<color> backColor=<color> image=<file> layer=<name>");
+            }
 
-                return Execute(call, "System.UpdateButton", [.. call.Args]);
-            }),
+            return Execute(call, "System.UpdateButton", [.. call.Args]);
+        })
+        {
+            Details = "The index counts the keys of the shown touch page from 0. Properties: text, textColor, backColor,\n"
+                      + "image (a file; \"clear\" removes it) and layer (the layer the others are for). Nothing is saved,\n"
+                      + "so a script may call this as often as it likes."
+        },
         new(Buttons, "removelayer", "<index> <layer>", "Remove a layer from a key of the shown page until the next restart", static call =>
         {
             if (call.Args.Count < 2 || !int.TryParse(call.Args[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
                 throw new CliException("Usage: removelayer <index> <layer>");
 
             return Execute(call, "System.RemoveLayer", call.Args[0], call.Rest(1));
-        }),
+        }) { Details = "The index counts the keys of the shown touch page from 0." },
 
         new(MacroVerbs, "macro", "<name>", "Run a macro", static call =>
             Execute(call, "System.Macro", FindMacro(call).Name)),
@@ -126,7 +130,8 @@ internal static class CliVerbs
             Execute(call, "System.StopMacro", FindMacro(call).Name)),
         Plain(MacroVerbs, "stopmacros", "Stop all running macros", "System.StopMacros"),
 
-        Window("show", "Show the LoupixDeck window and bring it to the front", static window => window.ShowFromTray()),
+        Window("show", "Show the LoupixDeck window and bring it to the front", static window => window.ShowFromTray())
+            with { Details = "Starts LoupixDeck when it is not running. Every other command only says so then." },
         Window("hide", "Hide the LoupixDeck window", static window => window.MinimizeToTray()),
         Window("toggle", "Show the LoupixDeck window, or hide it when it is shown", static window => window.ToggleVisibility()),
         new(Application, "quit", string.Empty, "Quit LoupixDeck", static call =>
@@ -134,7 +139,9 @@ internal static class CliVerbs
             call.ExpectArguments(0, "quit");
             Quit();
             return Task.FromResult("OK: quitting");
-        }) { NeedsDevice = false }
+        }) { NeedsDevice = false },
+
+        .. CliQueries.All
     ];
 
     private static readonly Dictionary<string, CliVerb> ByWord = All

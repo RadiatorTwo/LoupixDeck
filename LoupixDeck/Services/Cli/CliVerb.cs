@@ -18,12 +18,27 @@ internal sealed record CliVerb(string Group, string Name, string Arguments, stri
     /// <summary>False for a verb that works without a deck, such as <c>quit</c>.</summary>
     public bool NeedsDevice { get; init; } = true;
 
+    /// <summary>
+    /// Set for a verb the executable answers itself, with or without a running app: its
+    /// arguments and whether JSON is wanted. <see cref="Run"/> is then not used.
+    /// </summary>
+    public Func<IReadOnlyList<string>, bool, string> Local { get; init; }
+
+    /// <summary>More than fits the one line, for the help of this verb alone.</summary>
+    public string Details { get; init; }
+
     public string Usage => Arguments.Length == 0 ? Name : $"{Name} {Arguments}";
 }
 
 /// <summary>One verb being run: the deck it is for and its arguments.</summary>
-internal sealed class CliCall(DeviceHost host, IReadOnlyList<string> args, bool json)
+internal sealed class CliCall(DeviceHost host, IReadOnlyList<string> args, bool json, IDeviceHostRegistry devices, bool deviceGiven)
 {
+    /// <summary>All running decks.</summary>
+    public IDeviceHostRegistry Devices => devices;
+
+    /// <summary>True when the request names its deck with <c>--device</c>.</summary>
+    public bool DeviceGiven => deviceGiven;
+
     /// <summary>The deck the request is for. Only for a verb that needs one.</summary>
     public DeviceHost Host => host ?? throw new CliException("no deck is running");
 

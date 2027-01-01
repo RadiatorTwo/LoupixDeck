@@ -12,6 +12,9 @@ namespace LoupixDeck.Services.Cli;
 /// </summary>
 internal static class CommandChannel
 {
+    /// <summary>The option that asks for a list as JSON. It may also follow the verb.</summary>
+    public const string JsonOption = "--json";
+
     /// <summary>How long a request may take before the client is told so. Far more than any verb needs.</summary>
     private static readonly TimeSpan AnswerTimeout = TimeSpan.FromSeconds(30);
 
@@ -63,14 +66,19 @@ internal static class CommandChannel
 
         if (CliVerbs.TryFind(request.Args, out CliVerb verb, out IReadOnlyList<string> rest))
         {
+            // "status --json" reads as well as "--json status".
+            bool json = request.Json || rest.Contains(JsonOption, StringComparer.OrdinalIgnoreCase);
+            rest = [.. rest.Where(static a => !a.Equals(JsonOption, StringComparison.OrdinalIgnoreCase))];
+            if (verb.Local != null)
+                return Task.FromResult(verb.Local(rest, json));
             if (verb.NeedsDevice && host == null)
                 throw new CliException("no deck is running");
 
-            return verb.Run(new CliCall(host, rest, request.Json));
+            return verb.Run(new CliCall(host, rest, json, devices, request.Device != null));
         }
 
         // Anything else is a command in the command syntax, such as System.ObsStartRecord.
-        CliCall call = new(host, request.Args, request.Json);
+        CliCall call = new(host, request.Args, request.Json, devices, request.Device != null);
         return CliVerbs.Execute(call, ReadCommands(call, request));
     }
 
@@ -103,7 +111,7 @@ internal static class CommandChannel
             string known = registry.GetAll().Select(static c => c.CommandName)
                 .FirstOrDefault(name => string.Equals(name, word, StringComparison.OrdinalIgnoreCase));
             throw new CliException(known == null
-                ? $"unknown command '{word}'"
+                ? $"unknown command '{word}'. \"LoupixDeck help\" lists the commands."
                 : $"unknown command '{word}'. Did you mean '{known}'?");
         }
 

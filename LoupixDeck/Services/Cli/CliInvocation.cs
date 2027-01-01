@@ -29,7 +29,13 @@ internal sealed class CliInvocation
     public IReadOnlyList<string> Args { get; }
 
     /// <summary>True when the arguments are a command for the running app.</summary>
-    public bool IsCommand => Args.Count > 0;
+    public bool IsCommand => Args.Count > 0 && LocalAnswer == null;
+
+    /// <summary>
+    /// The answer to a command the executable answers itself, such as <c>help</c>; null for
+    /// every other one. It is the same whether an app runs or not.
+    /// </summary>
+    public string LocalAnswer { get; private init; }
 
     /// <summary>
     /// True for a command that starts the app when it is not running: <c>show</c>, which a
@@ -57,12 +63,21 @@ internal sealed class CliInvocation
             }
         }
 
-        return new CliInvocation(command) { StartsApp = IsShow(command) };
+        return new CliInvocation(command) { StartsApp = IsShow(command), LocalAnswer = AnswerLocally(command) };
     }
 
     /// <summary>The exit code for an answer of the running app.</summary>
     public static int ExitCodeOf(string answer) =>
         answer != null && answer.StartsWith("ERROR:", StringComparison.Ordinal) ? Failed : Done;
+
+    private static string AnswerLocally(IReadOnlyList<string> command)
+    {
+        if (command.Count == 0 || !CliVerbs.TryFind(command, out CliVerb verb, out IReadOnlyList<string> rest) || verb.Local == null)
+            return null;
+
+        bool json = rest.Contains(CommandChannel.JsonOption, StringComparer.OrdinalIgnoreCase);
+        return verb.Local([.. rest.Where(static a => !a.Equals(CommandChannel.JsonOption, StringComparison.OrdinalIgnoreCase))], json);
+    }
 
     private static bool IsShow(IReadOnlyList<string> command)
     {

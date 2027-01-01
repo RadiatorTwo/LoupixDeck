@@ -44,6 +44,11 @@ sealed partial class Program
         // and only the app itself writes to the startup log.
         string[] given = args;
         CliInvocation cli = CliInvocation.Read(args);
+        if (cli.LocalAnswer != null)
+        {
+            CliConsole.WriteLine(cli.LocalAnswer);
+            return;
+        }
 
         // A restart hands the new process the old one's id. It has to be honoured before the
         // single-instance gate below, and before the CLI forwarding that gate does: otherwise
