@@ -35,6 +35,7 @@ public sealed class PluginReloadService : IPluginReloadService
     private readonly ICommandRegistry _commandRegistry;
     private readonly ISideStripProviderRegistry _sideStripRegistry;
     private readonly IScreensaverProviderRegistry _screensaverRegistry;
+    private readonly IWallpaperProviderRegistry _wallpaperRegistry;
     private readonly IDynamicTextManager _dynamicText;
     private readonly Animation.IButtonAnimationManager _buttonAnimation;
     private readonly Animation.ISideDisplayAnimationManager _sideDisplayAnimation;
@@ -56,6 +57,7 @@ public sealed class PluginReloadService : IPluginReloadService
         ICommandRegistry commandRegistry,
         ISideStripProviderRegistry sideStripRegistry,
         IScreensaverProviderRegistry screensaverRegistry,
+        IWallpaperProviderRegistry wallpaperRegistry,
         IDynamicTextManager dynamicText,
         Animation.IButtonAnimationManager buttonAnimation,
         Animation.ISideDisplayAnimationManager sideDisplayAnimation,
@@ -71,6 +73,7 @@ public sealed class PluginReloadService : IPluginReloadService
         _commandRegistry = commandRegistry;
         _sideStripRegistry = sideStripRegistry;
         _screensaverRegistry = screensaverRegistry;
+        _wallpaperRegistry = wallpaperRegistry;
         _dynamicText = dynamicText;
         _buttonAnimation = buttonAnimation;
         _sideDisplayAnimation = sideDisplayAnimation;
@@ -238,13 +241,14 @@ public sealed class PluginReloadService : IPluginReloadService
     // ───────── internals ─────────
 
     /// <summary>Registry rebuild + dynamic-text rescan + current-page repaint, plus
-    /// side-strip and screensaver provider rebuild and re-attachment (so a reloaded provider
+    /// side-strip, screensaver and wallpaper provider rebuild and re-attachment (so a reloaded provider
     /// re-binds and orphaned bindings fall back to segmented / to no screensaver).</summary>
     private async Task RefreshAsync()
     {
         _commandRegistry.Initialize();
         _sideStripRegistry.Rebuild();
         _screensaverRegistry.Rebuild();
+        _wallpaperRegistry.Rebuild();
         _dynamicText.Rescan();
         _buttonAnimation.Rescan();
         _sideDisplayAnimation.Rescan();
@@ -266,6 +270,7 @@ public sealed class PluginReloadService : IPluginReloadService
             host.Provider.GetRequiredService<ICommandRegistry>().Initialize();
             host.Provider.GetRequiredService<ISideStripProviderRegistry>().Rebuild();
             host.Provider.GetRequiredService<IScreensaverProviderRegistry>().Rebuild();
+            host.Provider.GetRequiredService<IWallpaperProviderRegistry>().Rebuild();
             host.Provider.GetRequiredService<IDynamicTextManager>().Rescan();
             host.Provider.GetRequiredService<Animation.IButtonAnimationManager>().Rescan();
             host.Provider.GetRequiredService<Animation.ISideDisplayAnimationManager>().Rescan();
