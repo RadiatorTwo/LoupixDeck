@@ -217,7 +217,7 @@ sealed partial class Program
 
         try
         {
-            client.Send(Encoding.UTF8.GetBytes(CliRequest.Encode(args)));
+            client.Send(Encoding.UTF8.GetBytes(CliRequest.Encode(args, Environment.CurrentDirectory)));
 
             // The app closes the connection after its answer, however long that is.
             using var answer = new MemoryStream();
@@ -299,7 +299,7 @@ sealed partial class Program
         {
             using var client = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut);
             client.Connect(2000);
-            var bytes = Encoding.UTF8.GetBytes(CliRequest.Encode(args));
+            var bytes = Encoding.UTF8.GetBytes(CliRequest.Encode(args, Environment.CurrentDirectory));
             client.Write(bytes, 0, bytes.Length);
             // WaitForPipeDrain is Windows-only; this whole branch only compiles under
             // the WINDOWS constant, but the analyzer needs an explicit OS guard.

@@ -20,8 +20,9 @@ internal sealed class CliRequest
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
-    private CliRequest(string device, bool json, IReadOnlyList<string> args, string text)
+    private CliRequest(string device, bool json, IReadOnlyList<string> args, string text, string workingDirectory = null)
     {
+        WorkingDirectory = workingDirectory;
         Device = device;
         Json = json;
         Args = args;
@@ -43,9 +44,20 @@ internal sealed class CliRequest
     /// </summary>
     public string Text { get; }
 
-    /// <summary>What the executable sends for <paramref name="args"/>.</summary>
-    public static string Encode(IReadOnlyList<string> args) =>
-        JsonSerializer.Serialize(new Dictionary<string, IReadOnlyList<string>> { ["args"] = args }, WireOptions);
+    /// <summary>
+    /// The folder the executable was called in, which a file name without a folder is read from.
+    /// Null when the request does not say, as a text request never does.
+    /// </summary>
+    public string WorkingDirectory { get; }
+
+    /// <summary>What the executable sends for <paramref name="args"/>, called in <paramref name="workingDirectory"/>.</summary>
+    public static string Encode(IReadOnlyList<string> args, string workingDirectory = null)
+    {
+        Dictionary<string, object> request = new() { ["args"] = args };
+        if (workingDirectory != null)
+            request["cwd"] = workingDirectory;
+        return JsonSerializer.Serialize(request, WireOptions);
+    }
 
     /// <summary>Reads a request. Throws <see cref="CliException"/> when there is nothing to run.</summary>
     public static CliRequest Parse(string payload)
@@ -54,17 +66,17 @@ internal sealed class CliRequest
         if (text.Length == 0)
             throw new CliException("empty command");
 
-        return text[0] == '{' ? FromArguments(ReadArguments(text)) : FromText(text);
+        return text[0] == '{' ? FromArguments(ReadArguments(text, out string workingDirectory), workingDirectory) : FromText(text);
     }
 
-    private static CliRequest FromArguments(IReadOnlyList<string> args)
+    private static CliRequest FromArguments(IReadOnlyList<string> args, string workingDirectory)
     {
         int used = ReadOptions(args, out string device, out bool json);
         string[] rest = [.. args.Skip(used)];
         if (rest.Length == 0)
             throw new CliException(device == null ? "empty command" : "no command after --device");
 
-        return new CliRequest(device, json, rest, string.Join(' ', rest));
+        return new CliRequest(device, json, rest, string.Join(' ', rest), workingDirectory);
     }
 
     private static CliRequest FromText(string text)
@@ -131,8 +143,9 @@ internal sealed class CliRequest
         return index;
     }
 
-    private static IReadOnlyList<string> ReadArguments(string json)
+    private static IReadOnlyList<string> ReadArguments(string json, out string workingDirectory)
     {
+        workingDirectory = null;
         try
         {
             using JsonDocument document = JsonDocument.Parse(json);
@@ -141,6 +154,13 @@ internal sealed class CliRequest
                 && args.ValueKind == JsonValueKind.Array
                 && args.EnumerateArray().All(static a => a.ValueKind == JsonValueKind.String))
             {
+                // Only a full path can be the start of a relative one.
+                if (document.RootElement.TryGetProperty("cwd", out JsonElement cwd) && cwd.ValueKind == JsonValueKind.String
+                    && Path.IsPathFullyQualified(cwd.GetString()))
+                {
+                    workingDirectory = cwd.GetString();
+                }
+
                 return [.. args.EnumerateArray().Select(static a => a.GetString())];
             }
         }

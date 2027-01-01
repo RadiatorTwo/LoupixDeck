@@ -39,6 +39,15 @@ internal sealed class CliCall(DeviceHost host, IReadOnlyList<string> args, bool 
     /// <summary>True when the request names its deck with <c>--device</c>.</summary>
     public bool DeviceGiven => deviceGiven;
 
+    /// <summary>The folder the executable was called in, or null when the request does not say.</summary>
+    public string WorkingDirectory { get; init; }
+
+    /// <summary>A file the caller names, as a full path. A relative one is read from where the executable was called.</summary>
+    public string FullPath(string path) =>
+        Path.IsPathFullyQualified(path) ? path
+        : WorkingDirectory != null ? Path.GetFullPath(path, WorkingDirectory)
+        : throw new CliException($"give the full path of '{path}'");
+
     /// <summary>The deck the request is for. Only for a verb that needs one.</summary>
     public DeviceHost Host => host ?? throw new CliException("no deck is running");
 

@@ -74,7 +74,7 @@ internal static class CommandChannel
             if (verb.NeedsDevice && host == null)
                 throw new CliException("no deck is running");
 
-            return verb.Run(new CliCall(host, rest, json, devices, request.Device != null));
+            return verb.Run(new CliCall(host, rest, json, devices, request.Device != null) { WorkingDirectory = request.WorkingDirectory });
         }
 
         // Anything else is a command in the command syntax, such as System.ObsStartRecord.

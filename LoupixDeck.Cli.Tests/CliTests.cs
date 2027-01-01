@@ -87,6 +87,17 @@ public class CliTests
         Assert.Throws<CliException>(() => CliRequest.Parse(payload));
     }
 
+    [Fact]
+    public void The_folder_of_the_call_comes_with_the_arguments()
+    {
+        string folder = Path.GetTempPath();
+
+        Assert.Equal(folder, CliRequest.Parse(CliRequest.Encode(["pages"], folder)).WorkingDirectory);
+        Assert.Null(CliRequest.Parse(CliRequest.Encode(["pages"])).WorkingDirectory);
+        Assert.Null(CliRequest.Parse("pages").WorkingDirectory);
+        Assert.Null(CliRequest.Parse("{\"args\":[\"pages\"],\"cwd\":\"not/a/full/path\"}").WorkingDirectory);
+    }
+
     // ──────── Words ────────
 
     [Theory]
