@@ -251,6 +251,32 @@
       }
     },
     {
+      "id": "emeetpixy",
+      "name": "EMEET PIXY",
+      "description": "Controls the EMEET PIXY webcam over USB: pan, tilt, zoom, tracking, privacy, gestures and audio. Unofficial.",
+      "author": "RadiatorTwo",
+      "repository": "RadiatorTwo/LoupixDeck.Plugin.EmeetPixy",
+      "icon": "https://raw.githubusercontent.com/RadiatorTwo/LoupixDeck.Plugin.EmeetPixy/master/icon.png",
+      "platforms": [ "Windows", "Linux", "macOS" ],
+      "minSdkVersion": "1.40.0",
+      "commandPrefixes": [ "EmeetPixy." ],
+      "release": {
+        "version": "1.0.0",
+        "tag": "v1.0.0",
+        "publishedAt": "2027-01-01T22:12:35Z",
+        "sdkVersion": "1.40",
+        "releaseNotesUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.EmeetPixy/releases/tag/v1.0.0",
+        "packages": [
+          {
+            "platform": "any",
+            "fileName": "emeetpixy-1.0.0-any.zip",
+            "downloadUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.EmeetPixy/releases/download/v1.0.0/emeetpixy-1.0.0-any.zip",
+            "sha256": "b29cba9e8ecdb25d7b7c605a065e3e63c7e2de43d2c7b437ea48519945832d48"
+          }
+        ]
+      }
+    },
+    {
       "id": "finalcutpro",
       "name": "Final Cut Pro",
       "description": "Run Final Cut Pro commands through the shortcuts of the active command set; imports Loupedeck Final Cut Pro profiles (macOS only).",
