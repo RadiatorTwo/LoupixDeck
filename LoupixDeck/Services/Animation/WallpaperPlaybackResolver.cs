@@ -51,6 +51,29 @@ public sealed class WallpaperPlaybackResolver
     public bool UpdateAvailability(TouchButtonPage page) =>
         UpdateAvailability(page?.MainWallpaper) | UpdateAvailability(page?.LandscapeWallpaper);
 
+    /// <summary>The same for the page shown on a device and the ones it may inherit from.</summary>
+    public bool UpdateAvailability(LoupedeckConfig config)
+    {
+        Workspace workspace = (config?.WallpaperMaster ?? config)?.ActiveWorkspace;
+        bool changed = UpdateAvailability(workspace?.CurrentPageLayout);
+        foreach (TouchButtonPage page in workspace?.TouchButtonPages.ToList() ?? [])
+            changed |= UpdateAvailability(page);
+        return changed;
+    }
+
+    /// <summary>
+    /// The slot that plays while <paramref name="current"/> is shown with the background of
+    /// <paramref name="source"/>. An inherited one only plays a plugin: a clip belongs to its own page. Null
+    /// when nothing can play.
+    /// </summary>
+    /// <param name="slotOf">Picks the slot of a page that the device shows.</param>
+    public static WallpaperSlot PlayingSlot(TouchButtonPage source, TouchButtonPage current,
+        Func<TouchButtonPage, WallpaperSlot> slotOf)
+    {
+        WallpaperSlot slot = slotOf(source ?? current);
+        return source == null || ReferenceEquals(source, current) || slot is { ShowsPlugin: true } ? slot : null;
+    }
+
     private bool UpdateAvailability(WallpaperSlot slot)
     {
         if (slot == null)
@@ -61,6 +84,8 @@ public sealed class WallpaperPlaybackResolver
             return false;
 
         slot.PluginUnavailable = unavailable;
+        // Its last frame must not stay over what the slot shows instead, here or on a page that inherits it.
+        if (unavailable) slot.VideoStill = null;
         return true;
     }
 

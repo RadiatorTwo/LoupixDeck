@@ -84,12 +84,13 @@ public sealed class PlaybackTests : IDisposable
     }
 
     [Fact]
-    public async Task A_page_without_it_stops_the_renderer()
+    public async Task A_page_with_another_background_stops_the_renderer()
     {
         using WallpaperAnimationManager manager = Manager(Deck(layered: false));
         manager.Start();
         await Eventually(() => Playing.Length == 1);
 
+        _deck.Slot(1).Fill.Enabled = true;
         _deck.GoTo(1);
         manager.Refresh();
 

@@ -786,7 +786,7 @@ public partial class SettingsViewModel : DialogViewModelBase<DialogResult>
             TouchButtonPage page = pages[i];
             page.PropertyChanged += OnTouchPageWallpaperChanged;
             _wallpaperWatchedPages.Add(page);
-            page.SetInheritedWallpaperSource(inherit && !page.HasAnyWallpaper
+            page.SetInheritedWallpaperSource(inherit && !page.HasOwnBackground()
                 ? TouchButtonPage.FindWallpaperSource(pages, i)
                 : null);
         }

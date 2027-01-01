@@ -1473,7 +1473,7 @@ public static class BitmapHelper
     {
         config = config?.WallpaperMaster ?? config;
         return config is { InheritWallpaperFromPreviousPage: true }
-            ? TouchButtonPage.FindWallpaperSource(config.TouchButtonPages, config.CurrentTouchPageIndex)
+            ? TouchButtonPage.FindStillSource(config.TouchButtonPages, config.CurrentTouchPageIndex)
             : null;
     }
 

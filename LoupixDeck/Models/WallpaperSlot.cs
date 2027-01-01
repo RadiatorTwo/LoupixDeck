@@ -262,7 +262,12 @@ public partial class WallpaperSlot
 
     /// <summary>Whether the slot has a background to show now. A plugin that is not available has none.</summary>
     [JsonIgnore]
-    public bool ShowsBackground => HasStill || HasVideo || (HasPlugin && !PluginUnavailable);
+    public bool ShowsBackground => HasStill || HasVideo || ShowsPlugin;
+
+    /// <summary>Whether a plugin that is available draws this slot. Later pages inherit that like a still picture,
+    /// but not a clip.</summary>
+    [JsonIgnore]
+    public bool ShowsPlugin => HasPlugin && !PluginUnavailable;
 
     /// <summary>Whether the slot has neither content nor settings that differ from a new one.</summary>
     [JsonIgnore]
