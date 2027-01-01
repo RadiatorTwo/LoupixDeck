@@ -326,9 +326,11 @@ public sealed class WallpaperAnimationManager : IWallpaperAnimationManager, IDis
             return;
         }
 
+        int fps = WallpaperAnimationSource.ClampFps(slot.VideoFps);
+        var stream = new VideoFrameStream(slot.VideoPath, device.Geometry.PanelWidth, device.Geometry.PanelHeight,
+            fps, loop: true, WallpaperAnimationSource.Debug, "[Wallpaper]", slot.ScalingOption);
         var source = new WallpaperAnimationSource(device, _config, slot, MayPushFrame,
-            _deviceService.GetTemporaryTextTile, slot.VideoPath,
-            slot.VideoFps, slot.ScalingOption);
+            _deviceService.GetTemporaryTextTile, stream, fps);
         if (!source.Start())
         {
             source.Dispose();

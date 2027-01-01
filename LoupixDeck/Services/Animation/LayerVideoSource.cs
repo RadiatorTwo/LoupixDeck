@@ -1,6 +1,5 @@
 using LoupixDeck.LoupedeckDevice.Device;
 using LoupixDeck.Services.RemoteDeck;
-using LoupixDeck.Utils;
 
 namespace LoupixDeck.Services.Animation;
 
@@ -12,26 +11,24 @@ public sealed class LayerVideoSource : IAnimationSource, IDisposable
 {
     private readonly Func<bool> _mayPlay;
     private readonly FullDisplayFrameWriter _writer;
-    private readonly VideoFrameStream _stream;
+    private readonly IFrameStream _stream;
     private double _opacity;
     private int _dirty = 1;
     private volatile bool _active;
 
     /// <param name="device">The deck.</param>
-    /// <param name="path">The clip.</param>
+    /// <param name="createStream">Makes the frames for a width and a height, which are the deck's. The source owns them.</param>
     /// <param name="fps">Frames per second.</param>
-    /// <param name="scaling">How the clip is fitted to the display.</param>
     /// <param name="opacity">The dim, from 0 to 1.</param>
     /// <param name="mayPlay">Asked before every frame. While it is false, the last one stays.</param>
-    public LayerVideoSource(RemoteDeckDevice device, string path, int fps, BitmapHelper.ScalingOption scaling, double opacity,
+    public LayerVideoSource(RemoteDeckDevice device, Func<int, int, IFrameStream> createStream, int fps, double opacity,
         Func<bool> mayPlay)
     {
         _mayPlay = mayPlay;
         _opacity = opacity;
-        TargetFps = Math.Clamp(fps <= 0 ? 30 : fps, 1, 120);
+        TargetFps = WallpaperAnimationSource.ClampFps(fps);
         _writer = new FullDisplayFrameWriter(device, logPrefix: "[Wallpaper]", layer: FrameLayer.Background);
-        _stream = new VideoFrameStream(path, _writer.FrameWidth, _writer.FrameHeight, TargetFps, loop: true, logPrefix: "[Wallpaper]",
-            scaling: scaling);
+        _stream = createStream(_writer.FrameWidth, _writer.FrameHeight);
     }
 
     public int TargetFps { get; }

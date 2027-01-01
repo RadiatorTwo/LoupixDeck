@@ -121,7 +121,9 @@ public sealed class RemoteBackground(
 
             // The last frame of the old clip stays until the new one has its first.
             End();
-            LayerVideoSource video = new(device, slot.VideoPath, slot.VideoFps, slot.ScalingOption, slot.Opacity, mayPlay);
+            int fps = WallpaperAnimationSource.ClampFps(slot.VideoFps);
+            LayerVideoSource video = new(device, (width, height) => new VideoFrameStream(slot.VideoPath, width, height, fps,
+                loop: true, logPrefix: "[Wallpaper]", scaling: slot.ScalingOption), fps, slot.Opacity, mayPlay);
             if (!video.Start())
             {
                 video.Dispose();

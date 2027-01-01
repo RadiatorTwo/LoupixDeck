@@ -73,7 +73,7 @@ public readonly struct VideoFrame
 ///
 /// Each consumer runs its own stream, so two never share a clock.
 /// </summary>
-public sealed class VideoFrameStream : IDisposable
+public sealed class VideoFrameStream : IFrameStream
 {
     // Read-ahead depth: how many realtime-paced frames may sit queued ahead of presentation.
     // The cushion (≈ FrameQueueDepth / fps seconds) lets the background reader ride out a

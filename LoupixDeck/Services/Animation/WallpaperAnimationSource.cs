@@ -40,7 +40,7 @@ public sealed class WallpaperAnimationSource : IAnimationSource, IDisposable
     // The page-name tile on a key, read under the Skia gate while composing a frame.
     private readonly Func<int, SKBitmap> _temporaryTile;
 
-    private readonly VideoFrameStream _stream;
+    private readonly IFrameStream _stream;
     private readonly FullDisplayFrameWriter _writer;
     private readonly TouchButtonForegroundCache _foregrounds;
 
@@ -64,7 +64,7 @@ public sealed class WallpaperAnimationSource : IAnimationSource, IDisposable
 
     // Diagnostics, opt-in via LOUPIX_WP_DEBUG=1: mirrors the screensaver's breakdown and adds the
     // overlay's own cost, which is the number that decides whether a given panel can carry this.
-    private static readonly bool _debug =
+    internal static readonly bool Debug =
         Environment.GetEnvironmentVariable("LOUPIX_WP_DEBUG") is "1" or "true" or "True";
     private const int DebugReportEvery = 30;
     private long _dbgFrames;
@@ -73,15 +73,15 @@ public sealed class WallpaperAnimationSource : IAnimationSource, IDisposable
     private long _dbgDropped;
     private long _dbgWindowStart;
 
+    /// <summary>Takes ownership of <paramref name="stream"/>, whose frames have the size of the device's panel.</summary>
     public WallpaperAnimationSource(
         LoupedeckDevice.Device.LoupedeckDevice device,
         LoupedeckConfig config,
         WallpaperSlot slot,
         Func<bool> mayOwnDisplay,
         Func<int, SKBitmap> temporaryTile,
-        string absoluteVideoPath,
-        int fps,
-        BitmapHelper.ScalingOption scaling)
+        IFrameStream stream,
+        int fps)
     {
         _device = device;
         _config = config;
@@ -89,11 +89,10 @@ public sealed class WallpaperAnimationSource : IAnimationSource, IDisposable
         _mayOwnDisplay = mayOwnDisplay;
         _temporaryTile = temporaryTile;
         _geometry = device.Geometry;
-        _fps = Math.Clamp(fps <= 0 ? 30 : fps, 1, 120);
+        _fps = ClampFps(fps);
 
-        _stream = new VideoFrameStream(absoluteVideoPath, _geometry.PanelWidth, _geometry.PanelHeight,
-            _fps, loop: true, _debug, "[Wallpaper]", scaling);
-        _writer = new FullDisplayFrameWriter(device, _debug, "[Wallpaper]");
+        _stream = stream;
+        _writer = new FullDisplayFrameWriter(device, Debug, "[Wallpaper]");
 
         var keySize = device.KeyCalibration.KeySize;
         _foregrounds = new TouchButtonForegroundCache(keySize, keySize, () => BitmapHelper.ShowsFolderBadges(config),
@@ -103,6 +102,9 @@ public sealed class WallpaperAnimationSource : IAnimationSource, IDisposable
         _keyRects = new SKRectI[keyCount];
         for (var i = 0; i < keyCount; i++) _keyRects[i] = device.GetWallpaperKeyRect(i);
     }
+
+    /// <summary>The frame rate a clip is played at for the value stored with it.</summary>
+    internal static int ClampFps(int fps) => Math.Clamp(fps <= 0 ? 30 : fps, 1, 120);
 
     public int TargetFps => _fps;
     public bool IsActive => _active && _enabled;
@@ -268,21 +270,21 @@ public sealed class WallpaperAnimationSource : IAnimationSource, IDisposable
         try
         {
             var overlayMs = 0d;
-            var pushStart = _debug ? Stopwatch.GetTimestamp() : 0;
+            var pushStart = Debug ? Stopwatch.GetTimestamp() : 0;
 
             // Asked again right before composing: the display may have been taken over (a folder
             // opened) while this frame was being waited for, and a frame sent now would land over
             // the new owner's first picture.
             pushed = await _writer.PushAsync(frame.Buffer, token, canvas =>
             {
-                var overlayStart = _debug ? Stopwatch.GetTimestamp() : 0;
+                var overlayStart = Debug ? Stopwatch.GetTimestamp() : 0;
                 DrawOverlay(canvas);
-                if (_debug) overlayMs = Stopwatch.GetElapsedTime(overlayStart).TotalMilliseconds;
+                if (Debug) overlayMs = Stopwatch.GetElapsedTime(overlayStart).TotalMilliseconds;
             }, () => _enabled && _mayOwnDisplay()).ConfigureAwait(false);
 
             if (pushed) KeepAsStill(frame.Buffer);
 
-            if (!_debug) return;
+            if (!Debug) return;
 
             var pushMs = Stopwatch.GetElapsedTime(pushStart).TotalMilliseconds;
             _dbgOverlayMs += overlayMs;
