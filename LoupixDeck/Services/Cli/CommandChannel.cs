@@ -71,18 +71,25 @@ internal static class CommandChannel
 
         // Anything else is a command in the command syntax, such as System.ObsStartRecord.
         CliCall call = new(host, request.Args, request.Json);
-        return CliVerbs.Execute(call, ReadCommands(call, request.Text));
+        return CliVerbs.Execute(call, ReadCommands(call, request));
     }
 
     /// <summary>
-    /// Reads a chain of commands in the command syntax and refuses one the app does not know.
+    /// Reads a command id with its parameters, or a chain of commands in the command syntax
+    /// (<c>System.GotoPage(3) &amp;&amp; System.NextRotaryPage</c>), and refuses one the app does not know.
     /// A button hands such text to the shell, which is what a button is for; from a terminal it
     /// is a mistyped word, and running it as a program would be the last thing its author meant.
     /// </summary>
-    private static CommandBinding ReadCommands(CliCall call, string text)
+    private static CommandBinding ReadCommands(CliCall call, CliRequest request)
     {
         ICommandRegistry registry = call.Service<ICommandRegistry>();
-        CommandBinding commands = CommandBinding.FromLegacy(text);
+
+        // A command id with its parameters after it: every argument is one value, exactly as
+        // given, so nothing has to be quoted for the shell or escaped for the command syntax.
+        if (request.Args.Count > 1 && registry.Contains(request.Args[0]) && !request.Args.Contains("&&"))
+            return CommandBinding.Of(CommandCall.Create(request.Args[0], request.Args.Skip(1)));
+
+        CommandBinding commands = CommandBinding.FromLegacy(request.Text);
         foreach (CommandCall command in commands)
         {
             if (registry.Contains(command.Name))
@@ -91,11 +98,13 @@ internal static class CommandChannel
             if (registry.GetMissingPluginOwner(command.Name) is { } owner)
                 throw new CliException($"'{command.Name}' belongs to the plugin '{owner.PluginId}', which is not installed or not enabled");
 
+            // Without parentheses the name runs on to the end of the text; its first word is what was meant.
+            string word = command.Name.Split(' ', 2)[0];
             string known = registry.GetAll().Select(static c => c.CommandName)
-                .FirstOrDefault(name => string.Equals(name, command.Name, StringComparison.OrdinalIgnoreCase));
+                .FirstOrDefault(name => string.Equals(name, word, StringComparison.OrdinalIgnoreCase));
             throw new CliException(known == null
-                ? $"unknown command '{command.Name}'"
-                : $"unknown command '{command.Name}'. Did you mean '{known}'?");
+                ? $"unknown command '{word}'"
+                : $"unknown command '{word}'. Did you mean '{known}'?");
         }
 
         return commands;
