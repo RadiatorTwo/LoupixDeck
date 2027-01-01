@@ -267,10 +267,28 @@
                     <TextBlock Classes="value" TextTrimming="CharacterEllipsis"
                                Text="{Binding SelectedMediaName}" />
 
+                    <!-- A plugin's wallpaper, which covers the image, clip or generated background. -->
+                    <StackPanel Spacing="6" IsVisible="{Binding ShowPluginPicker}">
+                        <Grid ColumnDefinitions="Auto,*">
+                            <TextBlock Grid.Column="0" Classes="label" Text="{loc:Tr Wallpaper_Plugin}" VerticalAlignment="Center"
+                                       MinWidth="80" Padding="0,0,8,0" />
+                            <ComboBox  Grid.Column="1" HorizontalAlignment="Stretch"
+                                       ItemsSource="{Binding PluginChoices}"
+                                       SelectedItem="{Binding SelectedPluginChoice, Mode=TwoWay}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:WallpaperPluginChoice">
+                                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </Grid>
+                        <TextBlock Classes="hint" TextWrapping="Wrap" Text="{loc:Tr Wallpaper_Plugin_Hint}" />
+                    </StackPanel>
+
                     <!-- Video-only settings. Fit/Fill/Stretch map onto ffmpeg's scaler; the
                          remaining ScalingOption values have no video meaning. -->
                     <Grid ColumnDefinitions="80,*" RowDefinitions="Auto,Auto" RowSpacing="6"
-                          IsVisible="{Binding HasActiveVideo}">
+                          IsVisible="{Binding ShowVideoAdjustments}">
 
                         <TextBlock Grid.Row="0" Grid.Column="0" Classes="label" Text="{loc:Tr Wallpaper_Scaling}"
                                    VerticalAlignment="Center" />
@@ -289,13 +307,13 @@
                     </Grid>
 
                     <TextBlock Classes="hint" TextWrapping="Wrap"
-                               IsVisible="{Binding HasActiveVideo}"
+                               IsVisible="{Binding ShowVideoAdjustments}"
                                Text="{loc:Tr Wallpaper_FitKeepsTheAspectRatio}" />
 
                     <TextBlock Classes="hint" TextWrapping="Wrap"
                                IsVisible="{Binding ShowFfmpegHint}"
                                Text="{loc:Tr Wallpaper_FfmpegWasNotFoundOn}" />
-                    <Panel IsVisible="{Binding SupportsVideo}">
+                    <Panel IsVisible="{Binding ShowFfmpegSetup}">
                         <ctl:FfmpegInstallPanel DataContext="{Binding Ffmpeg}" />
                     </Panel>
 

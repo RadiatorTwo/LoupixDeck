@@ -219,6 +219,7 @@ public partial class App : Application
                 {
                     host.Provider.GetRequiredService<Services.Plugins.ISideStripProviderRegistry>().Rebuild();
                     host.Provider.GetRequiredService<Services.Plugins.IScreensaverProviderRegistry>().Rebuild();
+                    host.Provider.GetRequiredService<Services.Plugins.IWallpaperProviderRegistry>().Rebuild();
 
                     var vm = host.Provider.GetRequiredService<MainWindowViewModel>();
 
@@ -537,6 +538,7 @@ public partial class App : Application
 
         provider.GetRequiredService<Services.Plugins.ISideStripProviderRegistry>().Rebuild();
         provider.GetRequiredService<Services.Plugins.IScreensaverProviderRegistry>().Rebuild();
+        provider.GetRequiredService<Services.Plugins.IWallpaperProviderRegistry>().Rebuild();
         var vm = provider.GetRequiredService<MainWindowViewModel>();
 
         if (becomesPrimary)

@@ -1466,6 +1466,18 @@ public static class BitmapHelper
     }
 
     /// <summary>
+    /// The page whose still wallpaper the current page would show without its plugin or clip: itself or the
+    /// nearest page before it that has one. Null when there is none or pages do not inherit.
+    /// </summary>
+    public static TouchButtonPage FindStillBelow(LoupedeckConfig config)
+    {
+        config = config?.WallpaperMaster ?? config;
+        return config is { InheritWallpaperFromPreviousPage: true }
+            ? TouchButtonPage.FindWallpaperSource(config.TouchButtonPages, config.CurrentTouchPageIndex)
+            : null;
+    }
+
+    /// <summary>
     /// Stands for a wallpaper the device draws by itself (<see cref="LoupedeckConfig.WallpaperIsLayer"/>):
     /// a key is transparent where a cutout of it would be drawn. Never drawn.
     /// </summary>
@@ -1485,11 +1497,15 @@ public static class BitmapHelper
         int width = config.Geometry.PanelWidth;
         int height = config.Geometry.PanelHeight;
 
-        // A clip's last frame wins over the slot's still image, the same way the clip itself does.
+        // The last frame of a clip or plugin wins over the slot's still image, the same way the clip itself does.
         // Falls through to the still image when the clip has not played on this panel yet.
         WallpaperSlot slot = page.MainWallpaper;
-        if (slot is { HasVideo: true, VideoStill: { } still } && still.Width == width && still.Height == height)
+        if (slot is { HasMotion: true, VideoStill: { } still } && still.Width == width && still.Height == height)
             return (still, slot.Opacity);
+
+        // A plugin that has not drawn yet leaves the keys on the picture the panel shows until then.
+        if (slot is { HasPlugin: true, HasStill: false })
+            slot = FindStillBelow(config)?.MainWallpaper;
 
         var baked = GetOrBakeSlot(slot, width, height);
         return baked != null ? (baked, slot.Opacity) : (null, 0);

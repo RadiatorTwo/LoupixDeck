@@ -877,6 +877,9 @@ public partial class LoupedeckLiveSController(
         // source leaves the scheduler before the animation loop is halted.
         try { fullDisplay.StopActive(); } catch { /* best effort */ }
 
+        // The same for a plugin's page wallpaper.
+        try { wallpaperAnimation.StopPluginPlayback(); } catch { /* best effort */ }
+
         // Detach the transition sources before halting the loop.
         try { UnregisterStripAnimationSource(); } catch { /* best effort */ }
         try { UnregisterPluginStripAnimationSource(); } catch { /* best effort */ }

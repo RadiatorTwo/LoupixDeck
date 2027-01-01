@@ -75,4 +75,9 @@ public sealed class LoadedPlugin
     /// idle screensaver source in settings).</summary>
     public IReadOnlyList<IScreensaverProvider> ScreensaverProviders { get; set; } =
         Array.Empty<IScreensaverProvider>();
+
+    /// <summary>Wallpaper providers contributed by the plugin (selectable as the animated
+    /// background of a touch page).</summary>
+    public IReadOnlyList<IWallpaperProvider> WallpaperProviders { get; set; } =
+        Array.Empty<IWallpaperProvider>();
 }

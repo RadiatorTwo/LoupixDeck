@@ -1622,7 +1622,7 @@ public partial class SettingsViewModel : DialogViewModelBase<DialogResult>
     private async Task PastePageBackground(TouchButtonPage page)
     {
         if (page == null || !_clipboard.CanPasteInto(ButtonKind.PageBackground)) return;
-        if (page.HasOwnBackground() && !await ConfirmOverwriteBackground()) return;
+        if (page.HoldsBackground && !await ConfirmOverwriteBackground()) return;
 
         _clipboard.PasteBackgroundInto(page);
     }

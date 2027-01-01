@@ -490,6 +490,7 @@ public class PluginManager : IPluginManager
         plugin.Commands = Array.Empty<IPluginCommand>();
         plugin.SideStripProviders = Array.Empty<ISideStripProvider>();
         plugin.ScreensaverProviders = Array.Empty<IScreensaverProvider>();
+        plugin.WallpaperProviders = Array.Empty<IWallpaperProvider>();
         plugin.LoadContext = null;
 
         try { context?.Unload(); }
@@ -612,6 +613,9 @@ public class PluginManager : IPluginManager
             var screensaverProviders = instance.GetScreensaverProviders()?.Where(p => p != null).ToList()
                                        ?? new List<IScreensaverProvider>();
 
+            var wallpaperProviders = instance.GetWallpaperProviders()?.Where(p => p != null).ToList()
+                                     ?? new List<IWallpaperProvider>();
+
             // Remember which commands this plugin provides, so buttons that use them are still
             // recognised as plugin commands after the plugin is removed.
             RecordCommands(manifest.Id, commands);
@@ -631,7 +635,8 @@ public class PluginManager : IPluginManager
                 Host = host,
                 Commands = commands,
                 SideStripProviders = stripProviders,
-                ScreensaverProviders = screensaverProviders
+                ScreensaverProviders = screensaverProviders,
+                WallpaperProviders = wallpaperProviders
             };
         }
         catch (Exception ex)

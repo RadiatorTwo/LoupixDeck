@@ -16,14 +16,18 @@ namespace LoupixDeck.Services.Animation;
 /// </summary>
 public readonly struct VideoFrame
 {
-    public VideoFrame(byte[] buffer, int dropped, bool ended, bool pooled = false, bool repeat = false)
+    public VideoFrame(byte[] buffer, int dropped, bool ended, bool pooled = false, bool repeat = false, bool provisional = false)
     {
         Buffer = buffer;
         Dropped = dropped;
         Ended = ended;
         Pooled = pooled;
         Repeat = repeat;
+        Provisional = provisional;
     }
+
+    /// <summary>Whether this only fills in until the source has a frame of its own.</summary>
+    public bool Provisional { get; }
 
     /// <summary>The frame's raw BGRA pixels, or null when no frame was produced.</summary>
     public byte[] Buffer { get; }
@@ -73,7 +77,7 @@ public readonly struct VideoFrame
 ///
 /// Each consumer runs its own stream, so two never share a clock.
 /// </summary>
-public sealed class VideoFrameStream : IDisposable
+public sealed class VideoFrameStream : IFrameStream
 {
     // Read-ahead depth: how many realtime-paced frames may sit queued ahead of presentation.
     // The cushion (≈ FrameQueueDepth / fps seconds) lets the background reader ride out a

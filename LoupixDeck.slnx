@@ -28,6 +28,7 @@
   <Project Path="LoupixDeck.PluginSettings.Tests/LoupixDeck.PluginSettings.Tests.csproj" />
   <Project Path="LoupixDeck.RemoteDeck.Tests/LoupixDeck.RemoteDeck.Tests.csproj" />
   <Project Path="LoupixDeck.StripTouch.Tests/LoupixDeck.StripTouch.Tests.csproj" />
+  <Project Path="LoupixDeck.WallpaperProvider.Tests/LoupixDeck.WallpaperProvider.Tests.csproj" />
   <Project Path="LoupixDeck/LoupixDeck.csproj" />
   <Project Path="LoupixDeck.Setup/LoupixDeck.Setup.csproj" />
   <Project Path="LoupixDeck.Uninstall/LoupixDeck.Uninstall.csproj" />

@@ -535,10 +535,11 @@ public static class ServiceCollectionExtensions
         // Sequential macro-step executor (uses this device's command service).
         collection.AddSingleton<MacroRunner>();
 
-        // Per-device plugin state: side-strip attachment and screensaver sources (both read
+        // Per-device plugin state: side-strip attachment, screensaver and wallpaper sources (all read
         // the shared root plugin list), install/enable, hot-reload.
         collection.AddSingleton<ISideStripProviderRegistry, SideStripProviderRegistry>();
         collection.AddSingleton<IScreensaverProviderRegistry, ScreensaverProviderRegistry>();
+        collection.AddSingleton<IWallpaperProviderRegistry, WallpaperProviderRegistry>();
         collection.AddSingleton<IPluginInstaller, PluginInstaller>();
         collection.AddSingleton<IPluginReloadService, PluginReloadService>();
         collection.AddSingleton<IPastePluginActivation, PastePluginActivation>();
@@ -577,6 +578,7 @@ public static class ServiceCollectionExtensions
 
         // Video page wallpaper: one source per device on the central scheduler, playing the active
         // page's clip behind the keys. Idle unless a page's main wallpaper slot references one.
+        collection.AddSingleton<Services.Animation.WallpaperPlaybackResolver>();
         collection.AddSingleton<Services.Animation.IWallpaperAnimationManager, Services.Animation.WallpaperAnimationManager>();
 
         collection.AddSingleton<IFolderNavigationService, FolderNavigationService>();

@@ -35,6 +35,7 @@ public sealed class PluginReloadService : IPluginReloadService
     private readonly ICommandRegistry _commandRegistry;
     private readonly ISideStripProviderRegistry _sideStripRegistry;
     private readonly IScreensaverProviderRegistry _screensaverRegistry;
+    private readonly IWallpaperProviderRegistry _wallpaperRegistry;
     private readonly IDynamicTextManager _dynamicText;
     private readonly Animation.IButtonAnimationManager _buttonAnimation;
     private readonly Animation.ISideDisplayAnimationManager _sideDisplayAnimation;
@@ -42,6 +43,7 @@ public sealed class PluginReloadService : IPluginReloadService
     private readonly IFolderNavigationService _folderNav;
     private readonly IDeviceController _deviceController;
     private readonly Screensaver.IScreensaverManager _screensaver;
+    private readonly Animation.IWallpaperAnimationManager _wallpaperAnimation;
     private readonly IPluginInstaller _installer;
     private readonly Models.LoupedeckConfig _config;
 
@@ -56,6 +58,7 @@ public sealed class PluginReloadService : IPluginReloadService
         ICommandRegistry commandRegistry,
         ISideStripProviderRegistry sideStripRegistry,
         IScreensaverProviderRegistry screensaverRegistry,
+        IWallpaperProviderRegistry wallpaperRegistry,
         IDynamicTextManager dynamicText,
         Animation.IButtonAnimationManager buttonAnimation,
         Animation.ISideDisplayAnimationManager sideDisplayAnimation,
@@ -63,6 +66,7 @@ public sealed class PluginReloadService : IPluginReloadService
         IFolderNavigationService folderNav,
         IDeviceController deviceController,
         Screensaver.IScreensaverManager screensaver,
+        Animation.IWallpaperAnimationManager wallpaperAnimation,
         IPluginInstaller installer,
         Models.LoupedeckConfig config,
         IDeviceHostRegistry hostRegistry)
@@ -71,6 +75,7 @@ public sealed class PluginReloadService : IPluginReloadService
         _commandRegistry = commandRegistry;
         _sideStripRegistry = sideStripRegistry;
         _screensaverRegistry = screensaverRegistry;
+        _wallpaperRegistry = wallpaperRegistry;
         _dynamicText = dynamicText;
         _buttonAnimation = buttonAnimation;
         _sideDisplayAnimation = sideDisplayAnimation;
@@ -78,6 +83,7 @@ public sealed class PluginReloadService : IPluginReloadService
         _folderNav = folderNav;
         _deviceController = deviceController;
         _screensaver = screensaver;
+        _wallpaperAnimation = wallpaperAnimation;
         _installer = installer;
         _config = config;
         _hostRegistry = hostRegistry;
@@ -238,13 +244,14 @@ public sealed class PluginReloadService : IPluginReloadService
     // ───────── internals ─────────
 
     /// <summary>Registry rebuild + dynamic-text rescan + current-page repaint, plus
-    /// side-strip and screensaver provider rebuild and re-attachment (so a reloaded provider
+    /// side-strip, screensaver and wallpaper provider rebuild and re-attachment (so a reloaded provider
     /// re-binds and orphaned bindings fall back to segmented / to no screensaver).</summary>
     private async Task RefreshAsync()
     {
         _commandRegistry.Initialize();
         _sideStripRegistry.Rebuild();
         _screensaverRegistry.Rebuild();
+        _wallpaperRegistry.Rebuild();
         _dynamicText.Rescan();
         _buttonAnimation.Rescan();
         _sideDisplayAnimation.Rescan();
@@ -266,6 +273,7 @@ public sealed class PluginReloadService : IPluginReloadService
             host.Provider.GetRequiredService<ICommandRegistry>().Initialize();
             host.Provider.GetRequiredService<ISideStripProviderRegistry>().Rebuild();
             host.Provider.GetRequiredService<IScreensaverProviderRegistry>().Rebuild();
+            host.Provider.GetRequiredService<IWallpaperProviderRegistry>().Rebuild();
             host.Provider.GetRequiredService<IDynamicTextManager>().Rescan();
             host.Provider.GetRequiredService<Animation.IButtonAnimationManager>().Rescan();
             host.Provider.GetRequiredService<Animation.ISideDisplayAnimationManager>().Rescan();
@@ -289,7 +297,7 @@ public sealed class PluginReloadService : IPluginReloadService
     /// folder is open (a plugin adapter chain may be on the stack).
     /// </summary>
     private void TearDownOwnership(LoadedPlugin plugin) =>
-        TearDownOwnership(plugin, _exclusiveMode, _deviceController, _screensaver, _folderNav);
+        TearDownOwnership(plugin, _exclusiveMode, _deviceController, _screensaver, _wallpaperAnimation, _folderNav);
 
     /// <summary>
     /// The same teardown on every running device. Each of these services is per device, so
@@ -306,13 +314,14 @@ public sealed class PluginReloadService : IPluginReloadService
                 host.Provider.GetRequiredService<IExclusiveModeService>(),
                 host.Controller,
                 host.Provider.GetRequiredService<Screensaver.IScreensaverManager>(),
+                host.Provider.GetRequiredService<Animation.IWallpaperAnimationManager>(),
                 host.Provider.GetRequiredService<IFolderNavigationService>());
         }
     }
 
     private static void TearDownOwnership(LoadedPlugin plugin, IExclusiveModeService exclusiveMode,
         IDeviceController deviceController, Screensaver.IScreensaverManager screensaver,
-        IFolderNavigationService folderNav)
+        Animation.IWallpaperAnimationManager wallpaperAnimation, IFolderNavigationService folderNav)
     {
         if (plugin == null)
             return;
@@ -330,6 +339,9 @@ public sealed class PluginReloadService : IPluginReloadService
         // fire-and-forget stop on the input path would race the unload. StopRunning keeps the
         // idle countdown armed, so the screensaver returns once the provider is back.
         screensaver.StopRunning();
+
+        // The same for a plugin's wallpaper, whose renderer and provider root the context too.
+        wallpaperAnimation.StopPluginPlayback();
 
         if (folderNav.IsActive)
             folderNav.ExitAll().GetAwaiter().GetResult(); // completes synchronously

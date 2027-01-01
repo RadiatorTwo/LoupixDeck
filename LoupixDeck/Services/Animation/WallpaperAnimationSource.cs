@@ -8,12 +8,13 @@ using SkiaSharp;
 namespace LoupixDeck.Services.Animation;
 
 /// <summary>
-/// Plays a video clip as the page wallpaper: the decoded frame fills the panel and the page's
+/// Plays a video clip or a plugin's wallpaper as the page wallpaper: the frame fills the panel and the page's
 /// keys are composited on top of it, every frame, in a single atomic full-panel write.
 ///
-/// It is the screensaver's transfer path with content on top. The clip comes from the shared
-/// <see cref="VideoFrameStream"/> (ffmpeg, realtime pacing, drop-to-freshest, and a seamless RAM
-/// ring for a short loop), and <see cref="FullDisplayFrameWriter"/> pushes it — with this class's
+/// It is the screensaver's transfer path with content on top. The frames come from an
+/// <see cref="IFrameStream"/>: <see cref="VideoFrameStream"/> for a clip (ffmpeg, realtime pacing,
+/// drop-to-freshest, and a seamless RAM ring for a short loop), <see cref="PluginFrameStream"/> for a
+/// plugin. And <see cref="FullDisplayFrameWriter"/> pushes it — with this class's
 /// overlay drawing the dim, any still side-slot images and the keys onto the frame before it is
 /// sliced per display. Compositing before the slice is what keeps it to one write: a video frame
 /// pushed first and keys written after would tear.
@@ -33,6 +34,9 @@ public sealed class WallpaperAnimationSource : IAnimationSource, IDisposable
     // by Retarget and read under SkiaRenderGate.Sync.
     private WallpaperSlot _slot;
 
+    // What plays, which tells whether the slot still asks for it.
+    private readonly PlaybackKey _playing;
+
     // Asked live before every push, independent of SetEnabled: the manager hears about a takeover
     // only once its event reaches it, which may be after the new owner already painted.
     private readonly Func<bool> _mayOwnDisplay;
@@ -40,7 +44,7 @@ public sealed class WallpaperAnimationSource : IAnimationSource, IDisposable
     // The page-name tile on a key, read under the Skia gate while composing a frame.
     private readonly Func<int, SKBitmap> _temporaryTile;
 
-    private readonly VideoFrameStream _stream;
+    private readonly IFrameStream _stream;
     private readonly FullDisplayFrameWriter _writer;
     private readonly TouchButtonForegroundCache _foregrounds;
 
@@ -64,7 +68,7 @@ public sealed class WallpaperAnimationSource : IAnimationSource, IDisposable
 
     // Diagnostics, opt-in via LOUPIX_WP_DEBUG=1: mirrors the screensaver's breakdown and adds the
     // overlay's own cost, which is the number that decides whether a given panel can carry this.
-    private static readonly bool _debug =
+    internal static readonly bool Debug =
         Environment.GetEnvironmentVariable("LOUPIX_WP_DEBUG") is "1" or "true" or "True";
     private const int DebugReportEvery = 30;
     private long _dbgFrames;
@@ -73,27 +77,28 @@ public sealed class WallpaperAnimationSource : IAnimationSource, IDisposable
     private long _dbgDropped;
     private long _dbgWindowStart;
 
+    /// <summary>Takes ownership of <paramref name="stream"/>, whose frames have the size of the device's panel.</summary>
     public WallpaperAnimationSource(
         LoupedeckDevice.Device.LoupedeckDevice device,
         LoupedeckConfig config,
         WallpaperSlot slot,
         Func<bool> mayOwnDisplay,
         Func<int, SKBitmap> temporaryTile,
-        string absoluteVideoPath,
+        IFrameStream stream,
         int fps,
-        BitmapHelper.ScalingOption scaling)
+        PlaybackKey playing)
     {
+        _playing = playing;
         _device = device;
         _config = config;
         _slot = slot;
         _mayOwnDisplay = mayOwnDisplay;
         _temporaryTile = temporaryTile;
         _geometry = device.Geometry;
-        _fps = Math.Clamp(fps <= 0 ? 30 : fps, 1, 120);
+        _fps = ClampFps(fps);
 
-        _stream = new VideoFrameStream(absoluteVideoPath, _geometry.PanelWidth, _geometry.PanelHeight,
-            _fps, loop: true, _debug, "[Wallpaper]", scaling);
-        _writer = new FullDisplayFrameWriter(device, _debug, "[Wallpaper]");
+        _stream = stream;
+        _writer = new FullDisplayFrameWriter(device, Debug, "[Wallpaper]");
 
         var keySize = device.KeyCalibration.KeySize;
         _foregrounds = new TouchButtonForegroundCache(keySize, keySize, () => BitmapHelper.ShowsFolderBadges(config),
@@ -104,14 +109,20 @@ public sealed class WallpaperAnimationSource : IAnimationSource, IDisposable
         for (var i = 0; i < keyCount; i++) _keyRects[i] = device.GetWallpaperKeyRect(i);
     }
 
+    /// <summary>The frame rate a clip is played at for the value stored with it.</summary>
+    internal static int ClampFps(int fps) => Math.Clamp(fps <= 0 ? 30 : fps, 1, 120);
+
     public int TargetFps => _fps;
     public bool IsActive => _active && _enabled;
 
     /// <summary>The device this clip plays on.</summary>
     public LoupedeckDevice.Device.LoupedeckDevice Device => _device;
 
-    /// <summary>False once the frame stream ended (ffmpeg died); paused playback still runs.</summary>
+    /// <summary>False once the frame stream ended (ffmpeg died, the plugin failed); paused playback still runs.</summary>
     public bool IsRunning => _active;
+
+    /// <summary>Raised once, on the render thread, when the frame stream ended by itself.</summary>
+    public event Action Ended;
 
     /// <summary>
     /// Moves playback to another slot playing the same clip — another page with the same
@@ -152,7 +163,7 @@ public sealed class WallpaperAnimationSource : IAnimationSource, IDisposable
     {
         lock (SkiaRenderGate.Sync)
         {
-            if (_disposed) return;
+            if (_disposed || !IsWanted(_slot)) return;
 
             SKBitmap still = _slot.VideoStill;
             if (still == null || still.Width != _geometry.PanelWidth || still.Height != _geometry.PanelHeight)
@@ -165,6 +176,12 @@ public sealed class WallpaperAnimationSource : IAnimationSource, IDisposable
             Marshal.Copy(bgra, 0, still.GetPixels(), _geometry.FrameBytes);
         }
     }
+
+    /// <summary>Whether the slot still asks for what plays here. It does not while another plugin or clip was
+    /// chosen and this source is about to be stopped: its last frame must not pass for the new one's.</summary>
+    private bool IsWanted(WallpaperSlot slot) => _playing.ProviderId != null
+        ? string.Equals(slot.PluginProviderId, _playing.ProviderId, StringComparison.OrdinalIgnoreCase)
+        : slot.VideoPath == _playing.VideoPath && (!slot.HasPlugin || slot.PluginUnavailable);
 
     /// <summary>Pauses or resumes without tearing down ffmpeg — what the screensaver, a plugin
     /// takeover, folder navigation and page swipes need while they own the display.</summary>
@@ -242,11 +259,11 @@ public sealed class WallpaperAnimationSource : IAnimationSource, IDisposable
         var frame = await _stream.ReadFreshestAsync(token).ConfigureAwait(false);
         if (frame.Ended)
         {
-            // Looping, so this only happens if ffmpeg died. Stop asking for frames rather than
-            // spinning on a dead pipe; the manager notices via IsActive and restores the still
-            // wallpaper.
+            // Looping, so this only happens if ffmpeg died or the plugin failed. Stop asking for
+            // frames rather than spinning on a dead pipe.
             _active = false;
             Console.WriteLine("[Wallpaper] frame stream ended — playback stopped.");
+            Ended?.Invoke();
             return;
         }
 
@@ -268,21 +285,21 @@ public sealed class WallpaperAnimationSource : IAnimationSource, IDisposable
         try
         {
             var overlayMs = 0d;
-            var pushStart = _debug ? Stopwatch.GetTimestamp() : 0;
+            var pushStart = Debug ? Stopwatch.GetTimestamp() : 0;
 
             // Asked again right before composing: the display may have been taken over (a folder
             // opened) while this frame was being waited for, and a frame sent now would land over
             // the new owner's first picture.
             pushed = await _writer.PushAsync(frame.Buffer, token, canvas =>
             {
-                var overlayStart = _debug ? Stopwatch.GetTimestamp() : 0;
+                var overlayStart = Debug ? Stopwatch.GetTimestamp() : 0;
                 DrawOverlay(canvas);
-                if (_debug) overlayMs = Stopwatch.GetElapsedTime(overlayStart).TotalMilliseconds;
+                if (Debug) overlayMs = Stopwatch.GetElapsedTime(overlayStart).TotalMilliseconds;
             }, () => _enabled && _mayOwnDisplay()).ConfigureAwait(false);
 
-            if (pushed) KeepAsStill(frame.Buffer);
+            if (pushed && !frame.Provisional) KeepAsStill(frame.Buffer);
 
-            if (!_debug) return;
+            if (!Debug) return;
 
             var pushMs = Stopwatch.GetElapsedTime(pushStart).TotalMilliseconds;
             _dbgOverlayMs += overlayMs;

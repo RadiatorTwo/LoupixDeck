@@ -188,7 +188,7 @@ public sealed class ProfilePackageService(
 
             manifest.ReferencedCommands = commandNames.OrderBy(n => n, StringComparer.Ordinal).ToList();
             manifest.Macros = macros.Select(m => m.Name).ToList();
-            manifest.RequiredPlugins = CollectRequiredPlugins(payloadToken, commandNames);
+            manifest.RequiredPlugins = CollectRequiredPlugins(pluginManager.Plugins, payloadToken, commandNames);
 
             if (macros.Count > 0)
             {
@@ -1616,12 +1616,13 @@ public sealed class ProfilePackageService(
     /// id alone, with no command pointing at it, so a command-only scan would claim the package
     /// needs no plugins at all.
     /// </summary>
-    private List<ProfilePackagePluginRequirement> CollectRequiredPlugins(JToken payload, HashSet<string> commandNames)
+    public static List<ProfilePackagePluginRequirement> CollectRequiredPlugins(
+        IReadOnlyList<LoadedPlugin> plugins, JToken payload, HashSet<string> commandNames)
     {
         Dictionary<string, ProfilePackagePluginRequirement> required =
             new(StringComparer.OrdinalIgnoreCase);
 
-        foreach (LoadedPlugin plugin in pluginManager.Plugins)
+        foreach (LoadedPlugin plugin in plugins)
         {
             if (plugin?.Manifest?.Id == null)
                 continue;
@@ -1638,7 +1639,7 @@ public sealed class ProfilePackageService(
             if (required.ContainsKey(stripPluginId))
                 continue;
 
-            LoadedPlugin plugin = pluginManager.Plugins.FirstOrDefault(p =>
+            LoadedPlugin plugin = plugins.FirstOrDefault(p =>
                 string.Equals(p?.Manifest?.Id, stripPluginId, StringComparison.OrdinalIgnoreCase));
 
             // The plugin may not be installed here either (an orphaned strip binding is preserved
@@ -1646,6 +1647,21 @@ public sealed class ProfilePackageService(
             required[stripPluginId] = plugin?.Manifest != null
                 ? Describe(plugin.Manifest)
                 : new ProfilePackagePluginRequirement { Id = stripPluginId, Name = stripPluginId };
+        }
+
+        foreach (string providerId in PortableCommandScanner.CollectWallpaperProviderIds(payload))
+        {
+            // A plugin that is switched off lists no providers, but their ids start with its own by convention.
+            LoadedPlugin plugin =
+                plugins.FirstOrDefault(p => p?.Manifest?.Id != null && p.WallpaperProviders.Any(w =>
+                    string.Equals(w.Id, providerId, StringComparison.OrdinalIgnoreCase))) ??
+                plugins.FirstOrDefault(p => p?.Manifest?.Id != null &&
+                                            providerId.StartsWith($"{p.Manifest.Id}.", StringComparison.OrdinalIgnoreCase));
+
+            if (plugin != null)
+                required[plugin.Manifest.Id] = Describe(plugin.Manifest);
+            else
+                required.TryAdd(providerId, new ProfilePackagePluginRequirement { Id = providerId, Name = providerId });
         }
 
         return required.Values.OrderBy(p => p.Id, StringComparer.OrdinalIgnoreCase).ToList();

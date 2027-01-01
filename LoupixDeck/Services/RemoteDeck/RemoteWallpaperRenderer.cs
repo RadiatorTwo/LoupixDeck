@@ -41,7 +41,7 @@ public sealed class RemoteWallpaperRenderer
     {
         if (!landscape)
             return portrait;
-        if (landscapeSlot is { HasStill: true } or { HasVideo: true })
+        if (landscapeSlot is { ShowsBackground: true })
             return landscapeSlot;
 
         WallpaperSlot filling = portrait?.Clone();

@@ -979,7 +979,11 @@ On devices with side displays, the main clip also covers those columns. A still 
 
 Video wallpapers need `ffmpeg` on your system `PATH`. If `ffmpeg` or the selected clip is unavailable, LoupixDeck keeps using the slot's still image and logs the problem once. Short looping clips that are at most 15 seconds long and fit within the 96 MB decoded-frame cache are decoded once for a seamless loop; longer or larger clips stream through `ffmpeg` instead.
 
-Buttons keep updating over the playing clip, including animated button layers. Playback pauses while a screensaver, plugin full-display takeover, folder, exclusive touch-grid renderer, or the device-off state owns the display. Switching to a page using the same clip keeps playback running; a different wallpaper changes the source. Page-name overlays no longer need repeated repaints over animation.
+The main wallpaper can also come from a plugin, still or animated. When an installed plugin offers one, **Edit Wallpaper** shows a **Plugin** list. The plugin draws the whole background, side displays included, and the keys stay on top. Your image, clip, or generated background is kept and returns when you choose **None**, when the plugin is removed or disabled on every deck, or when it fails to draw. A page without a background of its own then inherits one again. A plugin that failed is tried again once you choose it again. A plugin wallpaper does not need `ffmpeg`.
+
+Every frame of a moving wallpaper is sent to the device as a whole, so the device sets the frame rate. A Razer Stream Controller reaches about 30 frames per second and a Loupedeck Live S about 20. Several decks on one USB controller share its speed.
+
+Buttons keep updating over the playing clip or plugin wallpaper, including animated button layers. Playback pauses while a screensaver, plugin full-display takeover, folder, exclusive touch-grid renderer, or the device-off state owns the display. Switching to a page using the same clip or plugin wallpaper keeps playback running; a different wallpaper changes the source. Page-name overlays no longer need repeated repaints over animation.
 
 ## Feedback and Haptics
 

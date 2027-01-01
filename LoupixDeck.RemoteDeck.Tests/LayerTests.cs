@@ -23,6 +23,8 @@ public sealed class LayerTests : IDisposable
     // Red on the left, blue on the right.
     private readonly SKBitmap _picture = new(200, 100);
 
+    private WallpaperPlaybackResolver Resolver => new(new FakeProviders(), _scheduler);
+
     public LayerTests()
     {
         using (SKCanvas canvas = new(_picture))
@@ -182,7 +184,7 @@ public sealed class LayerTests : IDisposable
     public async Task BackgroundFollowsThePageAndTheDisplay()
     {
         RemoteDeckDevice device = new(_link);
-        using RemoteBackground background = new(device, _config, _scheduler, static () => true);
+        using RemoteBackground background = new(device, _config, _scheduler, static () => true, Resolver);
         First.MainWallpaper.Fill.Enabled = true;
         First.MainWallpaper.Fill.StartColor = First.MainWallpaper.Fill.EndColor = Colors.Red;
         Client client = new();
@@ -224,7 +226,7 @@ public sealed class LayerTests : IDisposable
         foreach (TouchButtonPage page in _workspace.TouchButtonPages)
             page.Geometry = link.Geometry;
         RemoteDeckDevice device = new(link);
-        using RemoteBackground background = new(device, _config, _scheduler, static () => true);
+        using RemoteBackground background = new(device, _config, _scheduler, static () => true, Resolver);
         // Fit leaves black bars, which the fallback of landscape would fill.
         First.MainWallpaper.AssetPath = Picture;
         First.MainWallpaper.ScalingOption = BitmapHelper.ScalingOption.Fit;
@@ -316,7 +318,10 @@ public sealed class LayerTests : IDisposable
         // Draws three frames and then has nothing new.
         using PluginFullDisplayAnimationSource source = new(device, new ThreeFrames(), layer: FrameLayer.Cover);
         Assert.True(source.Start());
-        for (int i = 0; i < 4; i++)
+        await source.RenderFrameAsync(default);
+        // The link sends from its own thread. Until it has, the next frame is not taken and left out.
+        await Eventually(() => !client.Frames.IsEmpty);
+        for (int i = 0; i < 3; i++)
             await source.RenderFrameAsync(default);
         Assert.Single(client.Frames);
         for (int n = 1; n <= 2; n++)

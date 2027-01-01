@@ -5,7 +5,10 @@ using LoupixDeck.Localization;
 using LoupixDeck.LoupedeckDevice.Device;
 using LoupixDeck.Models;
 using LoupixDeck.Registry;
+using LoupixDeck.PluginSdk;
 using LoupixDeck.Services;
+using LoupixDeck.Services.Animation;
+using LoupixDeck.Services.Plugins;
 using LoupixDeck.Services.RemoteDeck;
 using LoupixDeck.Utils;
 using LoupixDeck.ViewModels.Base;
@@ -15,6 +18,9 @@ using SkiaSharp;
 // CommunityToolkit synchronous RelayCommand for dialog buttons.
 
 namespace LoupixDeck.ViewModels;
+
+/// <summary>One entry of the plugin list in the wallpaper dialog. The one for no plugin has no id.</summary>
+public sealed record WallpaperPluginChoice(string Id, string Title);
 
 /// <summary>
 /// Edits a touch page's wallpapers. Supports three independent targets — the main
@@ -87,9 +93,11 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
     private readonly DeviceGeometry _geometry;
 
     public TouchPageWallpaperSettingsViewModel(IAssetService assetService, IDeviceService deviceService,
-        DeviceGeometry geometry)
+        DeviceGeometry geometry, IWallpaperProviderRegistry wallpaperProviders)
     {
         _assetService = assetService;
+        _wallpaperProviders = wallpaperProviders;
+        _pluginPosters = new PluginPosters(wallpaperProviders, RefreshPreviews);
         _geometry = geometry ?? DeviceGeometry.Default;
         _hasSideStripDisplays = deviceService?.Device?.HasSideStrips ?? false;
         HasSideStrips = _hasSideStripDisplays;
@@ -233,7 +241,7 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
     public bool IsSideSelected => SelectedTarget is WallpaperTarget.Left or WallpaperTarget.Right;
 
     /// <summary>Landscape has nothing of its own, so the deck shows the wallpaper of portrait there.</summary>
-    public bool ShowsLandscapeFallback => IsLandscapeSelected && ActiveSlot is { HasStill: false, HasVideo: false };
+    public bool ShowsLandscapeFallback => IsLandscapeSelected && ActiveSlot is { ShowsBackground: false };
 
     public string ActiveTargetTitle => SelectedTarget switch
     {
@@ -267,7 +275,7 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
         OnPropertyChanged(nameof(ActiveTargetSizeInfo));
         OnPropertyChanged(nameof(HasActiveImage));
         OnPropertyChanged(nameof(SupportsVideo));
-        OnPropertyChanged(nameof(ShowFfmpegHint));
+        RebuildPluginChoices();
         NotifyActiveSettingsChanged();
         OnPropertyChanged(nameof(ActivePreview));
     }
@@ -282,6 +290,12 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
         OnPropertyChanged(nameof(WallpaperPositionY));
         OnPropertyChanged(nameof(WallpaperMirror));
         OnPropertyChanged(nameof(HasActiveVideo));
+        OnPropertyChanged(nameof(HasActivePlugin));
+        OnPropertyChanged(nameof(SelectedPluginChoice));
+        OnPropertyChanged(nameof(ShowPluginPicker));
+        OnPropertyChanged(nameof(ShowVideoAdjustments));
+        OnPropertyChanged(nameof(ShowFfmpegSetup));
+        OnPropertyChanged(nameof(ShowFfmpegHint));
         OnPropertyChanged(nameof(HasActiveContent));
         OnPropertyChanged(nameof(ActiveContentKind));
         OnPropertyChanged(nameof(SelectedMediaName));
@@ -295,18 +309,19 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
     public bool HasActiveImage => ActiveSlot?.HasImage ?? false;
 
     /// <summary>Whether the slot holds anything at all — what "Remove" acts on.</summary>
-    public bool HasActiveContent => HasActiveImage || HasActiveVideo;
+    public bool HasActiveContent => HasActiveImage || HasActiveVideo || HasActivePlugin;
 
     /// <summary>Names what the slot is holding, so one picker still says which kind it picked.</summary>
     public string ActiveContentKind => ActiveSlot switch
     {
+        { HasPlugin: true } => Loc.Tr("Wallpaper_Plugin"),
         { HasVideo: true } => "Video clip",
         { HasImage: true } => "Image",
         { HasFill: true } => Loc.Tr("Wallpaper_Fill_Kind"),
         _ => "Empty",
     };
 
-    /// <summary>File name of whatever the slot holds; the image's own name is not stored, so an
+    /// <summary>Title of the slot's plugin wallpaper, or the file name of whatever else it holds; the image's own name is not stored, so an
     /// image falls back to the hashed asset file name it was imported as.</summary>
     public string SelectedMediaName
     {
@@ -314,6 +329,7 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
         {
             var slot = ActiveSlot;
             if (slot == null) return "Nothing selected";
+            if (HasActivePlugin) return SelectedPluginChoice?.Title;
 
             if (slot.HasVideo)
                 return string.IsNullOrWhiteSpace(slot.VideoName)
@@ -367,9 +383,9 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
 
     /// <summary>
     /// The generated background is an alternative to a wallpaper, so its editor only shows while the
-    /// slot holds no image or clip. Its settings stay stored either way.
+    /// slot holds no image, clip or plugin wallpaper. Its settings stay stored either way.
     /// </summary>
-    public bool ShowFillEditor => !HasActiveImage && !HasActiveVideo;
+    public bool ShowFillEditor => !HasActiveImage && !HasActiveVideo && !HasActivePlugin;
 
     /// <summary>Whether the generated background is switched on, gating its other controls.</summary>
     public bool IsFillEnabled
@@ -437,25 +453,78 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
 
     public bool HasActiveVideo => ActiveSlot?.HasVideo ?? false;
 
+    /// <summary>Whether the clip is what the slot shows, so its settings apply.</summary>
+    public bool ShowVideoAdjustments => HasActiveVideo && !HasActivePlugin;
+
     /// <summary>
     /// Whether the scaling/position/mirror controls apply. They do not while a clip is selected —
-    /// ffmpeg scales it to the panel and the overlay reads only <see cref="WallpaperOpacity"/> from
+    /// a plugin draws in the size of the display, and ffmpeg scales a clip to the panel and the overlay reads only <see cref="WallpaperOpacity"/> from
     /// the slot — so the dialog hides them rather than offering settings with no effect. The stored
     /// values are untouched and come back with the still image.
     /// </summary>
-    public bool ShowImageAdjustments => !HasActiveVideo;
+    public bool ShowImageAdjustments => !HasActiveVideo && !HasActivePlugin;
 
     /// <summary>ffmpeg probe and Install button (issue #737). Assumes ffmpeg is present until the
     /// probe answers, so the hint never flashes on a machine that has it.</summary>
     public FfmpegSetupViewModel Ffmpeg { get; } = new();
 
-    /// <summary>Shown only where a clip can actually be selected.</summary>
-    public bool ShowFfmpegHint => Ffmpeg.IsMissing && SupportsVideo;
+    /// <summary>Shown only where a clip can actually be selected, and not below a plugin's wallpaper, which
+    /// needs no ffmpeg.</summary>
+    public bool ShowFfmpegSetup => SupportsVideo && !HasActivePlugin;
+
+    public bool ShowFfmpegHint => Ffmpeg.IsMissing && ShowFfmpegSetup;
 
     public int VideoFps
     {
         get => ActiveSlot?.VideoFps ?? 30;
         set { if (ActiveSlot != null) { ActiveSlot.VideoFps = value; OnPropertyChanged(); } }
+    }
+
+    // ───────── Wallpaper of a plugin (main and landscape target only) ─────────
+
+    private readonly IWallpaperProviderRegistry _wallpaperProviders;
+    private readonly PluginPosters _pluginPosters;
+
+    public bool HasActivePlugin => SupportsVideo && ActiveSlot is { HasPlugin: true };
+
+    /// <summary>Plugins play where clips do. Without any plugin there is nothing to choose, unless the slot
+    /// names one that is missing now.</summary>
+    public bool ShowPluginPicker => SupportsVideo && (_wallpaperProviders?.Providers.Count > 0 || HasActivePlugin);
+
+    /// <summary>No plugin, the ones there are, and the one the target names if it is missing. Made anew for
+    /// every target and kept while the user chooses, so the missing one can be chosen back.</summary>
+    public IReadOnlyList<WallpaperPluginChoice> PluginChoices { get; private set; } = [];
+
+    /// <summary>The slot's other content stays stored behind a plugin, and returns with no plugin.</summary>
+    public WallpaperPluginChoice SelectedPluginChoice
+    {
+        get
+        {
+            string id = ActiveSlot?.PluginProviderId;
+            return PluginChoices.FirstOrDefault(c => string.Equals(c.Id, id, StringComparison.OrdinalIgnoreCase));
+        }
+        set
+        {
+            // The list reports null while its items are replaced.
+            if (value == null || !SupportsVideo || ActiveSlot == null || value == SelectedPluginChoice) return;
+
+            ActiveSlot.PluginProviderId = value.Id;
+            NotifyActiveSettingsChanged();
+            RefreshPreviews();
+        }
+    }
+
+    private void RebuildPluginChoices()
+    {
+        List<WallpaperPluginChoice> choices = [new(null, Loc.Tr("Wallpaper_Plugin_None"))];
+        foreach (IWallpaperProvider provider in _wallpaperProviders?.Providers ?? [])
+            choices.Add(new WallpaperPluginChoice(provider.Id, provider.Title));
+
+        if (ActiveSlot is { HasPlugin: true, PluginProviderId: { } id } && _wallpaperProviders?.Get(id) == null)
+            choices.Add(new WallpaperPluginChoice(id, Loc.Tr("Wallpaper_Plugin_Missing", id)));
+
+        PluginChoices = choices;
+        OnPropertyChanged(nameof(PluginChoices));
     }
 
     // ───────── Previews ─────────
@@ -472,9 +541,15 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
         get
         {
             if (HasOrientations || IsWindow)
-                return _mainPreviewBuffer.Show(_portraitPicture.Get(_main, _display, landscape: IsWindow && _windowLandscape));
+            {
+                bool landscape = IsWindow && _windowLandscape;
+                return _mainPreviewBuffer.Show(RemotePoster(_main, landscape) ?? _portraitPicture.Get(_main, _display, landscape));
+            }
 
             var slot = _main;
+            if (!IsWheel && _pluginPosters.Get(slot, _mainWidth, _mainHeight) is { } pluginPoster)
+                return _mainPreviewBuffer.Show(pluginPoster);
+
             if (slot is { HasVideo: true } && !IsWheel)
                 return _mainPreviewBuffer.Show(GetPosterFrame(slot.VideoPath));
 
@@ -487,10 +562,23 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
     private readonly PreviewBitmapBuffer _landscapePreviewBuffer = new();
 
     /// <summary>What the deck shows in landscape, which may be the wallpaper of portrait.</summary>
-    public Avalonia.Media.Imaging.Bitmap LandscapePreview => HasOrientations
-        ? _landscapePreviewBuffer.Show(
-            _landscapePicture.Get(RemoteWallpaperRenderer.SlotFor(_main, _landscape, true), _display, landscape: true))
-        : null;
+    public Avalonia.Media.Imaging.Bitmap LandscapePreview
+    {
+        get
+        {
+            if (!HasOrientations)
+                return null;
+
+            WallpaperSlot slot = RemoteWallpaperRenderer.SlotFor(_main, _landscape, true);
+            return _landscapePreviewBuffer.Show(RemotePoster(slot, true) ?? _landscapePicture.Get(slot, _display, landscape: true));
+        }
+    }
+
+    private SKBitmap RemotePoster(WallpaperSlot slot, bool landscape)
+    {
+        (int width, int height) = _display.FrameSize(landscape);
+        return _pluginPosters.Get(slot, width, height);
+    }
 
     // The poster frame costs an ffmpeg call, and the preview properties are re-read on every slider
     // move, so keep the last one. Only one clip can be selected at a time, so a single-entry cache
@@ -559,6 +647,7 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
             // Referenced in place, never imported: a clip may be arbitrarily large and ffmpeg reads
             // it straight from disk, so a copy into the asset store only wastes space. Same rule as
             // the screensaver clip.
+            ActiveSlot.PluginProviderId = null;
             ActiveSlot.VideoPath = path;
             ActiveSlot.VideoName = Path.GetFileName(path);
             ActiveSlot.AssetPath = null;
@@ -576,6 +665,7 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
             var relative = _assetService.Import(path, WallpapersSubFolder);
             if (string.IsNullOrEmpty(relative)) return;
 
+            ActiveSlot.PluginProviderId = null;
             ActiveSlot.AssetPath = relative;
             ActiveSlot.VideoPath = null;
             ActiveSlot.VideoName = null;
@@ -585,14 +675,23 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
         RefreshPreviews();
     }
 
-    /// <summary>Empties the slot's content — image or clip — and keeps its other settings.</summary>
+    /// <summary>Empties the slot's content — image or clip — and keeps its other settings. A plugin's
+    /// wallpaper goes alone, so what it covered comes back.</summary>
     private void RemoveMedia()
     {
         if (ActiveSlot == null) return;
 
-        ActiveSlot.AssetPath = null;
-        ActiveSlot.VideoPath = null;
-        ActiveSlot.VideoName = null;
+        if (HasActivePlugin)
+        {
+            ActiveSlot.PluginProviderId = null;
+        }
+        else
+        {
+            ActiveSlot.AssetPath = null;
+            ActiveSlot.VideoPath = null;
+            ActiveSlot.VideoName = null;
+        }
+
         NotifyActiveSettingsChanged();
         RefreshPreviews();
     }
@@ -651,7 +750,7 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
         CloseRequested?.Invoke();
     }
 
-    /// <summary>Frees the preview buffers and the poster frame. Call once the window has closed.</summary>
+    /// <summary>Frees the preview buffers and the poster frames. Call once the window has closed.</summary>
     public void Cleanup()
     {
         UnwatchSlots();
@@ -662,6 +761,7 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
         _landscapePreviewBuffer.Dispose();
         _portraitPicture.Dispose();
         _landscapePicture.Dispose();
+        _pluginPosters.Dispose();
 
         _poster?.Dispose();
         _poster = null;
