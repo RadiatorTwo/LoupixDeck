@@ -61,19 +61,6 @@ public sealed class WallpaperPlaybackResolver
         return changed;
     }
 
-    /// <summary>
-    /// The slot that plays while <paramref name="current"/> is shown with the background of
-    /// <paramref name="source"/>. An inherited one only plays a plugin: a clip belongs to its own page. Null
-    /// when nothing can play.
-    /// </summary>
-    /// <param name="slotOf">Picks the slot of a page that the device shows.</param>
-    public static WallpaperSlot PlayingSlot(TouchButtonPage source, TouchButtonPage current,
-        Func<TouchButtonPage, WallpaperSlot> slotOf)
-    {
-        WallpaperSlot slot = slotOf(source ?? current);
-        return source == null || ReferenceEquals(source, current) || slot is { ShowsPlugin: true } ? slot : null;
-    }
-
     private bool UpdateAvailability(WallpaperSlot slot)
     {
         if (slot == null)

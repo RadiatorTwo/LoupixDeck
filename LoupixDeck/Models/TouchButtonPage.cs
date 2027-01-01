@@ -184,18 +184,15 @@ public sealed partial class TouchButtonPage : ButtonPageBase, IWheelModeHost
 
     /// <summary>
     /// The page whose wallpapers are drawn for the page at <paramref name="index"/> when it has
-    /// none of its own: the nearest page at or before <paramref name="index"/> that has a still one or
-    /// one of an available plugin. A clip stays on its page. Null when no such page exists.
+    /// none of its own: the nearest page at or before <paramref name="index"/> that has one
+    /// (<see cref="HasOwnBackground"/>). Null when no such page exists.
     /// </summary>
     public static TouchButtonPage FindWallpaperSource(IList<TouchButtonPage> pages, int index) =>
-        FindNearest(pages, index, static page => page.HasAnyWallpaper || page.ShowsPlugin);
+        FindNearest(pages, index, static page => page.HasOwnBackground());
 
     /// <summary>Like <see cref="FindWallpaperSource"/>, but only a still wallpaper counts.</summary>
     public static TouchButtonPage FindStillSource(IList<TouchButtonPage> pages, int index) =>
         FindNearest(pages, index, static page => page.HasAnyWallpaper);
-
-    private bool ShowsPlugin => (MainWallpaper?.ShowsPlugin ?? false) ||
-                                (Geometry.HasOrientations && (LandscapeWallpaper?.ShowsPlugin ?? false));
 
     private static TouchButtonPage FindNearest(IList<TouchButtonPage> pages, int index, Func<TouchButtonPage, bool> counts)
     {

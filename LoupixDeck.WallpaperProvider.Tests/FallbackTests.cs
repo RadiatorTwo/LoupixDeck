@@ -248,18 +248,23 @@ public sealed class FallbackTests : IDisposable
     }
 
     [Fact]
-    public void Only_the_plugin_of_an_earlier_page_plays_not_its_clip()
+    public void A_page_without_a_background_draws_its_keys_on_the_clip_of_an_earlier_page()
     {
         Deck(layered: false);
-        TouchButtonPage[] pages = [.. _deck.Config.TouchButtonPages];
-        pages[0].MainWallpaper.VideoPath = "b.mp4";
-        pages[0].MainWallpaper.Fill.Enabled = true;
+        SKBitmap frame = new(_deck.Config.Geometry.PanelWidth, _deck.Config.Geometry.PanelHeight);
+        frame.Erase(SKColors.Blue);
+        _deck.Slot(0).VideoPath = "b.mp4";
+        _deck.Slot(0).VideoStill = frame;
+        _deck.GoTo(1);
+        TouchButton key = _deck.Config.TouchButtonPages[1].TouchButtons[0];
+        key.BackgroundEnabled = false;
+        SKRectI area = new(100, 100, 190, 190);
 
-        Assert.Same(pages[0].MainWallpaper, WallpaperPlaybackResolver.PlayingSlot(pages[0], pages[0], static p => p.MainWallpaper));
-        Assert.Null(WallpaperPlaybackResolver.PlayingSlot(pages[0], pages[1], static p => p.MainWallpaper));
+        Assert.True(Inherits);
+        Assert.Equal(SKColors.Blue, BitmapHelper.RenderTouchButtonContent(key, _deck.Config, 90, 90, area).GetPixel(45, 45));
 
-        pages[0].MainWallpaper.PluginProviderId = "test.snow";
-        Assert.Same(pages[0].MainWallpaper, WallpaperPlaybackResolver.PlayingSlot(pages[0], pages[1], static p => p.MainWallpaper));
+        _deck.Config.InheritWallpaperFromPreviousPage = false;
+        Assert.False(Inherits);
     }
 
     [Fact]

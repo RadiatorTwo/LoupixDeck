@@ -312,9 +312,8 @@ public sealed class WallpaperAnimationManager : IWallpaperAnimationManager, IDis
     /// </summary>
     private TouchButtonPage CurrentPage => (_config?.WallpaperMaster ?? _config)?.ActiveWorkspace?.CurrentPageLayout;
 
-    /// <summary>The slot to play: the current page's, or the one whose plugin it inherits.</summary>
-    private WallpaperSlot FindPlayingSlot() => WallpaperPlaybackResolver.PlayingSlot(
-        BitmapHelper.ResolveWallpaperSourcePage(_config), CurrentPage, static page => page?.MainWallpaper);
+    /// <summary>The slot to play: the current page's, or that of the page it inherits from.</summary>
+    private WallpaperSlot FindPlayingSlot() => BitmapHelper.ResolveWallpaperSourcePage(_config)?.MainWallpaper;
 
     private PlaybackKey? Resolve(WallpaperSlot slot, LoupedeckDevice.Device.LoupedeckDevice device) => device == null
         ? null

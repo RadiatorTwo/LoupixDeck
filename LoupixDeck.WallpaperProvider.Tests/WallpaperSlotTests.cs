@@ -97,12 +97,15 @@ public class WallpaperSlotTests
     }
 
     [Fact]
-    public void A_page_keeps_its_clip_to_itself()
+    public void A_page_passes_its_clip_on()
     {
-        TouchButtonPage first = new(1);
-        first.MainWallpaper.VideoPath = "b.mp4";
+        TouchButtonPage image = new(1);
+        image.MainWallpaper.AssetPath = "a.png";
+        TouchButtonPage clip = new(1);
+        clip.MainWallpaper.VideoPath = "b.mp4";
 
-        Assert.Null(TouchButtonPage.FindWallpaperSource([first, new TouchButtonPage(1)], 1));
+        Assert.Same(clip, TouchButtonPage.FindWallpaperSource([image, clip, new TouchButtonPage(1)], 2));
+        Assert.Same(image, TouchButtonPage.FindWallpaperSource([clip, image, new TouchButtonPage(1)], 2));
     }
 
     [Fact]
