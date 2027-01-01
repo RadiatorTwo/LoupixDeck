@@ -66,8 +66,9 @@ public sealed class PluginFrameStream(IFullDisplayRenderer renderer, int width, 
     {
         if (_disposed || token.IsCancellationRequested)
             return default;
+        // Ended is also set after Dispose, which may have come since the check above. That is no failure.
         if (_ended)
-            return new VideoFrame(null, 0, ended: true);
+            return _disposed ? default : new VideoFrame(null, 0, ended: true);
 
         RequestNext();
         lock (_gate)
