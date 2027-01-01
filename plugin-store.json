@@ -722,17 +722,17 @@
       "minSdkVersion": "1.40.0",
       "commandPrefixes": [ "PowerPointMaestro." ],
       "release": {
-        "version": "1.0.0",
-        "tag": "v1.0.0",
-        "publishedAt": "2026-12-31T22:54:30Z",
+        "version": "1.0.1",
+        "tag": "v1.0.1",
+        "publishedAt": "2027-01-01T00:29:16Z",
         "sdkVersion": "1.40",
-        "releaseNotesUrl": "https://github.com/jvzuck/LoupixDeck.Plugin.PowerPointMaestro/releases/tag/v1.0.0",
+        "releaseNotesUrl": "https://github.com/jvzuck/LoupixDeck.Plugin.PowerPointMaestro/releases/tag/v1.0.1",
         "packages": [
           {
             "platform": "windows",
-            "fileName": "powerpointmaestro-1.0.0-windows.zip",
-            "downloadUrl": "https://github.com/jvzuck/LoupixDeck.Plugin.PowerPointMaestro/releases/download/v1.0.0/powerpointmaestro-1.0.0-windows.zip",
-            "sha256": "0a5b1995a83fdcdcfb12aff5149db8e578342dd3554f6dcbd13f0c27546be51f"
+            "fileName": "powerpointmaestro-1.0.1-windows.zip",
+            "downloadUrl": "https://github.com/jvzuck/LoupixDeck.Plugin.PowerPointMaestro/releases/download/v1.0.1/powerpointmaestro-1.0.1-windows.zip",
+            "sha256": "d90e638cf1f448cd3515387a78b1de65a7f495dc1def6164de1cc51f46763069"
           }
         ]
       }
