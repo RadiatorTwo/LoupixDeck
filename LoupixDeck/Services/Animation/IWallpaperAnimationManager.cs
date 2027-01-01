@@ -4,8 +4,8 @@ using SkiaSharp;
 namespace LoupixDeck.Services.Animation;
 
 /// <summary>
-/// Owns the video wallpaper of the active page for one device: starts playback when the page's
-/// main wallpaper slot references a clip, stops it when it does not, and pauses it while another
+/// Owns the moving wallpaper of the active page for one device: starts playback when the page's
+/// main wallpaper slot names a plugin's wallpaper or a clip, stops it when it does not, and pauses it while another
 /// feature owns the display.
 /// </summary>
 public interface IWallpaperAnimationManager
@@ -20,7 +20,14 @@ public interface IWallpaperAnimationManager
     /// </summary>
     void Refresh();
 
-    /// <summary>Whether a clip is currently being played behind the keys.</summary>
+    /// <summary>
+    /// Stops a plugin's wallpaper before this returns and lets go of every provider, because a plugin is
+    /// about to be unloaded. Rebuilding the <see cref="Plugins.IWallpaperProviderRegistry"/> brings back
+    /// the wallpaper, or what the page has below it when its plugin is gone.
+    /// </summary>
+    void StopPluginPlayback();
+
+    /// <summary>Whether a clip or a plugin's wallpaper is currently being played behind the keys.</summary>
     bool IsPlaying { get; }
 
     /// <summary>

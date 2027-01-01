@@ -43,6 +43,7 @@ public sealed class PluginReloadService : IPluginReloadService
     private readonly IFolderNavigationService _folderNav;
     private readonly IDeviceController _deviceController;
     private readonly Screensaver.IScreensaverManager _screensaver;
+    private readonly Animation.IWallpaperAnimationManager _wallpaperAnimation;
     private readonly IPluginInstaller _installer;
     private readonly Models.LoupedeckConfig _config;
 
@@ -65,6 +66,7 @@ public sealed class PluginReloadService : IPluginReloadService
         IFolderNavigationService folderNav,
         IDeviceController deviceController,
         Screensaver.IScreensaverManager screensaver,
+        Animation.IWallpaperAnimationManager wallpaperAnimation,
         IPluginInstaller installer,
         Models.LoupedeckConfig config,
         IDeviceHostRegistry hostRegistry)
@@ -81,6 +83,7 @@ public sealed class PluginReloadService : IPluginReloadService
         _folderNav = folderNav;
         _deviceController = deviceController;
         _screensaver = screensaver;
+        _wallpaperAnimation = wallpaperAnimation;
         _installer = installer;
         _config = config;
         _hostRegistry = hostRegistry;
@@ -294,7 +297,7 @@ public sealed class PluginReloadService : IPluginReloadService
     /// folder is open (a plugin adapter chain may be on the stack).
     /// </summary>
     private void TearDownOwnership(LoadedPlugin plugin) =>
-        TearDownOwnership(plugin, _exclusiveMode, _deviceController, _screensaver, _folderNav);
+        TearDownOwnership(plugin, _exclusiveMode, _deviceController, _screensaver, _wallpaperAnimation, _folderNav);
 
     /// <summary>
     /// The same teardown on every running device. Each of these services is per device, so
@@ -311,13 +314,14 @@ public sealed class PluginReloadService : IPluginReloadService
                 host.Provider.GetRequiredService<IExclusiveModeService>(),
                 host.Controller,
                 host.Provider.GetRequiredService<Screensaver.IScreensaverManager>(),
+                host.Provider.GetRequiredService<Animation.IWallpaperAnimationManager>(),
                 host.Provider.GetRequiredService<IFolderNavigationService>());
         }
     }
 
     private static void TearDownOwnership(LoadedPlugin plugin, IExclusiveModeService exclusiveMode,
         IDeviceController deviceController, Screensaver.IScreensaverManager screensaver,
-        IFolderNavigationService folderNav)
+        Animation.IWallpaperAnimationManager wallpaperAnimation, IFolderNavigationService folderNav)
     {
         if (plugin == null)
             return;
@@ -335,6 +339,9 @@ public sealed class PluginReloadService : IPluginReloadService
         // fire-and-forget stop on the input path would race the unload. StopRunning keeps the
         // idle countdown armed, so the screensaver returns once the provider is back.
         screensaver.StopRunning();
+
+        // The same for a plugin's wallpaper, whose renderer and provider root the context too.
+        wallpaperAnimation.StopPluginPlayback();
 
         if (folderNav.IsActive)
             folderNav.ExitAll().GetAwaiter().GetResult(); // completes synchronously

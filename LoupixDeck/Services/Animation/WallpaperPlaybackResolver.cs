@@ -1,6 +1,7 @@
 using LoupixDeck.Models;
 using LoupixDeck.Services.Plugins;
 using LoupixDeck.Utils;
+using SkiaSharp;
 
 namespace LoupixDeck.Services.Animation;
 
@@ -113,6 +114,12 @@ public sealed class WallpaperPlaybackResolver
         MarkFailed(key.ProviderId);
         return null;
     }
+
+    /// <summary>A still picture of the provider a key names, or null when it draws none. The caller owns it.</summary>
+    public Task<SKBitmap> RenderPosterAsync(PlaybackKey key, CancellationToken token) =>
+        _registry.Get(key.ProviderId) is { } provider
+            ? PluginPosterFrame.RenderAsync(provider, key.Width, key.Height, token)
+            : Task.FromResult<SKBitmap>(null);
 
     /// <summary>Leaves the provider out until the plugins change.</summary>
     public void MarkFailed(string providerId)

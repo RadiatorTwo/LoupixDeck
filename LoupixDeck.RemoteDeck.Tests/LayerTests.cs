@@ -2,7 +2,9 @@ using System.Collections.Concurrent;
 using Avalonia.Media;
 using LoupixDeck.LoupedeckDevice.Device;
 using LoupixDeck.Models;
+using LoupixDeck.PluginSdk;
 using LoupixDeck.Services.Animation;
+using LoupixDeck.Services.Plugins;
 using LoupixDeck.Services.RemoteDeck;
 using LoupixDeck.Utils;
 using SkiaSharp;
@@ -22,6 +24,28 @@ public sealed class LayerTests : IDisposable
 
     // Red on the left, blue on the right.
     private readonly SKBitmap _picture = new(200, 100);
+
+    private WallpaperPlaybackResolver Resolver => new(new NoProviders(), _scheduler);
+
+    private sealed class NoProviders : IWallpaperProviderRegistry
+    {
+        public IReadOnlyList<IWallpaperProvider> Providers => [];
+        public IWallpaperProvider Get(string id) => null;
+
+        public void Rebuild()
+        {
+        }
+
+        public void Clear()
+        {
+        }
+
+        public event Action ProvidersChanged
+        {
+            add { }
+            remove { }
+        }
+    }
 
     public LayerTests()
     {
@@ -182,7 +206,7 @@ public sealed class LayerTests : IDisposable
     public async Task BackgroundFollowsThePageAndTheDisplay()
     {
         RemoteDeckDevice device = new(_link);
-        using RemoteBackground background = new(device, _config, _scheduler, static () => true);
+        using RemoteBackground background = new(device, _config, _scheduler, static () => true, Resolver);
         First.MainWallpaper.Fill.Enabled = true;
         First.MainWallpaper.Fill.StartColor = First.MainWallpaper.Fill.EndColor = Colors.Red;
         Client client = new();
@@ -224,7 +248,7 @@ public sealed class LayerTests : IDisposable
         foreach (TouchButtonPage page in _workspace.TouchButtonPages)
             page.Geometry = link.Geometry;
         RemoteDeckDevice device = new(link);
-        using RemoteBackground background = new(device, _config, _scheduler, static () => true);
+        using RemoteBackground background = new(device, _config, _scheduler, static () => true, Resolver);
         // Fit leaves black bars, which the fallback of landscape would fill.
         First.MainWallpaper.AssetPath = Picture;
         First.MainWallpaper.ScalingOption = BitmapHelper.ScalingOption.Fit;

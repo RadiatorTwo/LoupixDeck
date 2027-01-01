@@ -8,12 +8,13 @@ using SkiaSharp;
 namespace LoupixDeck.Services.Animation;
 
 /// <summary>
-/// Plays a video clip as the page wallpaper: the decoded frame fills the panel and the page's
+/// Plays a video clip or a plugin's wallpaper as the page wallpaper: the frame fills the panel and the page's
 /// keys are composited on top of it, every frame, in a single atomic full-panel write.
 ///
-/// It is the screensaver's transfer path with content on top. The clip comes from the shared
-/// <see cref="VideoFrameStream"/> (ffmpeg, realtime pacing, drop-to-freshest, and a seamless RAM
-/// ring for a short loop), and <see cref="FullDisplayFrameWriter"/> pushes it — with this class's
+/// It is the screensaver's transfer path with content on top. The frames come from an
+/// <see cref="IFrameStream"/>: <see cref="VideoFrameStream"/> for a clip (ffmpeg, realtime pacing,
+/// drop-to-freshest, and a seamless RAM ring for a short loop), <see cref="PluginFrameStream"/> for a
+/// plugin. And <see cref="FullDisplayFrameWriter"/> pushes it — with this class's
 /// overlay drawing the dim, any still side-slot images and the keys onto the frame before it is
 /// sliced per display. Compositing before the slice is what keeps it to one write: a video frame
 /// pushed first and keys written after would tear.
@@ -112,8 +113,11 @@ public sealed class WallpaperAnimationSource : IAnimationSource, IDisposable
     /// <summary>The device this clip plays on.</summary>
     public LoupedeckDevice.Device.LoupedeckDevice Device => _device;
 
-    /// <summary>False once the frame stream ended (ffmpeg died); paused playback still runs.</summary>
+    /// <summary>False once the frame stream ended (ffmpeg died, the plugin failed); paused playback still runs.</summary>
     public bool IsRunning => _active;
+
+    /// <summary>Raised once, on the render thread, when the frame stream ended by itself.</summary>
+    public event Action Ended;
 
     /// <summary>
     /// Moves playback to another slot playing the same clip — another page with the same
@@ -244,11 +248,11 @@ public sealed class WallpaperAnimationSource : IAnimationSource, IDisposable
         var frame = await _stream.ReadFreshestAsync(token).ConfigureAwait(false);
         if (frame.Ended)
         {
-            // Looping, so this only happens if ffmpeg died. Stop asking for frames rather than
-            // spinning on a dead pipe; the manager notices via IsActive and restores the still
-            // wallpaper.
+            // Looping, so this only happens if ffmpeg died or the plugin failed. Stop asking for
+            // frames rather than spinning on a dead pipe.
             _active = false;
             Console.WriteLine("[Wallpaper] frame stream ended — playback stopped.");
+            Ended?.Invoke();
             return;
         }
 
