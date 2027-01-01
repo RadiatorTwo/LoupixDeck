@@ -38,6 +38,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="LoupixDeck.AppSwitching.Tests" />
+    <InternalsVisibleTo Include="LoupixDeck.Cli.Tests" />
   </ItemGroup>
 
   <ItemGroup>

@@ -409,9 +409,11 @@ loupixdeck</pre>
         <p>Start the executable again while the app is running to send it a command – or write straight to its socket or named pipe.</p>
         <pre class="block">./LoupixDeck nextpage
 ./LoupixDeck page 3
-./LoupixDeck updatebutton 6 text=Build_OK backColor=LimeGreen
+./LoupixDeck workspace Editing
+./LoupixDeck updatebutton 6 "text=Build OK" backColor=LimeGreen
 ./LoupixDeck System.ObsStartRecord
-<span class="c"># target one device by serial or name</span>
+./LoupixDeck status --json
+<span class="c"># target one device by id, serial or name</span>
 ./LoupixDeck -d "Loupedeck Live S" nextpage</pre>
       </div>
       <div class="power-side">

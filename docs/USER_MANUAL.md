@@ -1291,15 +1291,15 @@ The test temporarily owns the display, so normal pages are not drawn over it. Pr
 
 ## Automation and CLI
 
-While LoupixDeck is running, you can run the binary again to send commands to the existing instance.
-
-Examples:
+While LoupixDeck is running, you can run the executable again to send a command to the running instance. It prints the answer and exits.
 
 ```powershell
 .\LoupixDeck.exe nextpage
 .\LoupixDeck.exe page 3
-.\LoupixDeck.exe updatebutton 6 text=Build_OK backColor=LimeGreen
-.\LoupixDeck.exe removelayer 6 MyLayer
+.\LoupixDeck.exe page "Build Status"
+.\LoupixDeck.exe workspace Editing
+.\LoupixDeck.exe updatebutton 6 "text=Build OK" backColor=LimeGreen
+.\LoupixDeck.exe status
 ```
 
 On Linux and macOS (on macOS the executable is `/Applications/LoupixDeck.app/Contents/MacOS/LoupixDeck`):
@@ -1307,16 +1307,189 @@ On Linux and macOS (on macOS the executable is `/Applications/LoupixDeck.app/Con
 ```bash
 ./LoupixDeck nextpage
 ./LoupixDeck page 3
-./LoupixDeck updatebutton 6 text=Build_OK backColor=LimeGreen
-./LoupixDeck removelayer 6 MyLayer
+./LoupixDeck page "Build Status"
+./LoupixDeck workspace Editing
+./LoupixDeck updatebutton 6 "text=Build OK" backColor=LimeGreen
+./LoupixDeck status
 ```
 
-For multiple devices, target a specific device:
+`LoupixDeck help` lists every command, and `LoupixDeck help <command>` explains one. `help` and `version` work without a running app.
+
+### Options
+
+Options are written in front of the command.
+
+| Option | Effect |
+| --- | --- |
+| `--device <deck>` or `-d <deck>` | Send the command to this deck instead of the main one. `<deck>` is its id, serial number, model or name, as `devices` lists them |
+| `--json` | Answer a list (`devices`, `status`, `pages`, `profiles`, `macros`, `commands`, `version`) as JSON. It may also follow the command |
 
 ```bash
 ./LoupixDeck --device A1B2C3 page 3
 ./LoupixDeck -d "Loupedeck Live S" nextpage
+./LoupixDeck status --json
 ```
+
+### Answers and exit codes
+
+A command that ran is answered with `OK:` and what was run, a list with the list. An answer that starts with `ERROR:` says why nothing was run, for example `ERROR: there is no touch page 9. There are 4.`
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Done |
+| `1` | The command was refused or failed, or LoupixDeck could not be reached |
+| `2` | LoupixDeck is not running |
+
+LoupixDeck waits up to three seconds for a command before it answers. One that takes longer, such as a long macro, keeps running and is answered with `(still running)`. A command that ran is not proof that it had an effect: a plugin command with a wrong parameter, for example, only writes that to the log.
+
+Only `show` starts LoupixDeck when it is not running. Every other command then answers `LoupixDeck is not running.`
+
+On Windows, `LoupixDeck.exe` is a windowed program, so PowerShell and the command prompt do not wait for it. Typed at a prompt, the answer appears after the next prompt, and `$LASTEXITCODE` is not set. Pipe the output and the shell waits:
+
+```powershell
+.\LoupixDeck.exe status | Out-String
+$state = .\LoupixDeck.exe status --json | Out-String | ConvertFrom-Json
+.\LoupixDeck.exe page 9 | Out-Null; $LASTEXITCODE
+```
+
+A batch file waits without a pipe.
+
+### Pages
+
+| Command | Effect |
+| --- | --- |
+| `nextpage` / `previouspage` | Move to the next or previous touch page |
+| `page <number\|name>` | Go to a touch page by number or by name |
+| `togglepage <number\|name>` | Go to a touch page, or back to the previous one when it is already shown |
+| `nextrotarypage` / `previousrotarypage` | Move to the next or previous dial page |
+| `rotarypage <number>` | Go to a dial page |
+| `nextrotarypage left` / `previousrotarypage right` / `rotarypage <number> left` | The same for one side only, on devices with a dial column on each side |
+| `nextwheelpage` / `previouswheelpage` / `wheelpage <number>` | Switch the page of the centre wheel, on the Loupedeck CT |
+
+A page name may contain spaces. When two pages have the same name, the answer lists their numbers.
+
+### Profiles and workspaces
+
+| Command | Effect |
+| --- | --- |
+| `profile <name\|id>` | Switch to a profile and open its Home workspace |
+| `lastprofile` | Switch back to the profile used before |
+| `workspace <name\|id>` | Switch to a workspace of the active profile |
+| `nextworkspace` / `previousworkspace` | Move to the next or previous workspace of the active profile |
+| `home` | Return to the Home workspace of the active profile |
+
+### Device
+
+| Command | Effect |
+| --- | --- |
+| `off` / `on` / `toggle-device` | Blank, restore, or toggle the device display |
+| `wakeup` | Reconnect the device and restore the display |
+| `brightness` | Show the display brightness |
+| `brightness <0-100>` | Set the display brightness |
+| `brightness up [step]` / `brightness down [step]` | Raise or lower the brightness by `step`; without it, by `5` |
+
+### Buttons
+
+| Command | Effect |
+| --- | --- |
+| `updatebutton <index> <property>=<value> ...` | Update a touch button of the shown page at runtime |
+| `removelayer <index> <layer>` | Remove a named layer from a button of the shown page at runtime |
+
+`<index>` counts the buttons of the shown touch page from 0.
+
+Runtime button updates are not saved to the layout. That is intentional, so scripts can update button text, colors, and images frequently without rewriting the config.
+
+| Property | Example |
+| --- | --- |
+| `text` | `"text=Build OK"` |
+| `textColor` | `textColor=White` or `textColor=#FFFFFFFF` |
+| `backColor` | `backColor=LimeGreen` |
+| `image` | `image=C:\path\icon.png`; `image=clear` removes it |
+| `layer` | `layer=StatusText` |
+
+Quote an argument that contains a space. Underscores in `text` are still shown as spaces, so `text=Build_OK` keeps working.
+
+### Macros
+
+| Command | Effect |
+| --- | --- |
+| `macro <name>` | Run a macro |
+| `stopmacro <name>` | Stop a running macro |
+| `stopmacros` | Stop all running macros |
+
+### Editing the layout
+
+Everything an AI agent can edit through the [MCP server](#ai-agents-mcp) is a CLI command as well, whether that server is turned on or not: keys, dials, LED buttons, side strips, layers, button states, pages, folders, workspaces, profiles, profile rules, companions, macros, settings, plugins and packages. The command is the name of the tool with hyphens, and its parameters are written `name=value`:
+
+```bash
+./LoupixDeck set-button key=1 label=Build icon=hammer command=System.NextPage backgroundColor=#202020
+./LoupixDeck set-button key=2 command=System.GotoPage parameters='{"Page":"3"}'
+./LoupixDeck set-buttons edits='[{"key":3,"label":"A"},{"key":4,"label":"B"}]'
+./LoupixDeck move-button key=3 toKey=10
+./LoupixDeck edit-pages operation=add name=Media
+./LoupixDeck edit-workspace operation=create workspace=Editing
+./LoupixDeck wallpaper image=desk.jpg scaling=fill darken=30
+./LoupixDeck wallpaper left colors=#102030,#405060
+./LoupixDeck wallpaper page=3 clear
+./LoupixDeck set-settings changes='{"brightness":60}'
+./LoupixDeck search-icons light bulb
+./LoupixDeck get-layout page=1
+./LoupixDeck render-page out=page.png
+./LoupixDeck undo
+```
+
+`LoupixDeck help` lists these commands under **Layout**, and `LoupixDeck help set-button` shows the parameters of one with the fields inside them. They are read from the tools, so the help always matches the version that is running.
+
+- Keys, dials and pages are numbered from 1 here, unlike the index of `updatebutton`.
+- A list of plain values may be written with commas. A value with fields is JSON; put it in single quotes for the shell.
+- A word without a name turns a `true|false` parameter on (`clear`), picks one of the choices of a parameter (`edit-pages add name=Media`, `wallpaper left`), or is the value of the one parameter that is required (`search-icons light bulb`, `delete-macro Mute`).
+- `wallpaper` is a shorter word for `set-wallpaper`.
+- The answer is what the tool returns, usually JSON. An error starts with `ERROR:` and changes nothing.
+- The edits are saved. Most are one undo step; the help of a command says when undo does not cover it.
+- What an agent needs your approval for asks here too: assigning a command that runs a program or a macro, saving or deleting a macro, pressing a control, importing or exporting a package, enabling a plugin, and deleting a profile or workspace. The question appears in LoupixDeck and the command waits up to two minutes for the answer.
+- A parameter that is described as a full path may be given relative to the folder the command is run in. A path inside a JSON value has to be a full one.
+
+### Application
+
+| Command | Effect |
+| --- | --- |
+| `show` | Show the LoupixDeck window and bring it to the front. Starts LoupixDeck when it is not running |
+| `hide` | Hide the LoupixDeck window |
+| `toggle` | Show the window, or hide it when it is shown |
+| `quit` | Quit the running instance |
+
+### Information
+
+| Command | Effect |
+| --- | --- |
+| `devices` | List the running decks with the ids that `--device` takes |
+| `status` | Show profile, workspace, open folder, pages and brightness of every running deck; with `--device`, of that one |
+| `pages` | List the touch pages of the shown workspace |
+| `profiles` | List the profiles and their workspaces |
+| `macros` | List the macros |
+| `commands [search]` | List the command ids with their parameters, built-in ones and those of the enabled plugins |
+| `help [command]` | List the commands, or explain one |
+| `version` | Show the version |
+
+### Running any command
+
+Every command id that `commands` lists can be run by name, built-in and plugin commands alike. Write its parameters after it, one argument each:
+
+```bash
+./LoupixDeck System.ObsStartRecord
+./LoupixDeck System.SetTouchButtonState 1 Button3 On
+./LoupixDeck System.DisplayTest grid
+```
+
+The command syntax of the editor is accepted as well, also as a chain. Quote it, because shells give parentheses and `&&` a meaning of their own:
+
+```bash
+./LoupixDeck "System.GotoPage(3) && System.NextRotaryPage"
+```
+
+A word that is neither a CLI command nor a command id is refused. It is not run as a program.
+
+### Writing to the socket or pipe
 
 The running instance listens on:
 
@@ -1326,51 +1499,13 @@ The running instance listens on:
 | macOS | Unix domain socket `$TMPDIR/loupixdeck_app.sock` (the per-user `/var/folders/…/T/` directory) |
 | Windows | Named pipe `LoupixDeck_Pipe` |
 
-Only the user running LoupixDeck can connect to the socket. Scripts can run the executable, or write to the socket directly: one UTF-8 command per connection, answered with a single text reply.
+Only the user running LoupixDeck can connect to the socket. Scripts can run the executable, or write to the socket directly: one UTF-8 request per connection, answered with a single text reply. A request is a line of text, which is split at spaces, or a JSON object with the arguments, which may then contain spaces:
 
 ```bash
 printf 'nextpage' | nc -U "$XDG_RUNTIME_DIR/loupixdeck_app.sock"   # Linux
 printf 'nextpage' | nc -U "$TMPDIR/loupixdeck_app.sock"            # macOS
+printf '{"args":["page","Build Status"]}' | nc -U "$XDG_RUNTIME_DIR/loupixdeck_app.sock"
 ```
-
-### Available CLI verbs
-
-| Verb | Effect |
-| --- | --- |
-| `nextpage` / `previouspage` | Move to the next or previous touch page |
-| `page <N>` | Go to touch page number `N` |
-| `nextrotarypage` / `previousrotarypage` | Move to the next or previous rotary page |
-| `rotarypage <N>` | Go to rotary page number `N` |
-| `System.NextRotaryPageLeft` / `System.PreviousRotaryPageLeft` | Move the left rotary side to the next or previous page, on devices with side displays |
-| `System.NextRotaryPageRight` / `System.PreviousRotaryPageRight` | Move the right rotary side to the next or previous page, on devices with side displays |
-| `System.GotoRotaryPageLeft(<N>)` / `System.GotoRotaryPageRight(<N>)` | Go to rotary page number `N` on only one side, on devices with side displays |
-| `System.NextWorkspace` / `System.PreviousWorkspace` | Move to the next or previous workspace in the active profile |
-| `System.GoHomeWorkspace` | Return to the active profile's Home workspace |
-| `System.ActivateProfile(<profileId>)` / `System.GotoWorkspace(<workspaceId>)` | Advanced: activate a profile or workspace by internal id |
-| `updatebutton <index> key=value ...` | Update a touch button at runtime |
-| `removelayer <index> <layerName>` | Remove a named layer from a button |
-| `off` / `on` / `toggle-device` | Blank, restore, or toggle the device display |
-| `wakeup` | Reconnect the serial link and restore the display |
-| `System.BrightnessUp(<Step>)` / `System.BrightnessDown(<Step>)` | Raise or lower display brightness by `Step`; if omitted or invalid, the command uses `5` |
-| `System.DisplayTest(<grid|ruler|color|edges>)` | Show a named diagnostic pattern; without an argument, cycle through the patterns |
-| `show` / `hide` / `toggle` | Show, hide, or toggle the LoupixDeck window |
-| `quit` | Quit the running instance |
-
-Any full `System.*` command string is also accepted and forwarded as-is, so you can trigger built-in and plugin commands by name (for example `System.ObsStartRecord`).
-
-Runtime button updates are not saved to the layout. That is intentional, so scripts can update button text, colors, and images frequently without rewriting the config.
-
-Useful runtime update properties:
-
-| Property | Example |
-| --- | --- |
-| `text` | `text=Build_OK` |
-| `textColor` | `textColor=White` or `textColor=#FFFFFFFF` |
-| `backColor` | `backColor=LimeGreen` |
-| `image` | `image=C:\path\icon.png` |
-| `layer` | `layer=StatusText` |
-
-Underscores in `text` are treated as spaces in the short CLI form.
 
 ## AI Agents (MCP)
 

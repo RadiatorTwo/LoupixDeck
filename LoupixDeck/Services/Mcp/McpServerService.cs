@@ -63,6 +63,12 @@ public interface IMcpServerService
 
     /// <summary>Replaces the token; agents with the old one are refused from then on.</summary>
     Task RenewTokenAsync();
+
+    /// <summary>
+    /// The tools of the server for a caller inside the app, such as the CLI. They work whether
+    /// the server is turned on or not.
+    /// </summary>
+    DeckTools CreateTools();
 }
 
 public sealed class McpServerService : IMcpServerService
@@ -90,6 +96,8 @@ public sealed class McpServerService : IMcpServerService
         _unseen = unseen;
         _approval.PauseChanged += () => Changed?.Invoke();
     }
+
+    public DeckTools CreateTools() => new(_devices, _approval, _unseen);
 
     public McpServerState State { get; private set; }
     public string Error { get; private set; }

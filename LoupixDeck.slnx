@@ -14,6 +14,7 @@
   <Project Path="LoupixDeck.PluginSdk/LoupixDeck.PluginSdk.csproj" />
   <Project Path="LoupixDeck.WaylandFocus/LoupixDeck.WaylandFocus.csproj" />
   <Project Path="LoupixDeck.AppSwitching.Tests/LoupixDeck.AppSwitching.Tests.csproj" />
+  <Project Path="LoupixDeck.Cli.Tests/LoupixDeck.Cli.Tests.csproj" />
   <Project Path="LoupixDeck.WaylandFocus.Tests/LoupixDeck.WaylandFocus.Tests.csproj" />
   <Project Path="LoupixDeck.CtLabeledKeys.Tests/LoupixDeck.CtLabeledKeys.Tests.csproj" />
   <Project Path="LoupixDeck.FnLayer.Tests/LoupixDeck.FnLayer.Tests.csproj" />
