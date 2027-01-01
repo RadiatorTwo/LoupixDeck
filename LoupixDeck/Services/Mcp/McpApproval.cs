@@ -11,19 +11,44 @@ using LoupixDeck.Views;
 
 namespace LoupixDeck.Services.Mcp;
 
+/// <summary>What the user can allow for a while, so that its questions are not asked one by one.</summary>
+public enum McpPause
+{
+    /// <summary>The question is always asked.</summary>
+    None,
+
+    /// <summary>Assigning guarded commands and saving macros.</summary>
+    Assignments,
+
+    /// <summary>Pressing controls. Kept apart from <see cref="Assignments"/>: allowing one does not allow the other.</summary>
+    Presses
+}
+
+/// <summary>How a question ended.</summary>
+public enum McpAnswer
+{
+    Denied,
+
+    /// <summary>The user read the question and allowed it.</summary>
+    Allowed,
+
+    /// <summary>A pause allowed it. The user has not seen what was asked.</summary>
+    AllowedByPause
+}
+
 /// <summary>Asks the user before an agent does something that needs their approval.</summary>
 public interface IMcpApproval
 {
-    /// <summary>True when the user allowed it. Call on the UI thread.</summary>
-    /// <param name="mayPause">Also offers to allow everything asked with this for a while.</param>
+    /// <summary>Call on the UI thread.</summary>
+    /// <param name="pause">The pause that answers the question. The question also offers to start it.</param>
     /// <param name="cancellation">Closes the question. The answer no longer counts then, and this throws.</param>
-    Task<bool> AskAsync(string title, string message, bool mayPause = false, CancellationToken cancellation = default);
+    Task<McpAnswer> AskAsync(string title, string message, McpPause pause = McpPause.None, CancellationToken cancellation = default);
 
-    /// <summary>Until when such questions are answered with yes on their own; null when the user is asked.</summary>
-    DateTimeOffset? PausedUntil { get; }
+    /// <summary>Until when the questions of <paramref name="pause"/> are answered with yes on their own; null when the user is asked.</summary>
+    DateTimeOffset? PausedUntil(McpPause pause);
 
     /// <summary>Asks again from now on.</summary>
-    void EndPause();
+    void EndPause(McpPause pause);
 
     /// <summary>A pause began or was ended. Raised on any thread.</summary>
     event Action PauseChanged;
@@ -42,34 +67,39 @@ public sealed class McpApproval : IMcpApproval
     private static readonly TimeSpan ArmingDelay = TimeSpan.FromSeconds(1.5);
 
     private readonly SemaphoreSlim _oneAtATime = new(1, 1);
-    private DateTimeOffset? _pausedUntil;
+    private readonly DateTimeOffset?[] _pausedUntil = new DateTimeOffset?[Enum.GetValues<McpPause>().Length];
 
-    public DateTimeOffset? PausedUntil => _pausedUntil > DateTimeOffset.UtcNow ? _pausedUntil : null;
+    public DateTimeOffset? PausedUntil(McpPause pause) =>
+        _pausedUntil[(int)pause] is { } until && until > DateTimeOffset.UtcNow ? until : null;
 
     public event Action PauseChanged;
 
-    public void Pause(TimeSpan duration) => SetPause(DateTimeOffset.UtcNow + duration);
+    public void Pause(McpPause pause, TimeSpan duration) => SetPause(pause, DateTimeOffset.UtcNow + duration);
 
-    public void EndPause() => SetPause(null);
+    public void EndPause(McpPause pause) => SetPause(pause, null);
 
-    private void SetPause(DateTimeOffset? until)
+    private void SetPause(McpPause pause, DateTimeOffset? until)
     {
-        _pausedUntil = until;
+        // Nothing pauses the questions that are always asked.
+        if (pause == McpPause.None)
+            return;
+
+        _pausedUntil[(int)pause] = until;
         PauseChanged?.Invoke();
     }
 
-    public async Task<bool> AskAsync(string title, string message, bool mayPause = false, CancellationToken cancellation = default)
+    public async Task<McpAnswer> AskAsync(string title, string message, McpPause pause = McpPause.None, CancellationToken cancellation = default)
     {
         await _oneAtATime.WaitAsync(cancellation);
         try
         {
             // Only now: the question before this one may have started the pause.
-            if (mayPause && PausedUntil != null)
-                return true;
+            if (PausedUntil(pause) != null)
+                return McpAnswer.AllowedByPause;
 
             ConfirmDialogViewModel question = new();
             question.Configure(message, title, Loc.Tr("Mcp_ApprovalAllow"), Loc.Tr("Mcp_ApprovalDeny"),
-                alternatives: mayPause ? [.. Pauses.Select(static m => Loc.Tr("Mcp_ApprovalPause", m))] : null);
+                alternatives: pause != McpPause.None ? [.. Pauses.Select(static m => Loc.Tr("Mcp_ApprovalPause", m))] : null);
 
             // No owner: the main window may sit in the tray.
             ConfirmDialog window = new(question)
@@ -95,8 +125,8 @@ public sealed class McpApproval : IMcpApproval
             // A click may have come just before the window closed.
             cancellation.ThrowIfCancellationRequested();
             if (result.IsConfirmed && question.ChosenAlternative >= 0)
-                Pause(TimeSpan.FromMinutes(Pauses[question.ChosenAlternative]));
-            return result.IsConfirmed;
+                Pause(pause, TimeSpan.FromMinutes(Pauses[question.ChosenAlternative]));
+            return result.IsConfirmed ? McpAnswer.Allowed : McpAnswer.Denied;
         }
         finally
         {

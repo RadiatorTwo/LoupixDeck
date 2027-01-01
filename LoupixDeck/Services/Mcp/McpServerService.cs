@@ -44,11 +44,11 @@ public interface IMcpServerService
     /// <summary>The bearer token an agent has to send; null until the server was turned on once.</summary>
     string Token { get; }
 
-    /// <summary>Until when agents may assign commands and save macros without asking; null when they may not.</summary>
-    DateTimeOffset? PausedUntil { get; }
+    /// <summary>Until when agents may do what <paramref name="pause"/> covers without asking; null when they may not.</summary>
+    DateTimeOffset? PausedUntil(McpPause pause);
 
     /// <summary>Asks the user again from now on.</summary>
-    void EndPause();
+    void EndPause(McpPause pause);
 
     /// <summary>The state or the pause changed. Raised on any thread.</summary>
     event Action Changed;
@@ -72,19 +72,22 @@ public sealed class McpServerService : IMcpServerService
     private readonly McpSettings _settings;
     private readonly IDeviceHostRegistry _devices;
     private readonly IMcpApproval _approval;
+    private readonly McpUnseen _unseen;
     private readonly SemaphoreSlim _switching = new(1, 1);
     private WebApplication _app;
 
     public McpServerService(IDeviceHostRegistry devices, IMcpApproval approval)
-        : this(new McpSettings(System.IO.Path.Combine(FileDialogHelper.GetConfigDir(), "mcp.json")), devices, approval)
+        : this(new McpSettings(System.IO.Path.Combine(FileDialogHelper.GetConfigDir(), "mcp.json")), devices, approval,
+            new McpUnseen(System.IO.Path.Combine(FileDialogHelper.GetConfigDir(), "mcp-unseen.json")))
     {
     }
 
-    public McpServerService(McpSettings settings, IDeviceHostRegistry devices, IMcpApproval approval)
+    public McpServerService(McpSettings settings, IDeviceHostRegistry devices, IMcpApproval approval, McpUnseen unseen)
     {
         _settings = settings;
         _devices = devices;
         _approval = approval;
+        _unseen = unseen;
         _approval.PauseChanged += () => Changed?.Invoke();
     }
 
@@ -101,11 +104,11 @@ public sealed class McpServerService : IMcpServerService
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
 
-    public DateTimeOffset? PausedUntil => _approval.PausedUntil;
+    public DateTimeOffset? PausedUntil(McpPause pause) => _approval.PausedUntil(pause);
 
     public event Action Changed;
 
-    public void EndPause() => _approval.EndPause();
+    public void EndPause(McpPause pause) => _approval.EndPause(pause);
 
     public void StartIfEnabled()
     {
@@ -128,7 +131,8 @@ public sealed class McpServerService : IMcpServerService
             // First, so that turning it off works even when the setting cannot be stored.
             await StopAsync();
             // Turning it off or a new token takes back what was allowed.
-            _approval.EndPause();
+            _approval.EndPause(McpPause.Assignments);
+            _approval.EndPause(McpPause.Presses);
             change?.Invoke();
             if (!_settings.Enabled)
             {
@@ -165,6 +169,7 @@ public sealed class McpServerService : IMcpServerService
         builder.Services.AddRouting();
         builder.Services.AddSingleton(_devices);
         builder.Services.AddSingleton(_approval);
+        builder.Services.AddSingleton(_unseen);
         builder.Services.AddMcpServer(static options =>
         {
             options.ServerInfo = new() { Name = "LoupixDeck", Version = typeof(McpServerService).Assembly.GetName().Version?.ToString(3) ?? "0" };

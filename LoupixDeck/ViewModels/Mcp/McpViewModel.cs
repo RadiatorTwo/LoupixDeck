@@ -46,12 +46,22 @@ public sealed partial class McpViewModel : ViewModelBase, IDisposable
         : _service.PortInUse ? Loc.Tr("RemoteDecks_PortInUse", _service.Port)
         : Loc.Tr("Mcp_StartFailed", _service.Error);
 
-    public bool IsPaused => _service.PausedUntil != null;
+    public bool IsPaused => _service.PausedUntil(McpPause.Assignments) != null;
 
-    public string PausedText => _service.PausedUntil is { } until ? Loc.Tr("Mcp_Paused", until.ToLocalTime().ToString("t", CultureInfo.CurrentCulture)) : null;
+    public string PausedText => PauseText("Mcp_Paused", McpPause.Assignments);
 
     [RelayCommand]
-    private void EndPause() => _service.EndPause();
+    private void EndPause() => _service.EndPause(McpPause.Assignments);
+
+    public bool IsPressPaused => _service.PausedUntil(McpPause.Presses) != null;
+
+    public string PressPausedText => PauseText("Mcp_PressPaused", McpPause.Presses);
+
+    [RelayCommand]
+    private void EndPressPause() => _service.EndPause(McpPause.Presses);
+
+    private string PauseText(string key, McpPause pause) =>
+        _service.PausedUntil(pause) is { } until ? Loc.Tr(key, until.ToLocalTime().ToString("t", CultureInfo.CurrentCulture)) : null;
 
     public string Address => _service.Address;
 
@@ -106,6 +116,8 @@ public sealed partial class McpViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(ErrorText));
         OnPropertyChanged(nameof(IsPaused));
         OnPropertyChanged(nameof(PausedText));
+        OnPropertyChanged(nameof(IsPressPaused));
+        OnPropertyChanged(nameof(PressPausedText));
         OnPropertyChanged(nameof(Address));
         ApplyPortCommand.NotifyCanExecuteChanged();
     });
