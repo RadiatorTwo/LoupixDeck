@@ -318,6 +318,8 @@ public sealed class LayerTests : IDisposable
         Assert.True(source.Start());
         for (int i = 0; i < 4; i++)
             await source.RenderFrameAsync(default);
+        // The link sends from its own thread.
+        await Eventually(() => !client.Frames.IsEmpty);
         Assert.Single(client.Frames);
         for (int n = 1; n <= 2; n++)
         {
