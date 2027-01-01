@@ -315,8 +315,12 @@ jobs:
   # keep these apart from the signed and notarised images LoupixDeck-osx-<arch>.dmg, which are built
   # outside this workflow. Both architectures build on the Apple Silicon runner; nothing here is
   # compiled to native code, so the Intel build needs no Intel host.
+  #
+  # A stopgap for the time the signed images cannot be built. It is off until the repository
+  # variable MACOS_UNSIGNED_BUILD is 'true'.
   build-macos:
     name: Build macOS (${{ matrix.rid }})
+    if: vars.MACOS_UNSIGNED_BUILD == 'true'
     runs-on: macos-latest
     strategy:
       fail-fast: false
