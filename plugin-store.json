@@ -1173,6 +1173,32 @@
       }
     },
     {
+      "id": "weather",
+      "name": "Weather",
+      "description": "Live weather as an animated page background and screensaver, plus keys for current values and forecasts.",
+      "author": "RadiatorTwo",
+      "repository": "RadiatorTwo/LoupixDeck.Plugin.Weather",
+      "icon": "https://raw.githubusercontent.com/RadiatorTwo/LoupixDeck.Plugin.Weather/master/icon.png",
+      "platforms": [ "Windows", "Linux" ],
+      "minSdkVersion": "1.41.0",
+      "commandPrefixes": [ "Weather." ],
+      "release": {
+        "version": "1.0.0",
+        "tag": "v1.0.0",
+        "publishedAt": "2027-01-01T23:23:03Z",
+        "sdkVersion": "1.41",
+        "releaseNotesUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.Weather/releases/tag/v1.0.0",
+        "packages": [
+          {
+            "platform": "any",
+            "fileName": "weather-1.0.0-any.zip",
+            "downloadUrl": "https://github.com/RadiatorTwo/LoupixDeck.Plugin.Weather/releases/download/v1.0.0/weather-1.0.0-any.zip",
+            "sha256": "cf1ea6e5c4609e02cb4080f7c0b2c064c07ca303b92e3cea4f11fb0eb760b235"
+          }
+        ]
+      }
+    },
+    {
       "id": "wled",
       "name": "WLED",
       "description": "Control WLED LED controllers: power, brightness, presets, effects and palettes, with dials and a preset browser.",
