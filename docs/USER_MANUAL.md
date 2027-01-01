@@ -1394,6 +1394,8 @@ LoupixDeck asks you first when an agent wants to:
 
 While an agent sets up many keys, choose **Allow for 10 min** or **Allow for 60 min** in the question. Until then agents assign commands and save macros without asking, also ones you have not seen, so use it only while you work with an agent you trust. The other questions still come. **Settings → AI agents (MCP) → Ask me again** ends it early, and so does turning access off, a new token or a restart.
 
+The question for running a command offers the same two choices, for presses only: allowing assignments does not allow presses, and the other way round. Until then agents press controls without asking, so that an agent can try out what it built. A command or macro that an agent set up without a question, while you had allowed assignments, still asks on its first press and shows the steps of the macro. Each of the two has its own **Ask me again**.
+
 Nothing happens if you do not answer within two minutes. While an editor or another dialog of LoupixDeck is open, agents cannot edit.
 
 Agents see everything on your decks, including shortcuts, command lines, macros and the text they type, and send what they read to their AI provider. Do not keep passwords or tokens in them. The token gives full access to your layouts and settings; **New token** locks out every agent that used the old one.

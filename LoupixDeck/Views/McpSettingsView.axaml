@@ -32,6 +32,10 @@
                     <TextBlock TextWrapping="Wrap" Foreground="#E6A23C" VerticalAlignment="Center" Text="{Binding PausedText}" />
                     <Button Grid.Column="1" Margin="10,0,0,0" Content="{loc:Tr Mcp_AskAgain}" Command="{Binding EndPauseCommand}" />
                 </Grid>
+                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsPressPaused}">
+                    <TextBlock TextWrapping="Wrap" Foreground="#E6A23C" VerticalAlignment="Center" Text="{Binding PressPausedText}" />
+                    <Button Grid.Column="1" Margin="10,0,0,0" Content="{loc:Tr Mcp_AskAgain}" Command="{Binding EndPressPauseCommand}" />
+                </Grid>
             </StackPanel>
         </Border>
 

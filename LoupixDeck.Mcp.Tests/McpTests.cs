@@ -21,13 +21,18 @@ public sealed class McpTests : IDisposable
 
     private string SettingsPath => Path.Combine(_directory.FullName, "mcp.json");
 
+    private string UnseenPath => Path.Combine(_directory.FullName, "mcp-unseen.json");
+
     public void Dispose() => _directory.Delete(true);
 
     private sealed class NoApproval : IMcpApproval
     {
-        public Task<bool> AskAsync(string title, string message, bool mayPause = false, CancellationToken cancellation = default) => Task.FromResult(false);
-        public DateTimeOffset? PausedUntil { get; private set; } = DateTimeOffset.MaxValue;
-        public void EndPause() => PausedUntil = null;
+        private readonly HashSet<McpPause> _paused = [McpPause.Assignments, McpPause.Presses];
+
+        public Task<McpAnswer> AskAsync(string title, string message, McpPause pause = McpPause.None, CancellationToken cancellation = default) =>
+            Task.FromResult(McpAnswer.Denied);
+        public DateTimeOffset? PausedUntil(McpPause pause) => _paused.Contains(pause) ? DateTimeOffset.MaxValue : null;
+        public void EndPause(McpPause pause) => _paused.Remove(pause);
         public event Action PauseChanged { add { } remove { } }
     }
 
@@ -40,7 +45,7 @@ public sealed class McpTests : IDisposable
             settings.SetPort(((IPEndPoint)listener.LocalEndpoint).Port);
         }
 
-        McpServerService server = new(settings, new DeviceHostRegistry(), new NoApproval());
+        McpServerService server = new(settings, new DeviceHostRegistry(), new NoApproval(), new McpUnseen(UnseenPath));
         await server.SetEnabledAsync(true);
         Assert.Equal(McpServerState.Running, server.State);
         return server;
@@ -197,10 +202,10 @@ public sealed class McpTests : IDisposable
     public async Task A_question_is_not_asked_once_the_access_is_gone()
     {
         McpApproval approval = new();
-        approval.Pause(TimeSpan.FromMinutes(10));
+        approval.Pause(McpPause.Assignments, TimeSpan.FromMinutes(10));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            approval.AskAsync("title", "message", mayPause: true, new CancellationToken(true)));
-        Assert.True(await approval.AskAsync("title", "message", mayPause: true));
+            approval.AskAsync("title", "message", McpPause.Assignments, new CancellationToken(true)));
+        Assert.Equal(McpAnswer.AllowedByPause, await approval.AskAsync("title", "message", McpPause.Assignments));
     }
 
     [Fact]
@@ -370,24 +375,70 @@ public sealed class McpTests : IDisposable
     public async Task A_pause_answers_only_the_questions_it_is_for_and_ends()
     {
         McpApproval approval = new();
-        Assert.Null(approval.PausedUntil);
-        approval.Pause(TimeSpan.FromMinutes(10));
-        Assert.True(await approval.AskAsync("title", "message", mayPause: true));
+        Assert.Null(approval.PausedUntil(McpPause.Assignments));
+        approval.Pause(McpPause.Assignments, TimeSpan.FromMinutes(10));
+        Assert.Equal(McpAnswer.AllowedByPause, await approval.AskAsync("title", "message", McpPause.Assignments));
         // Any other question opens a window, which needs the app.
         await Assert.ThrowsAnyAsync<Exception>(() => approval.AskAsync("title", "message"));
 
-        approval.EndPause();
-        Assert.Null(approval.PausedUntil);
-        await Assert.ThrowsAnyAsync<Exception>(() => approval.AskAsync("title", "message", mayPause: true));
-        approval.Pause(TimeSpan.Zero);
-        Assert.Null(approval.PausedUntil);
+        approval.EndPause(McpPause.Assignments);
+        Assert.Null(approval.PausedUntil(McpPause.Assignments));
+        await Assert.ThrowsAnyAsync<Exception>(() => approval.AskAsync("title", "message", McpPause.Assignments));
+        approval.Pause(McpPause.Assignments, TimeSpan.Zero);
+        Assert.Null(approval.PausedUntil(McpPause.Assignments));
+    }
+
+    [Fact]
+    public async Task Allowing_presses_does_not_allow_assignments_and_the_other_way_round()
+    {
+        McpApproval approval = new();
+        approval.Pause(McpPause.Presses, TimeSpan.FromMinutes(10));
+        Assert.NotNull(approval.PausedUntil(McpPause.Presses));
+        Assert.Null(approval.PausedUntil(McpPause.Assignments));
+        Assert.Equal(McpAnswer.AllowedByPause, await approval.AskAsync("title", "message", McpPause.Presses));
+        // It opens a window, which needs the app.
+        await Assert.ThrowsAnyAsync<Exception>(() => approval.AskAsync("title", "message", McpPause.Assignments));
+
+        approval.Pause(McpPause.Assignments, TimeSpan.FromMinutes(10));
+        approval.EndPause(McpPause.Presses);
+        Assert.NotNull(approval.PausedUntil(McpPause.Assignments));
+        await Assert.ThrowsAnyAsync<Exception>(() => approval.AskAsync("title", "message", McpPause.Presses));
+
+        // Nothing pauses a question that is always asked.
+        approval.Pause(McpPause.None, TimeSpan.FromMinutes(10));
+        Assert.Null(approval.PausedUntil(McpPause.None));
+    }
+
+    [Fact]
+    public void What_was_set_up_unseen_stays_unseen_after_a_restart_until_it_is_shown()
+    {
+        McpUnseen unseen = new(UnseenPath);
+        Assert.False(unseen.HasCommand("Shell(calc)"));
+        unseen.SetCommands(["Shell(calc)", "Shell(notepad)"], seen: false);
+        unseen.SetMacro(" Greeting ", seen: false);
+
+        McpUnseen restarted = new(UnseenPath);
+        Assert.True(restarted.HasCommand("Shell(calc)"));
+        Assert.False(restarted.HasCommand("shell(calc)"));
+        Assert.True(restarted.HasMacro("greeting"));
+
+        restarted.SetCommands(["Shell(calc)"], seen: true);
+        restarted.SetMacro("Greeting", seen: true);
+        McpUnseen again = new(UnseenPath);
+        Assert.False(again.HasCommand("Shell(calc)"));
+        Assert.True(again.HasCommand("Shell(notepad)"));
+        Assert.False(again.HasMacro("Greeting"));
+
+        File.WriteAllText(UnseenPath, "{ not json");
+        Assert.False(new McpUnseen(UnseenPath).HasCommand("Shell(notepad)"));
     }
 
     [Fact]
     public async Task Switching_the_server_ends_the_pause()
     {
         McpServerService server = await StartServer();
-        Assert.Null(server.PausedUntil);
+        Assert.Null(server.PausedUntil(McpPause.Assignments));
+        Assert.Null(server.PausedUntil(McpPause.Presses));
         await server.SetEnabledAsync(false);
     }
 

@@ -30,7 +30,7 @@ namespace LoupixDeck.Services.Mcp;
 /// <summary>The tools an AI agent gets. Everything that touches a deck runs on the UI thread, through the
 /// same services as the main window, so edits are saved, drawn and undone the same way.</summary>
 [McpServerToolType]
-public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval approval)
+public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval approval, McpUnseen unseen)
 {
     public const string Instructions =
         "Reads and edits stream decks managed by LoupixDeck. Decks differ: list_devices tells the key grid and whether a " +
@@ -808,16 +808,24 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
             : assignment.Value != null
             ? [$"{assignment.Item.Entry.Command}: {assignment.Value}"]
             : guarded.Select(static c => c.ToLegacyString());
-        await Ask(Loc.Tr("Mcp_ApprovalTitle"), "Mcp_ApprovalMessage", shown, NameOf(host), place);
+        bool asked = await Ask(Loc.Tr("Mcp_ApprovalTitle"), "Mcp_ApprovalMessage", shown, NameOf(host), place);
+        unseen.SetCommands(guarded.Select(static c => c.ToLegacyString()), seen: asked);
     }
 
-    /// <summary>The questions that come in large numbers while an agent sets up a deck. What deletes, exports or runs
-    /// something is always asked.</summary>
-    private static readonly string[] PausableQuestions = ["Mcp_ApprovalMessage", "Mcp_MacroCreateMessage", "Mcp_MacroReplaceMessage"];
+    /// <summary>The pause that answers a question. Two kinds come in large numbers: assignments while an agent sets up a
+    /// deck, and presses while it tries the deck out. What deletes or exports something is always asked, and so is a
+    /// press that runs what the user was never shown.</summary>
+    private static McpPause PauseOf(string messageKey) => messageKey switch
+    {
+        "Mcp_ApprovalMessage" or "Mcp_MacroCreateMessage" or "Mcp_MacroReplaceMessage" => McpPause.Assignments,
+        "Mcp_PressMessage" => McpPause.Presses,
+        _ => McpPause.None
+    };
 
     /// <summary>Asks the user; throws unless they allow it. <paramref name="shown"/> is the last argument of the message, line by line.
     /// Everything has to be visible as it is: a name or value must neither look like text of the question nor push the rest off the screen.</summary>
-    private async Task Ask(string title, string messageKey, IEnumerable<string> shown, params string[] arguments)
+    /// <returns>False when a pause allowed it, so the user has not seen <paramref name="shown"/>.</returns>
+    private async Task<bool> Ask(string title, string messageKey, IEnumerable<string> shown, params string[] arguments)
     {
         string[] lines = [.. shown.Select(GuardedCommands.OnOneLine)];
         if (!lines.Concat(arguments).All(GuardedCommands.IsPlain))
@@ -827,8 +835,10 @@ public sealed partial class DeckTools(IDeviceHostRegistry devices, IMcpApproval 
         if (!GuardedCommands.Fits(message))
             throw new McpException("This is too long to be shown to the user for approval. The whole question may have " +
                                    $"{GuardedCommands.MaxLines} lines of about {GuardedCommands.LineLength} characters. Nothing was changed.");
-        if (!await approval.AskAsync(title, message, PausableQuestions.Contains(messageKey), McpCalls.Cancellation))
+        McpAnswer answer = await approval.AskAsync(title, message, PauseOf(messageKey), McpCalls.Cancellation);
+        if (answer == McpAnswer.Denied)
             throw new McpException("The user did not allow this. Nothing was changed.");
+        return answer == McpAnswer.Allowed;
     }
 
     // ───────── Decks, pages and keys ─────────

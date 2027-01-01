@@ -6,8 +6,10 @@ using LoupixDeck.Models;
 using LoupixDeck.Models.Companion;
 using LoupixDeck.Models.Macros;
 using LoupixDeck.PluginSdk;
+using LoupixDeck.Services.Commands;
 using LoupixDeck.Services.Companion;
 using LoupixDeck.Services.Macros;
+using LoupixDeck.Services.Portable;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
@@ -291,7 +293,7 @@ public sealed partial class DeckTools
         Macro macro = MacroSteps.Parse(macros, existing?.Name ?? title, steps);
         macro.ExecutionMode = mode != null ? Parse<MacroExecutionMode>(mode, "mode") : existing?.ExecutionMode ?? MacroExecutionMode.RunOnce;
 
-        await Ask(Loc.Tr("Mcp_MacroTitle"), existing == null ? "Mcp_MacroCreateMessage" : "Mcp_MacroReplaceMessage",
+        bool asked = await Ask(Loc.Tr("Mcp_MacroTitle"), existing == null ? "Mcp_MacroCreateMessage" : "Mcp_MacroReplaceMessage",
             MacroSteps.Describe(macro), macro.Name);
         EnsureNoDialog();
         List<Macro> all = [.. macros.Macros];
@@ -301,6 +303,7 @@ public sealed partial class DeckTools
         else
             all.Add(macro);
         macros.ReplaceAll(all);
+        unseen.SetMacro(macro.Name, seen: asked);
         return index >= 0 ? "Replaced." : "Created.";
     });
 
@@ -314,6 +317,7 @@ public sealed partial class DeckTools
         await Ask(Loc.Tr("Mcp_DeleteTitle"), "Mcp_DeleteMacroMessage", [target.Name]);
         EnsureNoDialog();
         macros.ReplaceAll(macros.Macros.Where(m => m != target));
+        unseen.SetMacro(target.Name, seen: true);
         return "Deleted.";
     });
 
@@ -323,7 +327,8 @@ public sealed partial class DeckTools
 
     [McpServerTool(Name = "press_control", Destructive = true, OpenWorld = true)]
     [Description("Runs the command of a key, dial or LED button once, to try it out. It really happens, so the user has to approve " +
-                 "it every time. The state of the button does not change.")]
+                 "it, each time or for a while. A command or macro set up without a question is asked on its first press in any " +
+                 "case. The state of the button does not change.")]
     public Task<string> PressControl(
         [Description("Number of the key, dial or LED button.")] int number,
         [Description("Key, Dial or Led.")] ControlKind control = ControlKind.Key,
@@ -335,8 +340,18 @@ public sealed partial class DeckTools
         Deck deck = FindDeck(device, null);
         DeviceHost host = deck.Host;
         CommandSlot slot = FindCommands(deck, control, number, gesture, page, folder);
-        await Ask(Loc.Tr("Mcp_PressTitle"), "Mcp_PressMessage", [slot.Commands.ToLegacyString()], NameOf(host), slot.Place);
+        UnseenParts hidden = FindUnseen(host, slot.Commands);
+        await Ask(Loc.Tr("Mcp_PressTitle"), hidden.Any ? "Mcp_PressUnseenMessage" : "Mcp_PressMessage",
+            [slot.Commands.ToLegacyString(), .. hidden.Lines], NameOf(host), slot.Place);
         EnsureRunning(host);
+
+        // The answer covers what the question showed, and it may have taken a while.
+        UnseenParts now = FindUnseen(host, slot.Commands);
+        if (!now.Commands.SequenceEqual(hidden.Commands) || !now.Lines.SequenceEqual(hidden.Lines))
+            throw new McpException("A command or macro of this control was changed meanwhile. Nothing was run.");
+        unseen.SetCommands(hidden.Commands, seen: true);
+        foreach (Macro macro in hidden.Macros)
+            unseen.SetMacro(macro.Name, seen: true);
 
         // Off the UI thread, like a real press: a command may wait for the deck or for this thread.
         ICommandService commands = host.Provider.GetRequiredService<ICommandService>();
@@ -346,6 +361,42 @@ public sealed partial class DeckTools
         await run;
         return "Done. LoupixDeck does not report whether the command had an effect.";
     });
+
+    /// <summary>What a press would run that the user was never shown.</summary>
+    /// <param name="Commands">Guarded commands of the control that were assigned during a pause.</param>
+    /// <param name="Macros">Macros the control runs that were saved during a pause.</param>
+    private sealed record UnseenParts(IReadOnlyList<string> Commands, IReadOnlyList<Macro> Macros)
+    {
+        public bool Any => Commands.Count > 0 || Macros.Count > 0;
+
+        /// <summary>The macros with their steps, as the question for saving one shows them.</summary>
+        public IEnumerable<string> Lines => Macros.SelectMany(static m => MacroSteps.Describe(m).Prepend($"{m.Name}:"));
+    }
+
+    /// <summary>Finds what the pause for presses does not cover. A macro is followed into the macros its command steps
+    /// run, as far as their names are written out: a name that comes from a variable is not known before the run.</summary>
+    private UnseenParts FindUnseen(DeviceHost host, CommandBinding commands)
+    {
+        ICommandRegistry registry = host.Provider.GetRequiredService<ICommandRegistry>();
+        IMacroManager macros = host.Provider.GetRequiredService<IMacroManager>();
+        List<Macro> run = [];
+        Stack<CommandCall> open = new(commands.Reverse());
+        while (open.TryPop(out CommandCall call))
+        {
+            if (call.Name != PortableCommandScanner.MacroCommandName
+                || call.GetParameters(registry.Get(call.Name)?.Info) is not [string name]
+                || macros.Get(name) is not { } macro || run.Contains(macro))
+                continue;
+
+            run.Add(macro);
+            foreach (CommandCall inner in macro.Steps.OfType<CommandStep>().SelectMany(static s => s.CommandString ?? CommandBinding.Empty).Reverse())
+                open.Push(inner);
+        }
+
+        return new UnseenParts(
+            [.. commands.Where(c => GuardedCommands.Contains(registry, c.Name)).Select(static c => c.ToLegacyString()).Where(unseen.HasCommand).Distinct()],
+            [.. run.Where(m => unseen.HasMacro(m.Name))]);
+    }
 }
 
 /// <summary>Macro steps as an agent writes them.</summary>
