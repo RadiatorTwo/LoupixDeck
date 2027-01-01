@@ -269,8 +269,9 @@
 
                     <!-- A plugin's wallpaper, which covers the image, clip or generated background. -->
                     <StackPanel Spacing="6" IsVisible="{Binding ShowPluginPicker}">
-                        <Grid ColumnDefinitions="80,*">
-                            <TextBlock Grid.Column="0" Classes="label" Text="{loc:Tr Wallpaper_Plugin}" VerticalAlignment="Center" />
+                        <Grid ColumnDefinitions="Auto,*">
+                            <TextBlock Grid.Column="0" Classes="label" Text="{loc:Tr Wallpaper_Plugin}" VerticalAlignment="Center"
+                                       MinWidth="80" Padding="0,0,8,0" />
                             <ComboBox  Grid.Column="1" HorizontalAlignment="Stretch"
                                        ItemsSource="{Binding PluginChoices}"
                                        SelectedItem="{Binding SelectedPluginChoice, Mode=TwoWay}">
