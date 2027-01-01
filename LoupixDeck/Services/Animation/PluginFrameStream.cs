@@ -44,7 +44,8 @@ public sealed class PluginFrameStream(IFullDisplayRenderer renderer, int width, 
         [firstFrame ?? BlackFrame(width, height), new byte[width * height * 4], new byte[width * height * 4]];
     private int _latest;
     private int _reading = -1;
-    private long _version = 1;
+    private const long ProvisionalVersion = 1;
+    private long _version = ProvisionalVersion;
     private long _readVersion;
 
     private volatile bool _ended;
@@ -76,7 +77,7 @@ public sealed class PluginFrameStream(IFullDisplayRenderer renderer, int width, 
             bool repeat = _version == _readVersion;
             _readVersion = _version;
             _reading = _latest;
-            return new VideoFrame(_buffers[_latest], 0, ended: false, repeat: repeat);
+            return new VideoFrame(_buffers[_latest], 0, ended: false, repeat: repeat, provisional: _version == ProvisionalVersion);
         }
     }
 

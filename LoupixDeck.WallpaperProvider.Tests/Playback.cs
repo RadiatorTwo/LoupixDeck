@@ -15,7 +15,11 @@ internal sealed class Playback : IDisposable
 {
     private readonly Workspace _workspace = new();
 
-    public Playback(bool layered, params PluginSdk.IWallpaperProvider[] providers)
+    public Playback(bool layered, params PluginSdk.IWallpaperProvider[] providers) : this(layered, out _, providers)
+    {
+    }
+
+    public Playback(bool layered, out PluginsOnly plugins, params PluginSdk.IWallpaperProvider[] providers)
     {
         Profile profile = new();
         profile.Workspaces.Add(_workspace);
@@ -26,7 +30,7 @@ internal sealed class Playback : IDisposable
             _workspace.TouchButtonPages.Add(new TouchButtonPage(12) { Geometry = RemoteDeckShape.Default.Geometry });
         _workspace.CurrentTouchPageIndex = 0;
 
-        Registry = PluginsOnly.Registry(providers);
+        Registry = PluginsOnly.Registry(out plugins, providers);
         Resolver = new WallpaperPlaybackResolver(Registry, Scheduler, static () => false);
         Device = new RemoteDeckDevice(Link);
         Link.Connect(Client, null, layered);

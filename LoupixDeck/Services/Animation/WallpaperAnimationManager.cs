@@ -350,7 +350,7 @@ public sealed class WallpaperAnimationManager : IWallpaperAnimationManager, IDis
         }
 
         var source = new WallpaperAnimationSource(device, _config, slot, MayPushFrame,
-            _deviceService.GetTemporaryTextTile, stream, fps);
+            _deviceService.GetTemporaryTextTile, stream, fps, key);
         if (!source.Start())
         {
             source.Dispose();

@@ -16,14 +16,18 @@ namespace LoupixDeck.Services.Animation;
 /// </summary>
 public readonly struct VideoFrame
 {
-    public VideoFrame(byte[] buffer, int dropped, bool ended, bool pooled = false, bool repeat = false)
+    public VideoFrame(byte[] buffer, int dropped, bool ended, bool pooled = false, bool repeat = false, bool provisional = false)
     {
         Buffer = buffer;
         Dropped = dropped;
         Ended = ended;
         Pooled = pooled;
         Repeat = repeat;
+        Provisional = provisional;
     }
+
+    /// <summary>Whether this only fills in until the source has a frame of its own.</summary>
+    public bool Provisional { get; }
 
     /// <summary>The frame's raw BGRA pixels, or null when no frame was produced.</summary>
     public byte[] Buffer { get; }

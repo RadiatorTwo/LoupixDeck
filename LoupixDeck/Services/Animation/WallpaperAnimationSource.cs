@@ -34,6 +34,9 @@ public sealed class WallpaperAnimationSource : IAnimationSource, IDisposable
     // by Retarget and read under SkiaRenderGate.Sync.
     private WallpaperSlot _slot;
 
+    // What plays, which tells whether the slot still asks for it.
+    private readonly PlaybackKey _playing;
+
     // Asked live before every push, independent of SetEnabled: the manager hears about a takeover
     // only once its event reaches it, which may be after the new owner already painted.
     private readonly Func<bool> _mayOwnDisplay;
@@ -82,8 +85,10 @@ public sealed class WallpaperAnimationSource : IAnimationSource, IDisposable
         Func<bool> mayOwnDisplay,
         Func<int, SKBitmap> temporaryTile,
         IFrameStream stream,
-        int fps)
+        int fps,
+        PlaybackKey playing)
     {
+        _playing = playing;
         _device = device;
         _config = config;
         _slot = slot;
@@ -158,7 +163,7 @@ public sealed class WallpaperAnimationSource : IAnimationSource, IDisposable
     {
         lock (SkiaRenderGate.Sync)
         {
-            if (_disposed) return;
+            if (_disposed || !IsWanted(_slot)) return;
 
             SKBitmap still = _slot.VideoStill;
             if (still == null || still.Width != _geometry.PanelWidth || still.Height != _geometry.PanelHeight)
@@ -171,6 +176,12 @@ public sealed class WallpaperAnimationSource : IAnimationSource, IDisposable
             Marshal.Copy(bgra, 0, still.GetPixels(), _geometry.FrameBytes);
         }
     }
+
+    /// <summary>Whether the slot still asks for what plays here. It does not while another plugin or clip was
+    /// chosen and this source is about to be stopped: its last frame must not pass for the new one's.</summary>
+    private bool IsWanted(WallpaperSlot slot) => _playing.ProviderId != null
+        ? string.Equals(slot.PluginProviderId, _playing.ProviderId, StringComparison.OrdinalIgnoreCase)
+        : slot.VideoPath == _playing.VideoPath && (!slot.HasPlugin || slot.PluginUnavailable);
 
     /// <summary>Pauses or resumes without tearing down ffmpeg — what the screensaver, a plugin
     /// takeover, folder navigation and page swipes need while they own the display.</summary>
@@ -286,7 +297,7 @@ public sealed class WallpaperAnimationSource : IAnimationSource, IDisposable
                 if (Debug) overlayMs = Stopwatch.GetElapsedTime(overlayStart).TotalMilliseconds;
             }, () => _enabled && _mayOwnDisplay()).ConfigureAwait(false);
 
-            if (pushed) KeepAsStill(frame.Buffer);
+            if (pushed && !frame.Provisional) KeepAsStill(frame.Buffer);
 
             if (!Debug) return;
 
