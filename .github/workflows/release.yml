@@ -66,7 +66,6 @@ jobs:
             /p:PublishSingleFile=true `
             /p:PublishTrimmed=false `
             /p:EnableCompressionInSingleFile=true `
-            /p:ReadyToRun=true `
             /p:Version=$env:VERSION `
             -o publish/$env:RID
 
@@ -81,7 +80,6 @@ jobs:
           dotnet publish $env:PROJECT_PATH -c Release -r $env:RID --self-contained true `
             /p:PublishSingleFile=false `
             /p:PublishTrimmed=false `
-            /p:ReadyToRun=false `
             /p:Version=$env:VERSION `
             -o publish/$env:RID-natives
           $prefixes = 'libSkiaSharp', 'libHarfBuzzSharp', 'av_'
@@ -296,7 +294,6 @@ jobs:
             /p:PublishSingleFile=true \
             /p:PublishTrimmed=false \
             /p:EnableCompressionInSingleFile=true \
-            /p:ReadyToRun=true \
             /p:Version=${{ env.VERSION }} \
             -o publish/linux-x64
 

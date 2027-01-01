@@ -221,7 +221,6 @@ build_from_source() {
         -p:PublishSingleFile=true \
         -p:PublishTrimmed=false \
         -p:EnableCompressionInSingleFile=true \
-        -p:ReadyToRun=true \
         ${BUILD_VERSION:+-p:Version=$BUILD_VERSION} \
         -o "$out"
 

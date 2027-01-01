@@ -363,7 +363,6 @@ dotnet publish LoupixDeck/LoupixDeck.csproj -c Release -r linux-x64 --self-conta
   /p:PublishSingleFile=true \
   /p:PublishTrimmed=false \
   /p:EnableCompressionInSingleFile=true \
-  /p:ReadyToRun=true \
   /p:IncludeNativeLibrariesForSelfExtract=true \
   -o publish/linux-x64
 ```
@@ -375,7 +374,6 @@ dotnet publish LoupixDeck/LoupixDeck.csproj -c Release -r win-x64 --self-contain
   /p:PublishSingleFile=true `
   /p:PublishTrimmed=false `
   /p:EnableCompressionInSingleFile=true `
-  /p:ReadyToRun=true `
   -o publish/win-x64
 ```
 
