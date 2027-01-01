@@ -313,6 +313,100 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  # Disk images for macOS without an Apple Developer ID: the app is signed ad hoc and not notarised,
+  # so Gatekeeper blocks its first start until the user allows it. The file names say "unsigned" to
+  # keep these apart from the signed and notarised images LoupixDeck-osx-<arch>.dmg, which are built
+  # outside this workflow. Both architectures build on the Apple Silicon runner; nothing here is
+  # compiled to native code, so the Intel build needs no Intel host.
+  build-macos:
+    name: Build macOS (${{ matrix.rid }})
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rid: [osx-arm64, osx-x64]
+
+    env:
+      PROJECT_PATH: ./LoupixDeck/LoupixDeck.csproj
+      RID: ${{ matrix.rid }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      # A manual run has no release tag, so it builds a placeholder version.
+      - name: Extract version from tag
+        run: |
+          version='0.0.0'
+          case "$GITHUB_REF" in
+            refs/tags/v*) version="${GITHUB_REF#refs/tags/v}" ;;
+          esac
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore dependencies
+        run: dotnet restore "$PROJECT_PATH"
+
+      # Not a single file: on macOS, assemblies loaded straight from a single-file bundle crash the
+      # runtime now and then once a plugin runs in its own load context. One file per assembly is
+      # stable, and an app bundle hides the files from the user anyway.
+      - name: Publish for macOS
+        run: |
+          dotnet publish "$PROJECT_PATH" -c Release -r "$RID" --self-contained true \
+            /p:PublishSingleFile=false \
+            /p:PublishTrimmed=false \
+            /p:Version="$VERSION" \
+            -o "publish/$RID"
+
+      - name: Build disk image
+        run: bash packaging/macos/build-dmg.sh "publish/$RID" "$RID" "$VERSION" "LoupixDeck-$RID-unsigned.dmg"
+
+      # Nobody starts this build on a Mac before it ships, so at least see that it comes up on the
+      # runner. Not a gate: a hosted runner is no real desktop, so a failed start leaves a warning.
+      - name: Start the app once
+        if: matrix.rid == 'osx-arm64'
+        continue-on-error: true
+        run: |
+          mount_point="$RUNNER_TEMP/loupixdeck-dmg"
+          mkdir -p "$mount_point"
+          hdiutil attach "LoupixDeck-$RID-unsigned.dmg" -nobrowse -readonly -mountpoint "$mount_point"
+          "$mount_point/LoupixDeck.app/Contents/MacOS/LoupixDeck" > app-start.log 2>&1 &
+          pid=$!
+          sleep 20
+          if kill -0 "$pid" 2>/dev/null; then
+            echo "LoupixDeck is still running 20 seconds after its start."
+            kill "$pid"
+          else
+            code=0
+            wait "$pid" || code=$?
+            echo "::warning::LoupixDeck ($RID) ended within 20 seconds of its start, exit code $code"
+          fi
+          cat app-start.log
+          hdiutil detach "$mount_point" -force
+
+      - name: Upload macOS disk image to release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v3
+        with:
+          files: LoupixDeck-${{ matrix.rid }}-unsigned.dmg
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # A manual run has no release to attach to, so its build is kept as a workflow artifact.
+      - name: Upload macOS build of a manual run
+        if: github.event_name != 'release'
+        uses: actions/upload-artifact@v7
+        with:
+          name: LoupixDeck-${{ matrix.rid }}-unsigned
+          path: LoupixDeck-${{ matrix.rid }}-unsigned.dmg
+
   # The in-app updater (LoupixDeck/Services/Updates) finds its download by the fixed asset names
   # LoupixDeck-Setup-win-x64.exe, LoupixDeck-Setup-win-arm64.exe and install-loupixdeck.sh and verifies it against the SHA-256
   # digest GitHub records for every release asset. Keep the names stable.
