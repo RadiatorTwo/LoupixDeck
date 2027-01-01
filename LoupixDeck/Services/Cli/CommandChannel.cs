@@ -1,5 +1,6 @@
 using Avalonia.Threading;
 using LoupixDeck.Models;
+using LoupixDeck.Services.Commands;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LoupixDeck.Services.Cli;
@@ -69,7 +70,35 @@ internal static class CommandChannel
         }
 
         // Anything else is a command in the command syntax, such as System.ObsStartRecord.
-        return CliVerbs.Execute(new CliCall(host, request.Args, request.Json), CommandBinding.FromLegacy(request.Text));
+        CliCall call = new(host, request.Args, request.Json);
+        return CliVerbs.Execute(call, ReadCommands(call, request.Text));
+    }
+
+    /// <summary>
+    /// Reads a chain of commands in the command syntax and refuses one the app does not know.
+    /// A button hands such text to the shell, which is what a button is for; from a terminal it
+    /// is a mistyped word, and running it as a program would be the last thing its author meant.
+    /// </summary>
+    private static CommandBinding ReadCommands(CliCall call, string text)
+    {
+        ICommandRegistry registry = call.Service<ICommandRegistry>();
+        CommandBinding commands = CommandBinding.FromLegacy(text);
+        foreach (CommandCall command in commands)
+        {
+            if (registry.Contains(command.Name))
+                continue;
+
+            if (registry.GetMissingPluginOwner(command.Name) is { } owner)
+                throw new CliException($"'{command.Name}' belongs to the plugin '{owner.PluginId}', which is not installed or not enabled");
+
+            string known = registry.GetAll().Select(static c => c.CommandName)
+                .FirstOrDefault(name => string.Equals(name, command.Name, StringComparison.OrdinalIgnoreCase));
+            throw new CliException(known == null
+                ? $"unknown command '{command.Name}'"
+                : $"unknown command '{command.Name}'. Did you mean '{known}'?");
+        }
+
+        return commands;
     }
 
     /// <summary>A running deck by id, serial or model, or by the name it is shown with.</summary>
