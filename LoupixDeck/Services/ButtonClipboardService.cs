@@ -235,6 +235,7 @@ public sealed class ButtonClipboardService : IButtonClipboardService
         WallpaperSlot slot = SlotFrom(JObject.Parse(_json), nameof(TouchButtonPage.MainWallpaper));
         slot.VideoPath = null;
         slot.VideoName = null;
+        slot.PluginProviderId = null;
         target.WheelBackground.CopyFrom(slot);
     }
 

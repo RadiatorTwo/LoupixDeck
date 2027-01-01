@@ -98,6 +98,8 @@ public sealed partial class DeckTools
         {
             slot.AssetPath = asset;
             slot.VideoPath = video;
+            // A plugin would hide what was just set.
+            slot.PluginProviderId = null;
             slot.VideoName = video == null ? null : Path.GetFileName(video);
             // The fits that only make sense for an image would distort a clip.
             if (video != null && fit == null && slot.ScalingOption is not (BitmapHelper.ScalingOption.Fill or BitmapHelper.ScalingOption.Fit))
@@ -325,8 +327,8 @@ public sealed partial class DeckTools
     }
 
     private static WallpaperSummary Describe(WallpaperSlot slot) => slot == null || slot.IsEmpty ? null : new WallpaperSummary(
-        slot.HasVideo ? "Video" : slot.HasImage ? "Image" : slot.HasFill ? slot.Fill.Mode.ToString() : "None",
-        slot.HasVideo || slot.HasImage || !slot.HasFill ? null
+        slot.HasPlugin ? "Plugin" : slot.HasVideo ? "Video" : slot.HasImage ? "Image" : slot.HasFill ? slot.Fill.Mode.ToString() : "None",
+        slot.HasMotion || slot.HasImage || !slot.HasFill ? null
             : slot.Fill.Mode == WallpaperFillMode.Solid ? [slot.Fill.StartColor.ToString()]
             : slot.Fill.UseMidColor ? [slot.Fill.StartColor.ToString(), slot.Fill.MidColor.ToString(), slot.Fill.EndColor.ToString()]
             : [slot.Fill.StartColor.ToString(), slot.Fill.EndColor.ToString()],

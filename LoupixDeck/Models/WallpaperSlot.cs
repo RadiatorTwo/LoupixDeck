@@ -15,7 +15,8 @@ namespace LoupixDeck.Models;
 ///
 /// A slot may instead reference a video clip (<see cref="VideoPath"/>), which the main slot plays
 /// behind the keys. The still image and its parameters stay untouched while a clip is set, so
-/// clearing the clip restores exactly the previous wallpaper.
+/// clearing the clip restores exactly the previous wallpaper. A plugin (<see cref="PluginProviderId"/>)
+/// takes the place of the clip in the same way and wins over it.
 /// </summary>
 [ObservableObject]
 public partial class WallpaperSlot
@@ -74,6 +75,22 @@ public partial class WallpaperSlot
     [NotifyPropertyChangedFor(nameof(HasVideo))]
     public partial string VideoPath { get; set; }
     partial void OnVideoPathChanged(string value)
+    {
+        VideoStill = null;
+        RaiseChanged();
+    }
+
+    /// <summary>
+    /// Id of the <see cref="PluginSdk.IWallpaperProvider"/> that animates this slot, or null. It wins over
+    /// everything else the slot holds, which stays stored and returns when the plugin is deselected,
+    /// missing or failing.
+    ///
+    /// Absent from a config saved before this existed, so an old file behaves exactly as it did.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPlugin))]
+    public partial string PluginProviderId { get; set; }
+    partial void OnPluginProviderIdChanged(string value)
     {
         VideoStill = null;
         RaiseChanged();
@@ -164,7 +181,7 @@ public partial class WallpaperSlot
     private const int RetainedBakeGenerations = 3;
 
     /// <summary>
-    /// The last frame the slot's clip put on the panel, at panel size. Runtime-only: the playing
+    /// The last frame the slot's clip or plugin put on the panel, at panel size. Runtime-only: the playing
     /// wallpaper copies each frame it pushes into this bitmap. While playback is paused — a plugin
     /// folder, an exclusive takeover, a page slide — keys rendered as stills draw on this frame,
     /// so they show what the clip was showing rather than an unrelated wallpaper. Null until the
@@ -222,10 +239,18 @@ public partial class WallpaperSlot
     [JsonIgnore]
     public bool HasVideo => !string.IsNullOrWhiteSpace(VideoPath);
 
+    /// <summary>Whether a plugin is chosen for this slot. It may still be missing or unable to draw.</summary>
+    [JsonIgnore]
+    public bool HasPlugin => !string.IsNullOrWhiteSpace(PluginProviderId);
+
+    /// <summary>Whether this slot plays something: a plugin's wallpaper or a clip.</summary>
+    [JsonIgnore]
+    public bool HasMotion => HasPlugin || HasVideo;
+
     /// <summary>Whether the slot has neither content nor settings that differ from a new one.</summary>
     [JsonIgnore]
     public bool IsEmpty =>
-        !HasImage && !HasVideo && (Fill?.IsDefault ?? true) && VideoFps == 30 && Scaling == 100 && PositionX == 0 && PositionY == 0 &&
+        !HasImage && !HasMotion && (Fill?.IsDefault ?? true) && VideoFps == 30 && Scaling == 100 && PositionX == 0 && PositionY == 0 &&
         ScalingOption == BitmapHelper.ScalingOption.Fit && !Mirror && Opacity == 0;
 
     /// <summary>
@@ -248,6 +273,7 @@ public partial class WallpaperSlot
     {
         AssetPath = AssetPath,
         VideoPath = VideoPath,
+        PluginProviderId = PluginProviderId,
         VideoName = VideoName,
         VideoFps = VideoFps,
         Scaling = Scaling,
@@ -265,6 +291,7 @@ public partial class WallpaperSlot
         if (other == null) return;
         AssetPath = other.AssetPath;
         VideoPath = other.VideoPath;
+        PluginProviderId = other.PluginProviderId;
         VideoName = other.VideoName;
         VideoFps = other.VideoFps;
         Scaling = other.Scaling;
@@ -281,6 +308,7 @@ public partial class WallpaperSlot
     {
         AssetPath = null;
         VideoPath = null;
+        PluginProviderId = null;
         VideoName = null;
         VideoFps = 30;
         Scaling = 100;
