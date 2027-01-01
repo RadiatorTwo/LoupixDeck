@@ -318,10 +318,15 @@ Start the LoupixDeck executable again while the application is running to send i
 # /Applications/LoupixDeck.app/Contents/MacOS/LoupixDeck)
 ./LoupixDeck nextpage
 ./LoupixDeck page 3
-./LoupixDeck updatebutton 6 text=Build_OK backColor=LimeGreen
+./LoupixDeck page "Build Status"
+./LoupixDeck workspace Editing
+./LoupixDeck brightness 60
+./LoupixDeck macro "Mute everything"
+./LoupixDeck updatebutton 6 "text=Build OK" backColor=LimeGreen
 ./LoupixDeck System.ObsStartRecord
+./LoupixDeck status --json
 
-# Target a specific device by serial number or name
+# Target a specific device by id, serial number or name
 ./LoupixDeck --device A1B2C3 page 3
 ./LoupixDeck -d "Loupedeck Live S" nextpage
 ```
@@ -330,8 +335,13 @@ Start the LoupixDeck executable again while the application is running to send i
 # Windows
 .\LoupixDeck.exe nextpage
 .\LoupixDeck.exe page 3
-.\LoupixDeck.exe updatebutton 6 text=Build_OK backColor=LimeGreen
+.\LoupixDeck.exe updatebutton 6 "text=Build OK" backColor=LimeGreen
+.\LoupixDeck.exe status --json | Out-String | ConvertFrom-Json
 ```
+
+`LoupixDeck help` lists every command and `LoupixDeck help <command>` explains one; both work without a running app. The answer is printed, and the exit code tells a script what happened: `0` done, `1` refused or failed, `2` LoupixDeck is not running. Only `show` starts LoupixDeck when it is not running. See the [CLI reference](docs/USER_MANUAL.md#automation-and-cli) for all commands.
+
+On Windows, `LoupixDeck.exe` is a windowed program, so PowerShell and the command prompt do not wait for it: typed at a prompt, the answer appears after the next prompt. Pipe the output (`| Out-String`, `| more`) or call it from a batch file, and the shell waits and the exit code is set.
 
 | Platform | IPC endpoint |
 | --- | --- |
@@ -339,11 +349,12 @@ Start the LoupixDeck executable again while the application is running to send i
 | macOS | Unix domain socket `$TMPDIR/loupixdeck_app.sock` (the per-user `/var/folders/…/T/` directory) |
 | Windows | Named pipe `LoupixDeck_Pipe` |
 
-Only the user running LoupixDeck can connect to the socket. Scripts can call the executable as above, or write to the socket directly: one UTF-8 command per connection, answered with a single text reply.
+Only the user running LoupixDeck can connect to the socket. Scripts can call the executable as above, or write to the socket directly: one UTF-8 request per connection, answered with a single text reply that starts with `ERROR:` when nothing was run. A request is either a line of text, split at spaces, or a JSON object whose arguments may contain spaces.
 
 ```bash
 printf 'nextpage' | nc -U "$XDG_RUNTIME_DIR/loupixdeck_app.sock"   # Linux
 printf 'nextpage' | nc -U "$TMPDIR/loupixdeck_app.sock"            # macOS
+printf '{"args":["page","Build Status"]}' | nc -U "$XDG_RUNTIME_DIR/loupixdeck_app.sock"
 ```
 
 ## Build from source
