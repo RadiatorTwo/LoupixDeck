@@ -181,11 +181,9 @@ The in-app Linux updater uses this option automatically. If the update is cancel
 
 ### macOS (experimental alpha)
 
-macOS support is experimental and may have missing features or rough edges. Download `LoupixDeck-osx-arm64-unsigned.dmg` for Apple Silicon or `LoupixDeck-osx-x64-unsigned.dmg` for an Intel Mac, open the disk image, and drag LoupixDeck into **Applications**.
+macOS support is experimental and may have missing features or rough edges. Download `LoupixDeck-osx-arm64.dmg` for Apple Silicon or `LoupixDeck-osx-x64.dmg` for an Intel Mac, open the disk image, and drag LoupixDeck into **Applications**.
 
-These disk images are not signed with an Apple Developer ID and not notarised, so macOS blocks the first start. Open LoupixDeck once, then choose **Open Anyway** under **System Settings > Privacy & Security > Security**. A release that also carries `LoupixDeck-osx-arm64.dmg` and `LoupixDeck-osx-x64.dmg` without `-unsigned` in the name offers the same version signed and notarised; those start without that step.
-
-Keyboard and mouse actions require **System Settings > Privacy & Security > Accessibility** permission for LoupixDeck. The app asks on first use; without permission, macOS discards injected input. macOS ties the permission to the exact build of an unsigned app: after every update of an unsigned build, remove LoupixDeck from that list and add it again. Recorded shortcuts display **⌘** and **⌥**, while saved assignments retain their existing identifiers.
+Keyboard and mouse actions require **System Settings > Privacy & Security > Accessibility** permission for LoupixDeck. The app asks on first use; without permission, macOS discards injected input. Recorded shortcuts display **⌘** and **⌥**, while saved assignments retain their existing identifiers.
 
 Devices can be plugged in or removed while the app runs. Compatible platform-independent and macOS plugin packages are available in the Plugin Store. Use **Open release page** in the updater to download an update; if opening the browser fails, the dialog keeps the link visible for copying. The macOS application menu provides **About LoupixDeck** and **Quit**.
 

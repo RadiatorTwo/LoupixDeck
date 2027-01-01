@@ -131,16 +131,12 @@ Download the disk image for your Mac from the latest release:
 
 | Package | Recommended for |
 | --- | --- |
-| `LoupixDeck-osx-arm64-unsigned.dmg` | Apple Silicon (M1 and later) |
-| `LoupixDeck-osx-x64-unsigned.dmg` | Intel Macs |
+| `LoupixDeck-osx-arm64.dmg` | Apple Silicon (M1 and later) |
+| `LoupixDeck-osx-x64.dmg` | Intel Macs |
 
 Open the disk image and drag LoupixDeck into your **Applications** folder.
 
-These disk images are **not signed with an Apple Developer ID and not notarised**, so macOS blocks the first start. Open LoupixDeck once, then go to **System Settings → Privacy & Security**, scroll down to **Security** and choose **Open Anyway**.
-
-A release that also carries `LoupixDeck-osx-arm64.dmg` and `LoupixDeck-osx-x64.dmg` without `-unsigned` in the name offers the same version signed and notarised; those start without that step.
-
-Macros and direct keyboard/mouse input need the **Accessibility** permission. LoupixDeck asks for it on first use; you can also grant it under **System Settings → Privacy & Security → Accessibility**. Without this permission, macOS silently discards the injected input. macOS ties the permission to the exact build of an unsigned app: after every update of an unsigned build, remove LoupixDeck from that list and add it again.
+Macros and direct keyboard/mouse input need the **Accessibility** permission. LoupixDeck asks for it on first use; you can also grant it under **System Settings → Privacy & Security → Accessibility**. Without this permission, macOS silently discards the injected input.
 
 [**Download for macOS**](https://github.com/RadiatorTwo/LoupixDeck/releases/latest)
 

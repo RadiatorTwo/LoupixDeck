@@ -73,8 +73,8 @@ const DOWNLOAD_BASE = "https://github.com/RadiatorTwo/LoupixDeck/releases/latest
 const DOWNLOADS = {
     "win-x64": { file: "LoupixDeck-Setup-win-x64.exe", label: "Download for Windows", detail: "Windows x64 installer" },
     "win-arm64": { file: "LoupixDeck-Setup-win-arm64.exe", label: "Download for Windows", detail: "Windows on ARM installer" },
-    "mac-arm64": { file: "LoupixDeck-osx-arm64-unsigned.dmg", label: "Download for macOS", detail: "Unsigned macOS disk image for Apple Silicon" },
-    "mac-x64": { file: "LoupixDeck-osx-x64-unsigned.dmg", label: "Download for macOS", detail: "Unsigned macOS disk image for Intel Macs" },
+    "mac-arm64": { file: "LoupixDeck-osx-arm64.dmg", label: "Download for macOS", detail: "macOS disk image for Apple Silicon" },
+    "mac-x64": { file: "LoupixDeck-osx-x64.dmg", label: "Download for macOS", detail: "macOS disk image for Intel Macs" },
 };
 
 function detectPlatform() {
