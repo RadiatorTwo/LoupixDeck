@@ -51,6 +51,16 @@ public sealed class WallpaperPlaybackResolver
     public bool UpdateAvailability(TouchButtonPage page) =>
         UpdateAvailability(page?.MainWallpaper) | UpdateAvailability(page?.LandscapeWallpaper);
 
+    /// <summary>The same for the page shown on a device and the ones it may inherit from.</summary>
+    public bool UpdateAvailability(LoupedeckConfig config)
+    {
+        Workspace workspace = (config?.WallpaperMaster ?? config)?.ActiveWorkspace;
+        bool changed = UpdateAvailability(workspace?.CurrentPageLayout);
+        foreach (TouchButtonPage page in workspace?.TouchButtonPages.ToList() ?? [])
+            changed |= UpdateAvailability(page);
+        return changed;
+    }
+
     private bool UpdateAvailability(WallpaperSlot slot)
     {
         if (slot == null)
@@ -61,6 +71,8 @@ public sealed class WallpaperPlaybackResolver
             return false;
 
         slot.PluginUnavailable = unavailable;
+        // Its last frame must not stay over what the slot shows instead, here or on a page that inherits it.
+        if (unavailable) slot.VideoStill = null;
         return true;
     }
 

@@ -167,6 +167,120 @@ public sealed class FallbackTests : IDisposable
         Assert.Equal(SKColors.Red, BitmapHelper.RenderTouchButtonContent(key, _deck.Config, 90, 90, area).GetPixel(45, 45));
     }
 
+    // ───────── a page that inherits a plugin's background ─────────
+
+    [Fact]
+    public async Task A_page_without_a_background_goes_on_playing_the_one_of_an_earlier_page()
+    {
+        int created = 0;
+        FakeRenderer renderer = Grey(50);
+        Deck(layered: false, new FakeProvider("test.snow", () =>
+        {
+            created++;
+            return renderer;
+        }));
+        _deck.Slot(0).PluginProviderId = "test.snow";
+        using WallpaperAnimationManager manager = Manager(_deck);
+        manager.Start();
+        await Eventually(() => _deck.Slot(0).VideoStill != null || renderer.Rendered > 0);
+
+        _deck.GoTo(1);
+        manager.Refresh();
+
+        Assert.True(Inherits);
+        Assert.True(manager.IsPlaying);
+        Assert.Equal((1, false), (created, renderer.Stopped));
+    }
+
+    [Fact]
+    public void Pages_that_do_not_inherit_do_not_play_it()
+    {
+        Deck(layered: false, new FakeProvider("test.snow", static () => Grey(50)));
+        _deck.Slot(0).PluginProviderId = "test.snow";
+        using WallpaperAnimationManager manager = Manager(_deck);
+        manager.Start();
+        _deck.GoTo(1);
+
+        _deck.Config.InheritWallpaperFromPreviousPage = false;
+        manager.Refresh();
+        Assert.False(manager.IsPlaying);
+
+        _deck.Config.InheritWallpaperFromPreviousPage = true;
+        _deck.Slot(1).Fill.Enabled = true;
+        manager.Refresh();
+        Assert.False(manager.IsPlaying);
+    }
+
+    [Fact]
+    public void Choosing_or_removing_the_plugin_on_the_earlier_page_shows_at_once()
+    {
+        Deck(layered: false, new FakeProvider("test.snow", static () => Grey(50)));
+        _deck.GoTo(1);
+        using WallpaperAnimationManager manager = Manager(_deck);
+        manager.Start();
+        Assert.False(manager.IsPlaying);
+
+        _deck.Slot(0).PluginProviderId = "test.snow";
+        Assert.True(manager.IsPlaying);
+
+        _deck.Slot(1).Fill.Enabled = true;
+        Assert.False(manager.IsPlaying);
+
+        _deck.Slot(1).Fill.Enabled = false;
+        Assert.True(manager.IsPlaying);
+
+        _deck.Slot(0).PluginProviderId = null;
+        Assert.False(manager.IsPlaying);
+    }
+
+    [Fact]
+    public void An_inherited_plugin_that_cannot_draw_leaves_what_is_below_it()
+    {
+        Deck(layered: false, new FakeProvider("test.none", static () => null));
+        ShowPageBelowRed();
+        _deck.Slot(0).PluginProviderId = "test.none";
+        using WallpaperAnimationManager manager = Manager(_deck);
+
+        manager.Start();
+
+        Assert.False(manager.IsPlaying);
+        Assert.True(Inherits);
+    }
+
+    [Fact]
+    public void A_page_without_a_background_draws_its_keys_on_the_clip_of_an_earlier_page()
+    {
+        Deck(layered: false);
+        SKBitmap frame = new(_deck.Config.Geometry.PanelWidth, _deck.Config.Geometry.PanelHeight);
+        frame.Erase(SKColors.Blue);
+        _deck.Slot(0).VideoPath = "b.mp4";
+        _deck.Slot(0).VideoStill = frame;
+        _deck.GoTo(1);
+        TouchButton key = _deck.Config.TouchButtonPages[1].TouchButtons[0];
+        key.BackgroundEnabled = false;
+        SKRectI area = new(100, 100, 190, 190);
+
+        Assert.True(Inherits);
+        Assert.Equal(SKColors.Blue, BitmapHelper.RenderTouchButtonContent(key, _deck.Config, 90, 90, area).GetPixel(45, 45));
+
+        _deck.Config.InheritWallpaperFromPreviousPage = false;
+        Assert.False(Inherits);
+    }
+
+    [Fact]
+    public async Task A_remote_deck_plays_an_inherited_plugin()
+    {
+        FakeRenderer renderer = Grey(50);
+        Deck(layered: true, new FakeProvider("test.snow", () => renderer));
+        _deck.Slot(0).PluginProviderId = "test.snow";
+        _deck.GoTo(1);
+        using RemoteBackground background = new(_deck.Device, _deck.Config, _deck.Scheduler, static () => true, _deck.Resolver);
+
+        background.Refresh();
+
+        await Eventually(() => renderer.Rendered > 0);
+    }
+
     // ───────── choosing again ─────────
 
     [Fact]

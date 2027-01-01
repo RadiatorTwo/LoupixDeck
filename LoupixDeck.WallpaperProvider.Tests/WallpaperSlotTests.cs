@@ -83,14 +83,29 @@ public class WallpaperSlotTests
     }
 
     [Fact]
-    public void A_page_with_a_provider_has_its_own_background_but_is_not_inherited()
+    public void A_page_passes_the_background_of_its_provider_on()
     {
         TouchButtonPage first = new(1);
         first.MainWallpaper.PluginProviderId = Snow;
 
         Assert.True(first.HasOwnBackground());
         Assert.False(first.HasAnyWallpaper);
+        Assert.Same(first, TouchButtonPage.FindWallpaperSource([first, new TouchButtonPage(1)], 1));
+
+        first.MainWallpaper.PluginUnavailable = true;
         Assert.Null(TouchButtonPage.FindWallpaperSource([first, new TouchButtonPage(1)], 1));
+    }
+
+    [Fact]
+    public void A_page_passes_its_clip_on()
+    {
+        TouchButtonPage image = new(1);
+        image.MainWallpaper.AssetPath = "a.png";
+        TouchButtonPage clip = new(1);
+        clip.MainWallpaper.VideoPath = "b.mp4";
+
+        Assert.Same(clip, TouchButtonPage.FindWallpaperSource([image, clip, new TouchButtonPage(1)], 2));
+        Assert.Same(image, TouchButtonPage.FindWallpaperSource([clip, image, new TouchButtonPage(1)], 2));
     }
 
     [Fact]

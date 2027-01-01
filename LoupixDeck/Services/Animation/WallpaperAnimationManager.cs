@@ -50,10 +50,13 @@ public sealed class WallpaperAnimationManager : IWallpaperAnimationManager, IDis
     // Takes the place of everything here for a remote deck that draws its background by itself.
     private RemoteBackground _remote;
 
-    // The slot we are subscribed to, and the clip identity we started for. The slot raises Changed
+    // The slots we are subscribed to, and the clip identity we started for. A slot raises Changed
     // for every parameter including the opacity slider, so playback is only rebuilt when the clip
     // itself changed — the opacity is read live by the overlay on each frame.
-    private WallpaperSlot _watchedSlot;
+    private List<WallpaperSlot> _watchedSlots = [];
+
+    // The slot _playing belongs to, which may be an earlier page's.
+    private WallpaperSlot _playingSlot;
     private PlaybackKey? _playing;
 
     private readonly WallpaperPlaybackResolver _resolver;
@@ -252,10 +255,8 @@ public sealed class WallpaperAnimationManager : IWallpaperAnimationManager, IDis
     /// </summary>
     private void OnWatchedSlotChanged(object sender, EventArgs e)
     {
-        var slot = _watchedSlot;
-        if (slot == null) return;
-
-        if (_playing != null && Resolve(slot, _deviceService.Device) == _playing)
+        WallpaperSlot slot = FindPlayingSlot();
+        if (_playing != null && ReferenceEquals(slot, _playingSlot) && Resolve(slot, _deviceService.Device) == _playing)
         {
             // A paused or single-frame clip sends no new frame on its own to show the change.
             RequestFrame();
@@ -276,11 +277,7 @@ public sealed class WallpaperAnimationManager : IWallpaperAnimationManager, IDis
     {
         if (_disposed) return;
 
-        // A companion following its master's backgrounds (issue #665) plays the master's clip.
-        // An open folder has no background of its own, so the page it was opened from keeps
-        // playing (issue #706).
-        var page = (_config?.WallpaperMaster ?? _config)?.ActiveWorkspace?.CurrentPageLayout;
-        var availabilityChanged = _resolver.UpdateAvailability(page);
+        var availabilityChanged = _resolver.UpdateAvailability(_config);
 
         _remote?.Refresh();
         if (_config?.WallpaperIsLayer == true)
@@ -290,13 +287,12 @@ public sealed class WallpaperAnimationManager : IWallpaperAnimationManager, IDis
             return;
         }
 
-        var slot = page?.MainWallpaper;
-        WatchSlot(slot);
+        WatchSlots();
 
         var wasCarryingStrips = CarriesStrips;
         try
         {
-            RebuildCore(slot);
+            availabilityChanged |= RebuildCore();
         }
         finally
         {
@@ -305,17 +301,29 @@ public sealed class WallpaperAnimationManager : IWallpaperAnimationManager, IDis
             if (wasCarryingStrips || CarriesStrips) StripOwnerChanged?.Invoke();
 
             // Without its plugin the page shows an earlier page's background, and it may be drawn already.
-            if (_resolver.UpdateAvailability(page) || availabilityChanged) RedrawPage();
+            if (availabilityChanged) RedrawPage();
         }
     }
+
+    /// <summary>
+    /// A companion following its master's backgrounds (issue #665) plays the master's clip.
+    /// An open folder has no background of its own, so the page it was opened from keeps
+    /// playing (issue #706).
+    /// </summary>
+    private TouchButtonPage CurrentPage => (_config?.WallpaperMaster ?? _config)?.ActiveWorkspace?.CurrentPageLayout;
+
+    /// <summary>The slot to play: the current page's, or that of the page it inherits from.</summary>
+    private WallpaperSlot FindPlayingSlot() => BitmapHelper.ResolveWallpaperSourcePage(_config)?.MainWallpaper;
 
     private PlaybackKey? Resolve(WallpaperSlot slot, LoupedeckDevice.Device.LoupedeckDevice device) => device == null
         ? null
         : _resolver.Resolve(slot, device.Geometry.PanelWidth, device.Geometry.PanelHeight);
 
-    private void RebuildCore(WallpaperSlot slot)
+    /// <returns>True when a plugin turned out not to be able to draw.</returns>
+    private bool RebuildCore()
     {
         var device = _deviceService.Device;
+        WallpaperSlot slot = FindPlayingSlot();
         PlaybackKey? wanted = Resolve(slot, device);
 
         // The new page plays the same clip the same way: keep it running and only bring the keys
@@ -324,29 +332,30 @@ public sealed class WallpaperAnimationManager : IWallpaperAnimationManager, IDis
         if (running is { IsRunning: true } && wanted != null && wanted == _playing &&
             ReferenceEquals(running.Device, device))
         {
+            _playingSlot = slot;
             running.Retarget(slot);
             running.InvalidateAllButtons();
             UpdateEnabled();
             RequestFrame();
-            return;
+            return false;
         }
 
         Stop();
 
-        if (device == null) return;
+        if (device == null) return false;
 
         if (wanted is not { } key)
         {
             // A plugin or clip that cannot play must not leave its last frame over the slot's picture.
             if (slot is { HasMotion: true }) slot.VideoStill = null;
-            return;
+            return false;
         }
 
         if (_resolver.Create(key, key.ProviderId == null ? null : FirstFrame(_config, slot, key.Width, key.Height)) is not var (stream, fps))
         {
-            // The plugin is out now, so this ends with what else the slot holds.
-            RebuildCore(slot);
-            return;
+            // The plugin is out now, so this ends with what else the slot or an earlier page holds.
+            bool changed = _resolver.UpdateAvailability(_config);
+            return RebuildCore() || changed;
         }
 
         var source = new WallpaperAnimationSource(device, _config, slot, MayPushFrame,
@@ -354,17 +363,19 @@ public sealed class WallpaperAnimationManager : IWallpaperAnimationManager, IDis
         if (!source.Start())
         {
             source.Dispose();
-            return;
+            return false;
         }
 
         if (key.ProviderId != null) source.Ended += () => OnPluginFailed(key.ProviderId);
 
         _source = source;
         _playing = key;
+        _playingSlot = slot;
 
         UpdateEnabled();
         _scheduler.Register(source);
         Console.WriteLine($"[Wallpaper] playing '{key.ProviderId ?? slot.VideoName ?? slot.VideoPath}' at {fps} fps.");
+        return false;
     }
 
     /// <summary>What a plugin's wallpaper shows until it has drawn: its last frame on this page, or the
@@ -403,13 +414,21 @@ public sealed class WallpaperAnimationManager : IWallpaperAnimationManager, IDis
         if (_playing is { ProviderId: not null }) Stop();
     }
 
-    private void WatchSlot(WallpaperSlot slot)
+    /// <summary>Listens to the current page and, when pages inherit, to all before it.</summary>
+    private void WatchSlots()
     {
-        if (ReferenceEquals(_watchedSlot, slot)) return;
+        LoupedeckConfig config = _config?.WallpaperMaster ?? _config;
+        List<WallpaperSlot> slots = [CurrentPage?.MainWallpaper];
+        if (config is { InheritWallpaperFromPreviousPage: true, TouchButtonPages: { } pages })
+            slots.AddRange(pages.Take(config.CurrentTouchPageIndex + 1).Select(static page => page.MainWallpaper));
+        Watch([.. slots.Where(static slot => slot != null).Distinct()]);
+    }
 
-        if (_watchedSlot != null) _watchedSlot.Changed -= OnWatchedSlotChanged;
-        _watchedSlot = slot;
-        if (_watchedSlot != null) _watchedSlot.Changed += OnWatchedSlotChanged;
+    private void Watch(List<WallpaperSlot> slots)
+    {
+        foreach (WallpaperSlot slot in _watchedSlots.Except(slots)) slot.Changed -= OnWatchedSlotChanged;
+        foreach (WallpaperSlot slot in slots.Except(_watchedSlots)) slot.Changed += OnWatchedSlotChanged;
+        _watchedSlots = slots;
     }
 
     /// <summary>Unregisters and disposes the running source, which also kills its ffmpeg or stops its plugin.</summary>
@@ -418,6 +437,7 @@ public sealed class WallpaperAnimationManager : IWallpaperAnimationManager, IDis
         var source = _source;
         _source = null;
         _playing = null;
+        _playingSlot = null;
 
         if (source == null) return;
 
@@ -492,7 +512,7 @@ public sealed class WallpaperAnimationManager : IWallpaperAnimationManager, IDis
         _providers.ProvidersChanged -= OnProvidersChanged;
         if (_deviceService.ClipKeyRedraw == RedirectTemporaryTextKey) _deviceService.ClipKeyRedraw = null;
 
-        WatchSlot(null);
+        Watch([]);
         Stop();
         _remote?.Dispose();
     }

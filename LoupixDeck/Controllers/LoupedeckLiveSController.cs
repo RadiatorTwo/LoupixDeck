@@ -4664,8 +4664,7 @@ public partial class LoupedeckLiveSController(
                 case nameof(LoupedeckConfig.InheritWallpaperFromPreviousPage):
                     // The current page may switch between its own (empty) wallpaper and an
                     // inherited one; repaint it the same way as a dithering toggle.
-                    if (config.WallpaperIsLayer)
-                        wallpaperAnimation.Refresh();
+                    wallpaperAnimation.Refresh();
                     await RedrawCurrentTouchPage();
                     break;
 

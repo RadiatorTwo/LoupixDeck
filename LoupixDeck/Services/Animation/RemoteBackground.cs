@@ -58,23 +58,21 @@ public sealed class RemoteBackground(
 
         RemoteDisplay display = link.Display;
 
-        // A clip belongs to its own page, or to the one a companion follows; pages after it do not
-        // inherit it, unlike a still picture.
-        TouchButtonPage current = (config.WallpaperMaster ?? config).ActiveWorkspace?.CurrentPageLayout;
         bool landscape = link.IsLandscape;
         bool orientations = link.Geometry.HasOrientations;
+        TouchButtonPage source;
         WallpaperSlot shown;
         PlaybackKey? playing;
-        resolver.UpdateAvailability(current);
+        resolver.UpdateAvailability(config);
         do
         {
-            shown = RemoteWallpaperRenderer.SlotFor(current, landscape, orientations);
+            source = BitmapHelper.ResolveWallpaperSourcePage(config);
+            shown = RemoteWallpaperRenderer.SlotFor(source, landscape, orientations);
             playing = Play(shown, display.FrameSize(landscape), landscape && orientations);
         }
         // A plugin that could not start leaves the page to another slot or page.
-        while (resolver.UpdateAvailability(current));
+        while (resolver.UpdateAvailability(config));
 
-        TouchButtonPage source = BitmapHelper.ResolveWallpaperSourcePage(config);
         EncodedWallpaper[] wallpapers = new EncodedWallpaper[2];
         Parallel.For(0, 2, i =>
         {
