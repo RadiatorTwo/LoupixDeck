@@ -1,0 +1,160 @@
+using System.Globalization;
+using LoupixDeck.Models;
+using LoupixDeck.PluginSdk;
+using LoupixDeck.Utils;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace LoupixDeck.Services.Cli;
+
+/// <summary>
+/// The words the CLI understands. Each stands for a command of the app, checks its arguments
+/// and says what is wrong with them, which the command itself only writes to the log.
+/// </summary>
+internal static class CliVerbs
+{
+    private const string Pages = "Pages";
+    private const string Device = "Device";
+    private const string Buttons = "Buttons";
+    private const string Application = "Application";
+
+    public static IReadOnlyList<CliVerb> All { get; } =
+    [
+        Plain(Pages, "nextpage", "Go to the next touch page", "System.NextPage"),
+        Plain(Pages, "previouspage", "Go to the previous touch page", "System.PreviousPage"),
+        new(Pages, "page", "<number>", "Go to a touch page", static call =>
+        {
+            call.ExpectArguments(1, "page <number>");
+            int page = PageNumber(call, call.Controller.PageManager.TouchButtonPages.Count, "touch page");
+            return Execute(call, "System.GotoPage", Text(page));
+        }),
+        Plain(Pages, "nextrotarypage", "Go to the next dial page", "System.NextRotaryPage"),
+        Plain(Pages, "previousrotarypage", "Go to the previous dial page", "System.PreviousRotaryPage"),
+        new(Pages, "rotarypage", "<number>", "Go to a dial page", static call =>
+        {
+            call.ExpectArguments(1, "rotarypage <number>");
+            int page = PageNumber(call, call.Controller.PageManager.RotaryButtonPages.Count, "dial page");
+            return Execute(call, "System.GotoRotaryPage", Text(page));
+        }),
+
+        Plain(Device, "on", "Turn the display and the lights back on", "System.DeviceOn"),
+        Plain(Device, "off", "Turn the display and the lights off", "System.DeviceOff"),
+        Plain(Device, "toggle-device", "Turn the display and the lights on or off", "System.DeviceToggle") with { Aliases = ["on-off"] },
+        Plain(Device, "wakeup", "Reconnect the deck and turn it on", "System.DeviceWakeup"),
+
+        new(Buttons, "updatebutton", "<index> <property>=<value>...",
+            "Change a key of the shown page until the next restart (text, textColor, backColor, image, layer)", static call =>
+            {
+                if (call.Args.Count < 2 || !int.TryParse(call.Args[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out _)
+                    || call.Args.Skip(1).Any(static a => !a.Contains('=')))
+                {
+                    throw new CliException("Usage: updatebutton <index> text=<text> textColor=<color> backColor=<color> image=<file> layer=<name>");
+                }
+
+                return Execute(call, "System.UpdateButton", [.. call.Args]);
+            }),
+        new(Buttons, "removelayer", "<index> <layer>", "Remove a layer from a key of the shown page until the next restart", static call =>
+        {
+            if (call.Args.Count < 2 || !int.TryParse(call.Args[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
+                throw new CliException("Usage: removelayer <index> <layer>");
+
+            return Execute(call, "System.RemoveLayer", call.Args[0], call.Rest(1));
+        }),
+
+        Plain(Application, "show", "Show or hide the LoupixDeck window", "System.ToggleWindow") with { Aliases = ["hide", "toggle"] },
+        new(Application, "quit", string.Empty, "Quit LoupixDeck", static call =>
+        {
+            call.ExpectArguments(0, "quit");
+            Quit();
+            return Task.FromResult("OK: quitting");
+        }) { NeedsDevice = false }
+    ];
+
+    private static readonly Dictionary<string, CliVerb> ByWord = All
+        .SelectMany(static v => v.Aliases.Prepend(v.Name).Select(word => (Word: Normalize(word), Verb: v)))
+        .ToDictionary(static e => e.Word, static e => e.Verb, StringComparer.Ordinal);
+
+    /// <summary>
+    /// The verb <paramref name="args"/> starts with, and the arguments for it. A number may be
+    /// written onto the verb (<c>page3</c>), as the first versions of the CLI asked for.
+    /// </summary>
+    public static bool TryFind(IReadOnlyList<string> args, out CliVerb verb, out IReadOnlyList<string> rest)
+    {
+        string word = Normalize(args[0]);
+        if (ByWord.TryGetValue(word, out verb))
+        {
+            rest = [.. args.Skip(1)];
+            return true;
+        }
+
+        int digits = word.Length;
+        while (digits > 0 && char.IsAsciiDigit(word[digits - 1]))
+            digits--;
+        if (digits > 0 && digits < word.Length && ByWord.TryGetValue(word[..digits], out verb))
+        {
+            rest = [word[digits..], .. args.Skip(1)];
+            return true;
+        }
+
+        rest = null;
+        return false;
+    }
+
+    /// <summary>Hyphens and underscores do not count, so <c>next-page</c> is <c>nextpage</c>.</summary>
+    public static string Normalize(string word) =>
+        word.Replace("-", string.Empty).Replace("_", string.Empty).ToLowerInvariant();
+
+    /// <summary>Quits the app the way its own Quit does. Also used before the app is fully up.</summary>
+    public static void Quit()
+    {
+        if (WindowHelper.GetMainWindow() is Views.MainWindow window)
+            window.QuitApplication();
+        else
+            Environment.Exit(0);
+    }
+
+    /// <summary>Runs a chain of commands on the deck of <paramref name="call"/>.</summary>
+    public static Task<string> Execute(CliCall call, CommandBinding commands)
+    {
+        ICommandService service = call.Service<ICommandService>();
+        _ = RunLogged(service, commands);
+        return Task.FromResult($"OK: {commands.ToLegacyString()}");
+    }
+
+    private static Task<string> Execute(CliCall call, string command, params string[] parameters) =>
+        Execute(call, CommandBinding.Of(CommandCall.Create(command, parameters)));
+
+    private static async Task RunLogged(ICommandService service, CommandBinding commands)
+    {
+        try
+        {
+            await service.ExecuteCommand(commands, ButtonTargets.None);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[CLI] dispatch failed: {ex.Message}");
+        }
+    }
+
+    /// <summary>A verb without arguments that runs one command.</summary>
+    private static CliVerb Plain(string group, string name, string summary, string command) =>
+        new(group, name, string.Empty, summary, call =>
+        {
+            call.ExpectArguments(0, name);
+            return Execute(call, command);
+        });
+
+    /// <summary>The first argument as a page number from 1 to <paramref name="count"/>.</summary>
+    private static int PageNumber(CliCall call, int count, string what)
+    {
+        if (call.Args.Count == 0)
+            throw new CliException($"which {what}? Give its number.");
+        if (!int.TryParse(call.Args[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int page))
+            throw new CliException($"'{call.Args[0]}' is not a page number");
+        if (page < 1 || page > count)
+            throw new CliException($"there is no {what} {page}. There are {count}.");
+
+        return page;
+    }
+
+    private static string Text(int number) => number.ToString(CultureInfo.InvariantCulture);
+}

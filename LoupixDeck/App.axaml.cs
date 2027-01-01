@@ -112,6 +112,7 @@ public partial class App : Application
             var root = rootCollection.BuildServiceProvider();
             root.RootPostInit();
             _root = root;
+            Program.RootServices = root;
             _desktop = desktop;
             var registry = root.GetRequiredService<IDeviceHostRegistry>();
             var router = root.GetRequiredService<IDeviceRouter>();

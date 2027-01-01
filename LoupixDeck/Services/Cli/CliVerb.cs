@@ -1,0 +1,51 @@
+using LoupixDeck.Controllers;
+using LoupixDeck.Models;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace LoupixDeck.Services.Cli;
+
+/// <summary>A word the CLI understands, such as <c>nextpage</c>.</summary>
+/// <param name="Group">The heading it is listed under in the help.</param>
+/// <param name="Name">The word itself, lower case.</param>
+/// <param name="Arguments">Its arguments as the help shows them, or empty.</param>
+/// <param name="Summary">One line on what it does.</param>
+/// <param name="Run">Does it and returns the answer. Runs on the UI thread.</param>
+internal sealed record CliVerb(string Group, string Name, string Arguments, string Summary, Func<CliCall, Task<string>> Run)
+{
+    /// <summary>Other words for the same verb.</summary>
+    public string[] Aliases { get; init; } = [];
+
+    /// <summary>False for a verb that works without a deck, such as <c>quit</c>.</summary>
+    public bool NeedsDevice { get; init; } = true;
+
+    public string Usage => Arguments.Length == 0 ? Name : $"{Name} {Arguments}";
+}
+
+/// <summary>One verb being run: the deck it is for and its arguments.</summary>
+internal sealed class CliCall(DeviceHost host, IReadOnlyList<string> args, bool json)
+{
+    /// <summary>The deck the request is for. Only for a verb that needs one.</summary>
+    public DeviceHost Host => host ?? throw new CliException("no deck is running");
+
+    /// <summary>The arguments after the verb.</summary>
+    public IReadOnlyList<string> Args => args;
+
+    /// <summary>True when the answer is wanted as JSON.</summary>
+    public bool Json => json;
+
+    public IDeviceController Controller => Host.Controller;
+
+    public LoupedeckConfig Config => Host.Controller.Config;
+
+    public T Service<T>() => Host.Provider.GetRequiredService<T>();
+
+    /// <summary>The arguments from <paramref name="from"/> on as one value: a name may hold spaces.</summary>
+    public string Rest(int from = 0) => string.Join(' ', args.Skip(from));
+
+    /// <summary>Refuses arguments a verb does not take.</summary>
+    public void ExpectArguments(int most, string usage)
+    {
+        if (args.Count > most)
+            throw new CliException($"too many arguments. Usage: {usage}");
+    }
+}

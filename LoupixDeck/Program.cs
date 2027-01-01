@@ -27,6 +27,11 @@ sealed partial class Program
     /// CLI command listener can resolve ICommandService at runtime.</summary>
     public static IServiceProvider AppServices { get; set; }
 
+    /// <summary>The root container, set by App.axaml.cs once it is built. The CLI command
+    /// listener reaches the running devices through it, and takes it as the sign that the app
+    /// is up: unlike <see cref="AppServices"/> it is there without a device.</summary>
+    public static IServiceProvider RootServices { get; set; }
+
     [STAThread]
     public static void Main(string[] args)
     {
@@ -133,7 +138,7 @@ sealed partial class Program
         {
             using var client = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
             client.Connect(new UnixDomainSocketEndPoint(CliSocket.Path));
-            client.Send(Encoding.UTF8.GetBytes(string.Join(' ', args)));
+            client.Send(Encoding.UTF8.GetBytes(CliRequest.Encode(args)));
             var buf = new byte[4096];
             var n = client.Receive(buf);
             Console.WriteLine(Encoding.UTF8.GetString(buf, 0, n));
@@ -197,7 +202,7 @@ sealed partial class Program
         {
             using var client = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut);
             client.Connect(2000);
-            var bytes = Encoding.UTF8.GetBytes(string.Join(' ', args));
+            var bytes = Encoding.UTF8.GetBytes(CliRequest.Encode(args));
             client.Write(bytes, 0, bytes.Length);
             // WaitForPipeDrain is Windows-only; this whole branch only compiles under
             // the WINDOWS constant, but the analyzer needs an explicit OS guard.
