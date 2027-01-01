@@ -14,11 +14,12 @@ namespace LoupixDeck.RemoteDeck.Tests;
 /// <summary>The dialog for the wallpapers of a page, and its previews.</summary>
 public sealed class WallpaperSettingsTests
 {
-    private static (TouchPageWallpaperSettingsViewModel, TouchButtonPage) Open(DeviceGeometry geometry)
+    private static (TouchPageWallpaperSettingsViewModel, TouchButtonPage) Open(DeviceGeometry geometry,
+        params string[] providers)
     {
         TouchButtonPage page = new(1) { Geometry = geometry };
         page.MainWallpaper.Fill.Enabled = true;
-        TouchPageWallpaperSettingsViewModel dialog = new(null, null, geometry);
+        TouchPageWallpaperSettingsViewModel dialog = new(null, null, geometry, new FakeProviders(providers));
         dialog.Initialize(page);
         return (dialog, page);
     }
@@ -94,7 +95,7 @@ public sealed class WallpaperSettingsTests
         link.Receive(session, new RemoteDeckMessage { Type = "screen", Width = 1300, Height = 700 });
         TouchButtonPage page = new(1) { Geometry = link.Geometry };
 
-        TouchPageWallpaperSettingsViewModel dialog = new(null, DeviceServiceWith(new RemoteDeckDevice(link)), link.Geometry);
+        TouchPageWallpaperSettingsViewModel dialog = new(null, DeviceServiceWith(new RemoteDeckDevice(link)), link.Geometry, null);
         dialog.Initialize(page);
 
         Assert.Equal((true, false, false), (dialog.IsWindow, dialog.IsPanel, dialog.HasOrientations));
@@ -102,6 +103,112 @@ public sealed class WallpaperSettingsTests
         Assert.Equal((1300, 1300), (dialog.MaxPositionX, dialog.MaxPositionY));
         Assert.Equal((220, 118), (dialog.WindowPreviewWidth, dialog.WindowPreviewHeight));
         link.Close();
+    }
+
+    // ───────── Wallpapers of plugins ─────────
+
+    private const string Snow = "test.snow";
+
+    [Fact]
+    public void ThePickerIsHiddenWithoutProviders()
+    {
+        Assert.False(Open(DeviceGeometry.Default).Item1.ShowPluginPicker);
+        Assert.True(Open(DeviceGeometry.Default, Snow).Item1.ShowPluginPicker);
+    }
+
+    [Fact]
+    public void ThePickerShowsForMainAndLandscapeButNotForSidesOrTheWheel()
+    {
+        (TouchPageWallpaperSettingsViewModel dialog, _) = Open(RemoteDeckShape.Default.Geometry, Snow);
+        dialog.SelectLandscapeCommand.Execute(null);
+        Assert.True(dialog.ShowPluginPicker);
+        dialog.SelectLeftCommand.Execute(null);
+        Assert.False(dialog.ShowPluginPicker);
+
+        dialog.InitializeWheel(new RotaryButton(0, string.Empty, string.Empty), "Wheel", 240);
+        Assert.False(dialog.ShowPluginPicker);
+    }
+
+    [Fact]
+    public void ChoosingAProviderSetsTheSlotAndHidesTheOtherSettings()
+    {
+        (TouchPageWallpaperSettingsViewModel dialog, TouchButtonPage page) = Open(DeviceGeometry.Default, Snow, "test.rain");
+        Assert.Equal([null, Snow, "test.rain"], dialog.PluginChoices.Select(static c => c.Id));
+        Assert.Same(dialog.PluginChoices[0], dialog.SelectedPluginChoice);
+        Assert.Equal((true, true), (dialog.ShowFillEditor, dialog.ShowFfmpegSetup));
+
+        dialog.SelectedPluginChoice = dialog.PluginChoices[1];
+
+        Assert.Equal(Snow, page.MainWallpaper.PluginProviderId);
+        Assert.Equal((true, true, false, false, false), (dialog.HasActivePlugin, dialog.HasActiveContent, dialog.ShowFillEditor,
+            dialog.ShowImageAdjustments, dialog.ShowVideoAdjustments));
+        Assert.Equal("TEST.SNOW", dialog.SelectedMediaName);
+        Assert.False(dialog.ShowFfmpegSetup);
+
+        page.MainWallpaper.VideoPath = "clip.mp4";
+        Assert.False(dialog.ShowVideoAdjustments);
+    }
+
+    [Fact]
+    public void ChoosingNoneBringsThePreviousImageBack()
+    {
+        (TouchPageWallpaperSettingsViewModel dialog, TouchButtonPage page) = Open(DeviceGeometry.Default, Snow);
+        page.MainWallpaper.AssetPath = "assets/a.png";
+        dialog.SelectedPluginChoice = dialog.PluginChoices[1];
+
+        // What the list does while its items are replaced is no choice.
+        dialog.SelectedPluginChoice = null;
+        Assert.Equal(Snow, page.MainWallpaper.PluginProviderId);
+
+        dialog.SelectedPluginChoice = dialog.PluginChoices[0];
+        Assert.Null(page.MainWallpaper.PluginProviderId);
+        Assert.Equal((true, true, "a.png"), (dialog.HasActiveImage, dialog.ShowImageAdjustments, dialog.SelectedMediaName));
+    }
+
+    [Fact]
+    public void AMissingProviderStaysSelectedAndIsMarked()
+    {
+        TouchButtonPage page = new(1) { Geometry = DeviceGeometry.Default };
+        page.MainWallpaper.PluginProviderId = "test.gone";
+        TouchPageWallpaperSettingsViewModel dialog = new(null, null, DeviceGeometry.Default, new FakeProviders());
+
+        dialog.Initialize(page);
+
+        Assert.True(dialog.ShowPluginPicker);
+        Assert.Equal("test.gone", dialog.SelectedPluginChoice.Id);
+        // Without the app there are no translations, so the title is the key of its text.
+        Assert.Equal("Wallpaper_Plugin_Missing", dialog.SelectedPluginChoice.Title);
+        dialog.ConfirmCommand.Execute(null);
+        Assert.Equal("test.gone", page.MainWallpaper.PluginProviderId);
+    }
+
+    [Fact]
+    public void RemoveClearsOnlyTheProvider()
+    {
+        (TouchPageWallpaperSettingsViewModel dialog, TouchButtonPage page) = Open(DeviceGeometry.Default, Snow);
+        page.MainWallpaper.AssetPath = "assets/a.png";
+        dialog.SelectedPluginChoice = dialog.PluginChoices[1];
+
+        dialog.RemoveCommand.Execute(null);
+        Assert.Equal((null, "assets/a.png"), (page.MainWallpaper.PluginProviderId, page.MainWallpaper.AssetPath));
+        Assert.Same(dialog.PluginChoices[0], dialog.SelectedPluginChoice);
+
+        dialog.RemoveCommand.Execute(null);
+        Assert.Null(page.MainWallpaper.AssetPath);
+    }
+
+    [Fact]
+    public void CancelRestoresTheProvider()
+    {
+        TouchButtonPage page = new(1) { Geometry = DeviceGeometry.Default };
+        page.MainWallpaper.PluginProviderId = Snow;
+        TouchPageWallpaperSettingsViewModel dialog = new(null, null, DeviceGeometry.Default, new FakeProviders(Snow));
+        dialog.Initialize(page);
+
+        dialog.SelectedPluginChoice = dialog.PluginChoices[0];
+        dialog.CancelCommand.Execute(null);
+
+        Assert.Equal(Snow, page.MainWallpaper.PluginProviderId);
     }
 
     /// <summary>A device service that has nothing but <paramref name="device"/>.</summary>
