@@ -1,6 +1,7 @@
 using System.Globalization;
 using LoupixDeck.Models;
 using LoupixDeck.PluginSdk;
+using LoupixDeck.Services.Companion;
 using LoupixDeck.Utils;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -16,6 +17,12 @@ internal static class CliVerbs
     private const string Device = "Device";
     private const string Buttons = "Buttons";
     private const string Application = "Application";
+
+    /// <summary>
+    /// How long an answer waits for its command. One that takes longer, such as a macro, keeps
+    /// running and the answer says so.
+    /// </summary>
+    private static readonly TimeSpan CommandWait = TimeSpan.FromSeconds(3);
 
     public static IReadOnlyList<CliVerb> All { get; } =
     [
@@ -112,28 +119,43 @@ internal static class CliVerbs
             Environment.Exit(0);
     }
 
-    /// <summary>Runs a chain of commands on the deck of <paramref name="call"/>.</summary>
-    public static Task<string> Execute(CliCall call, CommandBinding commands)
+    /// <summary>
+    /// Runs a chain of commands on the deck of <paramref name="call"/> and answers once they are
+    /// through, or after <see cref="CommandWait"/> when they take longer.
+    /// </summary>
+    public static async Task<string> Execute(CliCall call, CommandBinding commands)
     {
         ICommandService service = call.Service<ICommandService>();
-        _ = RunLogged(service, commands);
-        return Task.FromResult($"OK: {commands.ToLegacyString()}");
+        ICompanionCoordinator companions = call.Service<ICompanionCoordinator>();
+        string text = commands.ToLegacyString();
+
+        // The command service skips these and only writes that to the log.
+        if (commands.FirstOrDefault(c => CompanionCommandPolicy.IsBlocked(companions, call.Host.Device.ScopeKey, c.Name)) is { } blocked)
+            throw new CliException($"'{blocked.Name}' was not run: the companion setup of this deck does not allow it");
+
+        Task run = service.ExecuteCommand(commands, ButtonTargets.None);
+        if (await Task.WhenAny(run, Task.Delay(CommandWait)) != run)
+        {
+            _ = run.ContinueWith(static failed => Console.WriteLine($"[CLI] command failed: {failed.Exception?.GetBaseException()}"),
+                TaskContinuationOptions.OnlyOnFaulted);
+            return $"OK: {text} (still running)";
+        }
+
+        try
+        {
+            await run;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[CLI] command failed: {ex}");
+            throw new CliException($"{text} failed: {ex.Message}");
+        }
+
+        return $"OK: {text}";
     }
 
     private static Task<string> Execute(CliCall call, string command, params string[] parameters) =>
         Execute(call, CommandBinding.Of(CommandCall.Create(command, parameters)));
-
-    private static async Task RunLogged(ICommandService service, CommandBinding commands)
-    {
-        try
-        {
-            await service.ExecuteCommand(commands, ButtonTargets.None);
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"[CLI] dispatch failed: {ex.Message}");
-        }
-    }
 
     /// <summary>A verb without arguments that runs one command.</summary>
     private static CliVerb Plain(string group, string name, string summary, string command) =>
