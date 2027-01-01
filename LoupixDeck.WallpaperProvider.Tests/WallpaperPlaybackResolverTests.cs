@@ -63,11 +63,13 @@ public sealed class WallpaperPlaybackResolverTests : IDisposable
         WallpaperProviderRegistry registry = PluginsOnly.Registry(new FakeProvider(Snow));
         WallpaperPlaybackResolver resolver = Resolver(registry);
 
+        WallpaperSlot slot = Both;
+
         resolver.MarkFailed(Snow);
-        Assert.Equal(_clip, Resolve(resolver, Both)?.VideoPath);
+        Assert.Equal(_clip, Resolve(resolver, slot)?.VideoPath);
 
         registry.Rebuild();
-        Assert.Equal(Snow, Resolve(resolver, Both)?.ProviderId);
+        Assert.Equal(Snow, Resolve(resolver, slot)?.ProviderId);
     }
 
     [Fact]
@@ -144,8 +146,10 @@ public sealed class WallpaperPlaybackResolverTests : IDisposable
         WallpaperPlaybackResolver resolver = Resolver(PluginsOnly.Registry(new FakeProvider(Snow,
             () => throws ? throw new InvalidOperationException("no") : null)));
 
-        Assert.Null(resolver.Create(Resolve(resolver, Both).Value, null));
+        WallpaperSlot slot = Both;
 
-        Assert.Equal(_clip, Resolve(resolver, Both)?.VideoPath);
+        Assert.Null(resolver.Create(Resolve(resolver, slot).Value, null));
+
+        Assert.Equal(_clip, Resolve(resolver, slot)?.VideoPath);
     }
 }

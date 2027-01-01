@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using LoupixDeck.Models;
 using LoupixDeck.Services.Plugins;
 using LoupixDeck.Utils;
@@ -23,9 +24,9 @@ public sealed class WallpaperPlaybackResolver
     private readonly IAnimationScheduler _scheduler;
     private readonly Func<bool> _hasFfmpeg;
 
-    // Providers that could not draw, until the plugins change. Guards the last problem too.
+    // Providers that could not draw and when, until the plugins change. Guards the last problem too.
     private readonly Lock _gate = new();
-    private readonly HashSet<string> _failed = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, long> _failed = new(StringComparer.OrdinalIgnoreCase);
     private string _lastProblem;
 
     public WallpaperPlaybackResolver(IWallpaperProviderRegistry registry, IAnimationScheduler scheduler)
@@ -139,17 +140,17 @@ public sealed class WallpaperPlaybackResolver
             ? PluginPosterFrame.RenderAsync(provider, key.Width, key.Height, token)
             : Task.FromResult<SKBitmap>(null);
 
-    /// <summary>Leaves the provider out until the plugins change.</summary>
+    /// <summary>Leaves the provider out until the plugins change or the user chooses it again.</summary>
     public void MarkFailed(string providerId)
     {
         lock (_gate)
-            _failed.Add(providerId);
+            _failed[providerId] = Stopwatch.GetTimestamp();
     }
 
     private bool IsFailed(WallpaperSlot slot)
     {
         lock (_gate)
-            return _failed.Contains(slot.PluginProviderId);
+            return _failed.TryGetValue(slot.PluginProviderId, out long failedAt) && failedAt >= slot.PluginChosenAt;
     }
 
     /// <summary>Logs a problem, but not again for every page change while it stays the same.</summary>

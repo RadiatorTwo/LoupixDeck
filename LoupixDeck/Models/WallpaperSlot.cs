@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using LoupixDeck.Utils;
 using Newtonsoft.Json;
@@ -92,10 +93,16 @@ public partial class WallpaperSlot
     public partial string PluginProviderId { get; set; }
     partial void OnPluginProviderIdChanged(string value)
     {
+        PluginChosenAt = Stopwatch.GetTimestamp();
         PluginUnavailable = false;
         VideoStill = null;
         RaiseChanged();
     }
+
+    /// <summary>When the plugin was chosen, as a <see cref="Stopwatch"/> timestamp. One that failed before
+    /// that is tried again. Runtime-only.</summary>
+    [JsonIgnore]
+    public long PluginChosenAt { get; private set; }
 
     /// <summary>Whether the chosen plugin is known to be missing or unable to draw. Runtime-only, kept by
     /// <see cref="Services.Animation.WallpaperPlaybackResolver.UpdateAvailability"/>.</summary>
@@ -293,6 +300,7 @@ public partial class WallpaperSlot
         Opacity = Opacity,
         Mirror = Mirror,
         Fill = Fill?.Clone(),
+        PluginChosenAt = PluginChosenAt,
         PluginUnavailable = PluginUnavailable,
     };
 
