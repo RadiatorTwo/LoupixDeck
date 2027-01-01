@@ -1581,7 +1581,7 @@ public partial class MainWindowViewModel : ViewModelBase
 
         TouchButtonPage page = LoupedeckController.PageManager.CurrentTouchButtonPage;
         if (page == null) return;
-        if (page.HasOwnBackground() && !await ConfirmOverwriteBackground()) return;
+        if (page.HoldsBackground && !await ConfirmOverwriteBackground()) return;
 
         _clipboard.PasteBackgroundInto(page);
         LoupedeckController.SaveConfig();

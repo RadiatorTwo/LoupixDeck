@@ -241,7 +241,7 @@ public class TouchPageWallpaperSettingsViewModel : DialogViewModelBase<TouchButt
     public bool IsSideSelected => SelectedTarget is WallpaperTarget.Left or WallpaperTarget.Right;
 
     /// <summary>Landscape has nothing of its own, so the deck shows the wallpaper of portrait there.</summary>
-    public bool ShowsLandscapeFallback => IsLandscapeSelected && ActiveSlot is { HasStill: false, HasMotion: false };
+    public bool ShowsLandscapeFallback => IsLandscapeSelected && ActiveSlot is { ShowsBackground: false };
 
     public string ActiveTargetTitle => SelectedTarget switch
     {

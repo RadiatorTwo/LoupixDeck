@@ -63,8 +63,16 @@ public sealed class RemoteBackground(
         TouchButtonPage current = (config.WallpaperMaster ?? config).ActiveWorkspace?.CurrentPageLayout;
         bool landscape = link.IsLandscape;
         bool orientations = link.Geometry.HasOrientations;
-        WallpaperSlot shown = RemoteWallpaperRenderer.SlotFor(current, landscape, orientations);
-        PlaybackKey? playing = Play(shown, display.FrameSize(landscape));
+        WallpaperSlot shown;
+        PlaybackKey? playing;
+        resolver.UpdateAvailability(current);
+        do
+        {
+            shown = RemoteWallpaperRenderer.SlotFor(current, landscape, orientations);
+            playing = Play(shown, display.FrameSize(landscape), landscape && orientations);
+        }
+        // A plugin that could not start leaves the page to another slot or page.
+        while (resolver.UpdateAvailability(current));
 
         TouchButtonPage source = BitmapHelper.ResolveWallpaperSourcePage(config);
         EncodedWallpaper[] wallpapers = new EncodedWallpaper[2];
@@ -155,7 +163,7 @@ public sealed class RemoteBackground(
     }
 
     /// <summary>Plays what moves in the slot, or ends what plays. Returns what plays now, or null.</summary>
-    private PlaybackKey? Play(WallpaperSlot slot, (int Width, int Height) size)
+    private PlaybackKey? Play(WallpaperSlot slot, (int Width, int Height) size, bool landscape)
     {
         if (resolver.Resolve(slot, size.Width, size.Height) is not { } key)
         {
@@ -177,13 +185,13 @@ public sealed class RemoteBackground(
             // The last frame of the old clip stays until the new one has its first.
             End();
             LayerVideoSource video = new(device, (width, height) =>
-                resolver.Create(key with { Width = width, Height = height }, StillFrame(slot, width, height)), slot.Opacity, mayPlay);
+                resolver.Create(key with { Width = width, Height = height }, StillFrame(slot, width, height, landscape)), slot.Opacity, mayPlay);
             if (!video.Start())
             {
                 video.Dispose();
                 // A plugin that cannot draw leaves the slot to what else it holds.
                 if (key.ProviderId != null)
-                    return Play(slot, size);
+                    return Play(slot, size, landscape);
 
                 device.Link.ClearFrame(FrameLayer.Background);
                 return null;
@@ -205,11 +213,22 @@ public sealed class RemoteBackground(
         Refresh();
     }
 
-    /// <summary>The picture below a plugin's wallpaper, which it covers once it has drawn. The dim is put on
+    /// <summary>The picture below a plugin's wallpaper, which it covers once it has drawn. It may be an earlier
+    /// page's. The dim is put on
     /// every frame, so it is left out here.</summary>
-    private static byte[] StillFrame(WallpaperSlot slot, int width, int height)
+    private byte[] StillFrame(WallpaperSlot slot, int width, int height, bool landscape)
     {
-        if (!slot.HasPlugin || !slot.HasStill)
+        if (!slot.HasPlugin)
+            return null;
+
+        if (!slot.HasStill)
+        {
+            TouchButtonPage below = BitmapHelper.FindStillBelow(config);
+            slot = RemoteWallpaperRenderer.SlotFor(below?.MainWallpaper,
+                below?.LandscapeWallpaper is { HasStill: true } own ? own : null, landscape);
+        }
+
+        if (slot is not { HasStill: true })
             return null;
 
         WallpaperSlot undimmed = slot.Clone();

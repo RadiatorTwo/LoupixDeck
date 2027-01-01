@@ -110,7 +110,7 @@ public sealed class WallpaperAnimationManager : IWallpaperAnimationManager, IDis
         _folderNav.StateChanged += OnTakeoverStateChanged;
         _fullDisplay.Started += OnTakeoverStateChanged;
         _fullDisplay.Stopped += OnTakeoverStateChanged;
-        _providers.ProvidersChanged += Refresh;
+        _providers.ProvidersChanged += OnProvidersChanged;
         _deviceService.ClipKeyRedraw = RedirectTemporaryTextKey;
         if (_deviceService.Device is RemoteDeckDevice remote)
         {
@@ -118,7 +118,19 @@ public sealed class WallpaperAnimationManager : IWallpaperAnimationManager, IDis
             _remote.PreviewChanged += () => LayerWallpaperChanged?.Invoke();
         }
 
-        Rebuild();
+        OnProvidersChanged();
+    }
+
+    /// <summary>Every page, because one is also drawn before it is shown: sliding in, or for a preview.</summary>
+    private void OnProvidersChanged()
+    {
+        bool changed = false;
+        foreach (TouchButtonPage page in _config?.Profiles?.SelectMany(static p => p.Workspaces)
+                     .SelectMany(static w => w.TouchButtonPages).ToList() ?? [])
+            changed |= _resolver.UpdateAvailability(page);
+
+        Refresh();
+        if (changed) RedrawPage();
     }
 
     public bool TryRedirectButtonRedraw(int index)
@@ -264,17 +276,20 @@ public sealed class WallpaperAnimationManager : IWallpaperAnimationManager, IDis
     {
         if (_disposed) return;
 
-        _remote?.Refresh();
-        if (_config?.WallpaperIsLayer == true)
-        {
-            Stop();
-            return;
-        }
-
         // A companion following its master's backgrounds (issue #665) plays the master's clip.
         // An open folder has no background of its own, so the page it was opened from keeps
         // playing (issue #706).
         var page = (_config?.WallpaperMaster ?? _config)?.ActiveWorkspace?.CurrentPageLayout;
+        var availabilityChanged = _resolver.UpdateAvailability(page);
+
+        _remote?.Refresh();
+        if (_config?.WallpaperIsLayer == true)
+        {
+            Stop();
+            if (availabilityChanged) RedrawPage();
+            return;
+        }
+
         var slot = page?.MainWallpaper;
         WatchSlot(slot);
 
@@ -288,6 +303,9 @@ public sealed class WallpaperAnimationManager : IWallpaperAnimationManager, IDis
             // A fresh source starts without strips, and a stopped one leaves the strips showing
             // the last video frame behind them: either way they need a redraw by their new owner.
             if (wasCarryingStrips || CarriesStrips) StripOwnerChanged?.Invoke();
+
+            // Without its plugin the page shows an earlier page's background, and it may be drawn already.
+            if (_resolver.UpdateAvailability(page) || availabilityChanged) RedrawPage();
         }
     }
 
@@ -324,7 +342,7 @@ public sealed class WallpaperAnimationManager : IWallpaperAnimationManager, IDis
             return;
         }
 
-        if (_resolver.Create(key, key.ProviderId == null ? null : FirstFrame(slot, key)) is not var (stream, fps))
+        if (_resolver.Create(key, key.ProviderId == null ? null : FirstFrame(_config, slot, key.Width, key.Height)) is not var (stream, fps))
         {
             // The plugin is out now, so this ends with what else the slot holds.
             RebuildCore(slot);
@@ -350,16 +368,17 @@ public sealed class WallpaperAnimationManager : IWallpaperAnimationManager, IDis
     }
 
     /// <summary>What a plugin's wallpaper shows until it has drawn: its last frame on this page, or the
-    /// picture below it. Without one the keys of a new page would wait for the plugin.</summary>
-    private static byte[] FirstFrame(WallpaperSlot slot, PlaybackKey key)
+    /// picture below it, which may be an earlier page's. Without one the keys of a new page would wait for the plugin.</summary>
+    public static byte[] FirstFrame(LoupedeckConfig config, WallpaperSlot slot, int width, int height)
     {
         lock (SkiaRenderGate.Sync)
         {
-            if (slot.VideoStill is { } still && still.Width == key.Width && still.Height == key.Height)
+            if (slot.VideoStill is { } still && still.Width == width && still.Height == height)
                 return FramePixels.From(still);
         }
 
-        return FramePixels.From(BitmapHelper.GetOrBakeSlot(slot, key.Width, key.Height));
+        WallpaperSlot below = slot.HasStill ? slot : BitmapHelper.FindStillBelow(config)?.MainWallpaper;
+        return FramePixels.From(BitmapHelper.GetOrBakeSlot(below, width, height));
     }
 
     /// <summary>The plugin gave up. Called on the render thread, which the source being stopped waits for,
@@ -367,12 +386,12 @@ public sealed class WallpaperAnimationManager : IWallpaperAnimationManager, IDis
     private void OnPluginFailed(string providerId)
     {
         _resolver.MarkFailed(providerId);
-        Dispatcher.UIThread.Post(() =>
-        {
-            Refresh();
-            _ = _deviceProvider.GetService<Controllers.IDeviceController>()?.RedrawCurrentTouchPage();
-        });
+        Dispatcher.UIThread.Post(Refresh);
+        RedrawPage();
     }
+
+    private void RedrawPage() => Dispatcher.UIThread.Post(() =>
+        _ = _deviceProvider.GetService<Controllers.IDeviceController>()?.RedrawCurrentTouchPage());
 
     public void StopPluginPlayback()
     {
@@ -470,7 +489,7 @@ public sealed class WallpaperAnimationManager : IWallpaperAnimationManager, IDis
         _folderNav.StateChanged -= OnTakeoverStateChanged;
         _fullDisplay.Started -= OnTakeoverStateChanged;
         _fullDisplay.Stopped -= OnTakeoverStateChanged;
-        _providers.ProvidersChanged -= Refresh;
+        _providers.ProvidersChanged -= OnProvidersChanged;
         if (_deviceService.ClipKeyRedraw == RedirectTemporaryTextKey) _deviceService.ClipKeyRedraw = null;
 
         WatchSlot(null);

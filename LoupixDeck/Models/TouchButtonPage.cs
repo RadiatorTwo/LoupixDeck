@@ -170,10 +170,17 @@ public sealed partial class TouchButtonPage : ButtonPageBase, IWheelModeHost
 
     /// <summary>
     /// True when the page draws a background of its own: a still image or generated fill in any
-    /// slot, or a clip or plugin in the main or the landscape slot. A page without one shows an earlier page's background.
+    /// slot, or a clip or an available plugin in the main or the landscape slot. A page without one shows an
+    /// earlier page's background.
     /// </summary>
-    public bool HasOwnBackground() => HasAnyWallpaper || (MainWallpaper?.HasMotion ?? false) ||
-                                       (Geometry.HasOrientations && (LandscapeWallpaper?.HasMotion ?? false));
+    public bool HasOwnBackground() => HasAnyWallpaper || (MainWallpaper?.ShowsBackground ?? false) ||
+                                       (Geometry.HasOrientations && (LandscapeWallpaper?.ShowsBackground ?? false));
+
+    /// <summary>True when the page stores a background, even one of a plugin that is not there now. Asked before
+    /// it is overwritten.</summary>
+    [JsonIgnore]
+    public bool HoldsBackground => HasAnyWallpaper || (MainWallpaper?.HasMotion ?? false) ||
+                                   (Geometry.HasOrientations && (LandscapeWallpaper?.HasMotion ?? false));
 
     /// <summary>
     /// The page whose wallpapers are drawn for the page at <paramref name="index"/> when it has

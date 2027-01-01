@@ -45,13 +45,31 @@ public sealed class WallpaperPlaybackResolver
         };
     }
 
+    /// <summary>Notes on the slots of a page whether their plugins can draw, which decides whether the page has
+    /// a background of its own. Returns true when that changed.</summary>
+    public bool UpdateAvailability(TouchButtonPage page) =>
+        UpdateAvailability(page?.MainWallpaper) | UpdateAvailability(page?.LandscapeWallpaper);
+
+    private bool UpdateAvailability(WallpaperSlot slot)
+    {
+        if (slot == null)
+            return false;
+
+        bool unavailable = slot.HasPlugin && (IsFailed(slot) || _registry.Get(slot.PluginProviderId) == null);
+        if (slot.PluginUnavailable == unavailable)
+            return false;
+
+        slot.PluginUnavailable = unavailable;
+        return true;
+    }
+
     /// <summary>What the slot plays in this size, or null when it shows a still picture or nothing.</summary>
     public PlaybackKey? Resolve(WallpaperSlot slot, int width, int height)
     {
         if (slot is not { HasMotion: true })
             return null;
 
-        if (slot.HasPlugin && !IsFailed(slot.PluginProviderId))
+        if (slot.HasPlugin && !IsFailed(slot))
         {
             if (_registry.Get(slot.PluginProviderId) is { } provider)
                 return new PlaybackKey(provider.Id, null, 0, default, width, height);
@@ -128,10 +146,10 @@ public sealed class WallpaperPlaybackResolver
             _failed.Add(providerId);
     }
 
-    private bool IsFailed(string providerId)
+    private bool IsFailed(WallpaperSlot slot)
     {
         lock (_gate)
-            return _failed.Contains(providerId);
+            return _failed.Contains(slot.PluginProviderId);
     }
 
     /// <summary>Logs a problem, but not again for every page change while it stays the same.</summary>

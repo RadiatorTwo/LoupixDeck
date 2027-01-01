@@ -92,9 +92,15 @@ public partial class WallpaperSlot
     public partial string PluginProviderId { get; set; }
     partial void OnPluginProviderIdChanged(string value)
     {
+        PluginUnavailable = false;
         VideoStill = null;
         RaiseChanged();
     }
+
+    /// <summary>Whether the chosen plugin is known to be missing or unable to draw. Runtime-only, kept by
+    /// <see cref="Services.Animation.WallpaperPlaybackResolver.UpdateAvailability"/>.</summary>
+    [JsonIgnore]
+    public bool PluginUnavailable { get; set; }
 
     /// <summary>Display name of the chosen clip, for the settings UI.</summary>
     [ObservableProperty]
@@ -247,6 +253,10 @@ public partial class WallpaperSlot
     [JsonIgnore]
     public bool HasMotion => HasPlugin || HasVideo;
 
+    /// <summary>Whether the slot has a background to show now. A plugin that is not available has none.</summary>
+    [JsonIgnore]
+    public bool ShowsBackground => HasStill || HasVideo || (HasPlugin && !PluginUnavailable);
+
     /// <summary>Whether the slot has neither content nor settings that differ from a new one.</summary>
     [JsonIgnore]
     public bool IsEmpty =>
@@ -283,6 +293,7 @@ public partial class WallpaperSlot
         Opacity = Opacity,
         Mirror = Mirror,
         Fill = Fill?.Clone(),
+        PluginUnavailable = PluginUnavailable,
     };
 
     /// <summary>Copies all parameters (and the image reference) from another slot.</summary>
