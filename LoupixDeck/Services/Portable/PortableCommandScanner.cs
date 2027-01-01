@@ -164,7 +164,15 @@ public static class PortableCommandScanner
     /// <paramref name="root"/>. A strip provider is referenced by plugin id only — no command
     /// points at it — so a command-driven plugin scan would miss it entirely.
     /// </summary>
-    public static HashSet<string> CollectStripPluginIds(JToken root)
+    public static HashSet<string> CollectStripPluginIds(JToken root) => CollectValues(root, "StripPluginId");
+
+    /// <summary>
+    /// Returns the ids of the plugin wallpapers (<c>WallpaperSlot.PluginProviderId</c>) below
+    /// <paramref name="root"/>, which no command points at either.
+    /// </summary>
+    public static HashSet<string> CollectWallpaperProviderIds(JToken root) => CollectValues(root, "PluginProviderId");
+
+    private static HashSet<string> CollectValues(JToken root, string propertyName)
     {
         HashSet<string> ids = new(StringComparer.OrdinalIgnoreCase);
 
@@ -173,7 +181,7 @@ public static class PortableCommandScanner
 
         foreach (JProperty property in container.DescendantsAndSelf().OfType<JProperty>())
         {
-            if (!string.Equals(property.Name, "StripPluginId", StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(property.Name, propertyName, StringComparison.OrdinalIgnoreCase))
                 continue;
 
             if (property.Value is JValue { Type: JTokenType.String } value &&
