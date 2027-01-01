@@ -1,0 +1,15 @@
+LoupixDeck __VERSION__ for macOS (unsigned beta build)
+
+This build is not signed with an Apple Developer ID and not notarised, so macOS blocks its
+first start.
+
+To start it:
+  1. Drag LoupixDeck into Applications and open it once. macOS refuses to start it.
+  2. Open System Settings > Privacy & Security, scroll down to Security and choose
+     "Open Anyway".
+
+Macros and keyboard or mouse actions need the Accessibility permission (System Settings >
+Privacy & Security > Accessibility). macOS ties that permission to the exact build of an
+unsigned app: after every update, remove LoupixDeck from that list and add it again.
+
+Report bugs at https://github.com/RadiatorTwo/LoupixDeck/issues
