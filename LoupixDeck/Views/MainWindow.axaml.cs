@@ -432,7 +432,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void MinimizeToTray()
+    internal void MinimizeToTray()
     {
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {

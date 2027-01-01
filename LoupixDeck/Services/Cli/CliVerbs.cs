@@ -67,7 +67,9 @@ internal static class CliVerbs
             return Execute(call, "System.RemoveLayer", call.Args[0], call.Rest(1));
         }),
 
-        Plain(Application, "show", "Show or hide the LoupixDeck window", "System.ToggleWindow") with { Aliases = ["hide", "toggle"] },
+        Window("show", "Show the LoupixDeck window and bring it to the front", static window => window.ShowFromTray()),
+        Window("hide", "Hide the LoupixDeck window", static window => window.MinimizeToTray()),
+        Window("toggle", "Show the LoupixDeck window, or hide it when it is shown", static window => window.ToggleVisibility()),
         new(Application, "quit", string.Empty, "Quit LoupixDeck", static call =>
         {
             call.ExpectArguments(0, "quit");
@@ -164,6 +166,18 @@ internal static class CliVerbs
             call.ExpectArguments(0, name);
             return Execute(call, command);
         });
+
+    /// <summary>A verb for the main window. It needs no deck: the window is there without one.</summary>
+    private static CliVerb Window(string name, string summary, Action<Views.MainWindow> act) =>
+        new(Application, name, string.Empty, summary, call =>
+        {
+            call.ExpectArguments(0, name);
+            if (WindowHelper.GetMainWindow() is not Views.MainWindow window)
+                throw new CliException("the window is not there yet");
+
+            act(window);
+            return Task.FromResult($"OK: {name}");
+        }) { NeedsDevice = false };
 
     /// <summary>The first argument as a page number from 1 to <paramref name="count"/>.</summary>
     private static int PageNumber(CliCall call, int count, string what)
