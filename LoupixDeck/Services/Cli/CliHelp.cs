@@ -46,7 +46,8 @@ internal static class CliHelp
     {
         StringBuilder text = new();
         text.AppendLine($"LoupixDeck {verb.Usage}");
-        text.Append($"  {verb.Summary}");
+        // What a verb explains itself starts with its summary.
+        text.Append("  " + (verb.Explain?.Invoke() ?? verb.Summary).Replace("\n", Environment.NewLine + "  "));
         if (verb.Details != null)
         {
             text.AppendLine();

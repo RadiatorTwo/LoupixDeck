@@ -27,6 +27,9 @@ internal sealed record CliVerb(string Group, string Name, string Arguments, stri
     /// <summary>More than fits the one line, for the help of this verb alone.</summary>
     public string Details { get; init; }
 
+    /// <summary>Writes <see cref="Details"/> when asked, for a verb whose help takes work to put together.</summary>
+    public Func<string> Explain { get; init; }
+
     public string Usage => Arguments.Length == 0 ? Name : $"{Name} {Arguments}";
 }
 

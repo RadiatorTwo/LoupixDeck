@@ -1417,6 +1417,38 @@ Quote an argument that contains a space. Underscores in `text` are still shown a
 | `stopmacro <name>` | Stop a running macro |
 | `stopmacros` | Stop all running macros |
 
+### Editing the layout
+
+Everything an AI agent can edit through the [MCP server](#ai-agents-mcp) is a CLI command as well, whether that server is turned on or not: keys, dials, LED buttons, side strips, layers, button states, pages, folders, workspaces, profiles, profile rules, companions, macros, settings, plugins and packages. The command is the name of the tool with hyphens, and its parameters are written `name=value`:
+
+```bash
+./LoupixDeck set-button key=1 label=Build icon=hammer command=System.NextPage backgroundColor=#202020
+./LoupixDeck set-button key=2 command=System.GotoPage parameters='{"Page":"3"}'
+./LoupixDeck set-buttons edits='[{"key":3,"label":"A"},{"key":4,"label":"B"}]'
+./LoupixDeck move-button key=3 toKey=10
+./LoupixDeck edit-pages operation=add name=Media
+./LoupixDeck edit-workspace operation=create workspace=Editing
+./LoupixDeck wallpaper image=desk.jpg scaling=fill darken=30
+./LoupixDeck wallpaper left colors=#102030,#405060
+./LoupixDeck wallpaper page=3 clear
+./LoupixDeck set-settings changes='{"brightness":60}'
+./LoupixDeck search-icons light bulb
+./LoupixDeck get-layout page=1
+./LoupixDeck render-page out=page.png
+./LoupixDeck undo
+```
+
+`LoupixDeck help` lists these commands under **Layout**, and `LoupixDeck help set-button` shows the parameters of one with the fields inside them. They are read from the tools, so the help always matches the version that is running.
+
+- Keys, dials and pages are numbered from 1 here, unlike the index of `updatebutton`.
+- A list of plain values may be written with commas. A value with fields is JSON; put it in single quotes for the shell.
+- A word without a name turns a `true|false` parameter on (`clear`), picks one of the choices of a parameter (`edit-pages add name=Media`, `wallpaper left`), or is the value of the one parameter that is required (`search-icons light bulb`, `delete-macro Mute`).
+- `wallpaper` is a shorter word for `set-wallpaper`.
+- The answer is what the tool returns, usually JSON. An error starts with `ERROR:` and changes nothing.
+- The edits are saved. Most are one undo step; the help of a command says when undo does not cover it.
+- What an agent needs your approval for asks here too: assigning a command that runs a program or a macro, saving or deleting a macro, pressing a control, importing or exporting a package, enabling a plugin, and deleting a profile or workspace. The question appears in LoupixDeck and the command waits up to two minutes for the answer.
+- A parameter that is described as a full path may be given relative to the folder the command is run in. A path inside a JSON value has to be a full one.
+
 ### Application
 
 | Command | Effect |

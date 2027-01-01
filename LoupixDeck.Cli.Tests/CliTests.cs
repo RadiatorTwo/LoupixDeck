@@ -153,6 +153,56 @@ public class CliTests
         Assert.Contains("on-off", CliHelp.For(["toggle-device"]));
     }
 
+    // ──────── Tools ────────
+
+    [Fact]
+    public void Every_tool_of_the_MCP_server_is_a_word_or_has_one()
+    {
+        string[] tools =
+        [
+            .. typeof(LoupixDeck.Services.Mcp.DeckTools).GetMethods()
+                .Select(static m => System.Reflection.CustomAttributeExtensions
+                    .GetCustomAttribute<ModelContextProtocol.Server.McpServerToolAttribute>(m)?.Name)
+                .Where(static name => name != null)
+        ];
+        Assert.NotEmpty(tools);
+
+        Assert.All(tools, tool => Assert.Contains(CliTools.All, verb => verb.Name == tool.Replace('_', '-')));
+    }
+
+    [Theory]
+    [InlineData("set-button")]
+    [InlineData("set_button")]
+    [InlineData("SetButton")]
+    public void A_tool_is_found_however_its_name_is_written(string word)
+    {
+        Assert.True(CliVerbs.TryFind([word, "key=1"], out CliVerb found, out IReadOnlyList<string> rest));
+        Assert.Equal("set-button", found.Name);
+        Assert.Equal(["key=1"], rest);
+    }
+
+    [Fact]
+    public void Wallpaper_is_the_tool_that_sets_one()
+    {
+        Assert.True(CliVerbs.TryFind(["wallpaper", "left", "clear"], out CliVerb found, out _));
+        Assert.Equal("set-wallpaper", found.Name);
+    }
+
+    [Fact]
+    public void The_help_of_a_tool_lists_its_parameters_and_the_fields_in_them()
+    {
+        string button = CliHelp.For(["set-button"]);
+        Assert.Contains("key <whole number>, required", button);
+        Assert.Contains("label <text>", button);
+        // The descriptions name other tools; here they are named as the CLI has them.
+        Assert.Contains("search-icons", button);
+        Assert.DoesNotContain("search_icons", button);
+        Assert.DoesNotContain("list_commands", button);
+
+        Assert.Contains("brightness <whole number>", CliHelp.For(["set-settings"]));
+        Assert.Contains("out <file>, required", CliHelp.For(["render-page"]));
+    }
+
     // ──────── Starts of the executable ────────
 
     [Theory]

@@ -323,6 +323,9 @@ Start the LoupixDeck executable again while the application is running to send i
 ./LoupixDeck brightness 60
 ./LoupixDeck macro "Mute everything"
 ./LoupixDeck updatebutton 6 "text=Build OK" backColor=LimeGreen
+./LoupixDeck wallpaper image=desk.jpg scaling=fill darken=30
+./LoupixDeck set-button key=1 label=Build icon=hammer command=System.NextPage
+./LoupixDeck edit-pages operation=add name=Media
 ./LoupixDeck System.ObsStartRecord
 ./LoupixDeck status --json
 
@@ -338,6 +341,8 @@ Start the LoupixDeck executable again while the application is running to send i
 .\LoupixDeck.exe updatebutton 6 "text=Build OK" backColor=LimeGreen
 .\LoupixDeck.exe status --json | Out-String | ConvertFrom-Json
 ```
+
+Everything the [MCP server](docs/USER_MANUAL.md#ai-agents-mcp) lets an AI agent edit is a CLI command too, such as `set-button`, `edit-pages`, `set-settings` or `render-page`.
 
 `LoupixDeck help` lists every command and `LoupixDeck help <command>` explains one; both work without a running app. The answer is printed, and the exit code tells a script what happened: `0` done, `1` refused or failed, `2` LoupixDeck is not running. Only `show` starts LoupixDeck when it is not running. See the [CLI reference](docs/USER_MANUAL.md#automation-and-cli) for all commands.
 

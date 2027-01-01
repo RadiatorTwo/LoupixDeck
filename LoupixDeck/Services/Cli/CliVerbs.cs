@@ -130,6 +130,8 @@ internal static class CliVerbs
             Execute(call, "System.StopMacro", FindMacro(call).Name)),
         Plain(MacroVerbs, "stopmacros", "Stop all running macros", "System.StopMacros"),
 
+        .. CliTools.All,
+
         Window("show", "Show the LoupixDeck window and bring it to the front", static window => window.ShowFromTray())
             with { Details = "Starts LoupixDeck when it is not running. Every other command only says so then." },
         Window("hide", "Hide the LoupixDeck window", static window => window.MinimizeToTray()),

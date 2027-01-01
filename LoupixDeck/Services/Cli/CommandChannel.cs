@@ -15,8 +15,11 @@ internal static class CommandChannel
     /// <summary>The option that asks for a list as JSON. It may also follow the verb.</summary>
     public const string JsonOption = "--json";
 
-    /// <summary>How long a request may take before the client is told so. Far more than any verb needs.</summary>
-    private static readonly TimeSpan AnswerTimeout = TimeSpan.FromSeconds(30);
+    /// <summary>
+    /// How long a request may take before the client is told so. Far more than a verb needs on its
+    /// own, but an edit may ask the user to allow it, and that question waits two minutes.
+    /// </summary>
+    private static readonly TimeSpan AnswerTimeout = TimeSpan.FromSeconds(150);
 
     public static string Dispatch(string raw)
     {
