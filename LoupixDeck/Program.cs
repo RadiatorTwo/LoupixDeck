@@ -23,6 +23,9 @@ sealed partial class Program
     private static Mutex _instanceMutex;
 #endif
 
+    /// <summary>The most a CLI request may hold: a command with a long text or path in it.</summary>
+    private const int RequestBufferSize = 64 * 1024;
+
     /// <summary>Set by App.axaml.cs after the DI container is built so the
     /// CLI command listener can resolve ICommandService at runtime.</summary>
     public static IServiceProvider AppServices { get; set; }
@@ -36,8 +39,11 @@ sealed partial class Program
     public static void Main(string[] args)
     {
         InstallCrashLogger(args);
-        RedirectConsoleToLogFile();
-        Console.WriteLine($"=== LoupixDeck Main {DateTime.Now:yyyy-MM-dd HH:mm:ss} args=[{string.Join(' ', args)}] ===");
+
+        // Judged before anything is written: a command answers in the terminal it was typed in,
+        // and only the app itself writes to the startup log.
+        string[] given = args;
+        CliInvocation cli = CliInvocation.Read(args);
 
         // A restart hands the new process the old one's id. It has to be honoured before the
         // single-instance gate below, and before the CLI forwarding that gate does: otherwise
@@ -57,38 +63,51 @@ sealed partial class Program
         }
         catch (Exception ex)
         {
+            if (cli.IsCommand)
+            {
+                CliConsole.WriteLine($"CLI error: no private location for the CLI socket ({ex.Message}).");
+                Environment.ExitCode = CliInvocation.Failed;
+                return;
+            }
+
+            OpenStartupLog(given);
             Console.WriteLine($"Cannot start: no private location for the CLI socket ({ex.Message}).");
+            return;
+        }
+
+        if (cli.IsCommand && SendCommand(cli, () => SendToSocket(socketPath, cli.Args)))
+        {
             return;
         }
 
         if (File.Exists(socketPath))
         {
-            // Another instance is (probably) running. If the user passed CLI
-            // args, forward them as a command and exit; otherwise just bail.
-            if (args.Length > 0)
-            {
-                ForwardCliToUds(args);
-                return;
-            }
             try
             {
                 using var probe = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
                 probe.Connect(new UnixDomainSocketEndPoint(socketPath));
-                Console.WriteLine("Already running.");
+                CliConsole.WriteLine("Already running.");
                 return;
             }
             catch (SocketException)
             {
-                // Stale socket file (previous instance crashed) — clean up and continue.
-                try
-                {
-                    File.Delete(socketPath);
-                }
-                catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
-                {
-                    Console.WriteLine($"Cannot start: {socketPath} belongs to another user or cannot be removed ({ex.Message}).");
-                    return;
-                }
+                // Stale socket file (previous instance crashed) — cleaned up below.
+            }
+        }
+
+        // No other instance: from here on this is the app, and the log is its own.
+        OpenStartupLog(given);
+
+        if (File.Exists(socketPath))
+        {
+            try
+            {
+                File.Delete(socketPath);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+            {
+                Console.WriteLine($"Cannot start: {socketPath} belongs to another user or cannot be removed ({ex.Message}).");
+                return;
             }
         }
 
@@ -111,17 +130,20 @@ sealed partial class Program
         };
         _ = Task.Run(AcceptUdsLoop);
 #else
+        if (cli.IsCommand && SendCommand(cli, () => SendToPipe(cli.Args)))
+        {
+            return;
+        }
+
         _instanceMutex = new Mutex(true, MutexName, out _mutexOwned);
         if (!_mutexOwned)
         {
-            if (args.Length > 0)
-            {
-                ForwardCliToPipe(args);
-                return;
-            }
-            Console.WriteLine("Already running.");
+            CliConsole.WriteLine("Already running.");
             return;
         }
+
+        // No other instance: from here on this is the app, and the log is its own.
+        OpenStartupLog(given);
         _ = Task.Run(AcceptPipeLoop);
 #endif
 
@@ -129,24 +151,84 @@ sealed partial class Program
             .StartWithClassicDesktopLifetime(args);
     }
 
+    /// <summary>
+    /// Opens the startup log and writes its first line. Only the instance that becomes the app
+    /// does this: a second start, or a CLI command, would otherwise empty the log of the running
+    /// app (Linux and macOS) or find it locked (Windows).
+    /// </summary>
+    private static void OpenStartupLog(string[] args)
+    {
+        RedirectConsoleToLogFile();
+        Console.WriteLine($"=== LoupixDeck Main {DateTime.Now:yyyy-MM-dd HH:mm:ss} args=[{string.Join(' ', args)}] ===");
+    }
+
     // ──────── CLI channel: client side ────────
 
-#if !WINDOWS
-    private static void ForwardCliToUds(string[] args)
+    /// <summary>
+    /// Sends the command of <paramref name="cli"/> to the running app and sets the exit code.
+    /// False when no app is running and the command is one that starts it.
+    /// </summary>
+    /// <param name="send">Sends it; null when no app is running.</param>
+    private static bool SendCommand(CliInvocation cli, Func<int?> send)
     {
+        int? code = send();
+        if (code == null)
+        {
+            if (cli.StartsApp)
+            {
+                return false;
+            }
+
+            CliConsole.WriteLine("LoupixDeck is not running.");
+            code = CliInvocation.NotRunning;
+        }
+
+        Environment.ExitCode = code.Value;
+        return true;
+    }
+
+    /// <summary>Prints the answer of the running app and returns the exit code for it.</summary>
+    private static int Report(MemoryStream answer)
+    {
+        string text = Encoding.UTF8.GetString(answer.ToArray()).TrimEnd();
+        CliConsole.WriteLine(text);
+        return CliInvocation.ExitCodeOf(text);
+    }
+
+#if !WINDOWS
+    /// <summary>Sends a command over the socket. Null when nobody listens on it.</summary>
+    private static int? SendToSocket(string socketPath, IReadOnlyList<string> args)
+    {
+        using var client = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
         try
         {
-            using var client = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-            client.Connect(new UnixDomainSocketEndPoint(CliSocket.Path));
+            client.Connect(new UnixDomainSocketEndPoint(socketPath));
+        }
+        catch (SocketException)
+        {
+            // No socket, or one nobody listens on: the instance that made it is gone.
+            return null;
+        }
+
+        try
+        {
             client.Send(Encoding.UTF8.GetBytes(CliRequest.Encode(args)));
+
+            // The app closes the connection after its answer, however long that is.
+            using var answer = new MemoryStream();
             var buf = new byte[4096];
-            var n = client.Receive(buf);
-            Console.WriteLine(Encoding.UTF8.GetString(buf, 0, n));
+            int n;
+            while ((n = client.Receive(buf)) > 0)
+            {
+                answer.Write(buf, 0, n);
+            }
+
+            return Report(answer);
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"CLI error: {ex.Message}");
-            Environment.Exit(1);
+            CliConsole.WriteLine($"CLI error: {ex.Message}");
+            return CliInvocation.Failed;
         }
     }
 
@@ -180,7 +262,7 @@ sealed partial class Program
     {
         try
         {
-            var buf = new byte[4096];
+            var buf = new byte[RequestBufferSize];
             var n = client.Receive(buf);
             var raw = Encoding.UTF8.GetString(buf, 0, n).Trim();
             var response = CommandChannel.Dispatch(raw);
@@ -196,8 +278,18 @@ sealed partial class Program
         }
     }
 #else
-    private static void ForwardCliToPipe(string[] args)
+    /// <summary>Sends a command over the pipe. Null when no instance is running.</summary>
+    private static int? SendToPipe(IReadOnlyList<string> args)
     {
+        // The mutex tells whether an instance runs; creating it here would keep an app that
+        // starts at this moment from starting.
+        if (!Mutex.TryOpenExisting(MutexName, out Mutex running))
+        {
+            return null;
+        }
+
+        running.Dispose();
+
         try
         {
             using var client = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut);
@@ -208,14 +300,22 @@ sealed partial class Program
             // the WINDOWS constant, but the analyzer needs an explicit OS guard.
             if (OperatingSystem.IsWindows())
                 client.WaitForPipeDrain();
+
+            // The app closes the pipe after its answer, however long that is.
+            using var answer = new MemoryStream();
             var buf = new byte[4096];
-            var n = client.Read(buf, 0, buf.Length);
-            Console.WriteLine(Encoding.UTF8.GetString(buf, 0, n));
+            int n;
+            while ((n = client.Read(buf, 0, buf.Length)) > 0)
+            {
+                answer.Write(buf, 0, n);
+            }
+
+            return Report(answer);
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"CLI error: {ex.Message}");
-            Environment.Exit(1);
+            CliConsole.WriteLine($"CLI error: {ex.Message}");
+            return CliInvocation.Failed;
         }
     }
 
@@ -242,7 +342,7 @@ sealed partial class Program
     {
         try
         {
-            var buf = new byte[4096];
+            var buf = new byte[RequestBufferSize];
             var n = pipe.Read(buf, 0, buf.Length);
             var raw = Encoding.UTF8.GetString(buf, 0, n).Trim();
             var response = CommandChannel.Dispatch(raw);
